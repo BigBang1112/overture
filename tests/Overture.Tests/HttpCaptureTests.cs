@@ -1,6 +1,5 @@
 using System.Collections.Specialized;
 using System.Net;
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
@@ -11,7 +10,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
-using Overture.Desktop;
 using Overture.Desktop.Views;
 
 namespace Overture.Tests;
@@ -58,7 +56,6 @@ public sealed class HttpCaptureTests
             // Dispatch can resume on the UI thread, which Dispose waits to exit.
             await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
         }
-
     }
 
     private static async Task<bool> VerifyDesktopCaptureAsync(
@@ -134,13 +131,5 @@ public sealed class HttpCaptureTests
         }
 
         return true;
-    }
-
-    private static class HeadlessApp
-    {
-        public static AppBuilder BuildAvaloniaApp()
-        {
-            return AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
-        }
     }
 }

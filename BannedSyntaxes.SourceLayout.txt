@@ -1,0 +1,2 @@
+# A top-level entry point also occupies the file's type slot.
+(//GlobalStatement[1] | //ClassDeclaration | //RecordDeclaration | //StructDeclaration | //RecordStructDeclaration | //InterfaceDeclaration | //EnumDeclaration | //DelegateDeclaration)[position() > 1]/@Identifier; Put each type in its own file.

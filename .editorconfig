@@ -18,6 +18,8 @@ dotnet_diagnostic.CA2000.severity = error
 dotnet_diagnostic.CA2012.severity = error
 dotnet_diagnostic.CA2016.severity = error
 dotnet_diagnostic.CA2022.severity = error
+dotnet_diagnostic.MA0240.severity = error
+dotnet_diagnostic.MA0241.severity = error
 dotnet_diagnostic.VSTHRD002.severity = error
 dotnet_diagnostic.TUnitAssertions0002.severity = error
 

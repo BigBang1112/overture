@@ -55,7 +55,7 @@ Use the [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) over [stdio
 
 **C# layout:** Follow [Microsoft’s C# conventions](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions): four spaces (no tabs), Allman braces, and one statement or declaration per line. Leave blank lines between methods and logical steps; wrap long expressions at natural breaks. In `.editorconfig`, use [`csharp_new_line_before_open_brace = all`](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/style-rules/csharp-formatting-options) and set both `csharp_preserve_single_line_blocks` and `csharp_preserve_single_line_statements` to `false`. Apply formatting with [`dotnet format whitespace`](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-format).
 
-**Class design:** Declare non-static concrete classes `sealed` by default. Leave a class open only when it is a deliberate extension point or a framework needs to subclass it.
+**Class design:** Use one handwritten C# type per file, including records and test helpers. Generated code is exempt. Declare non-static concrete classes `sealed` by default. Leave a class open only when it is a deliberate extension point or a framework needs to subclass it.
 
 **Build-blocking analyzers:** Use stable package versions compatible with the .NET 11 SDK and mark analyzer package references `PrivateAssets="all"`.
 
@@ -63,7 +63,7 @@ Use the [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) over [stdio
 - **Threading:** Add `Microsoft.VisualStudio.Threading.Analyzers` as a build-only dependency and enforce [VSTHRD002](https://microsoft.github.io/vs-threading/analyzers/VSTHRD002.html) to catch synchronous waits on async work.
 - **Tests:** Enforce TUnit’s [built-in analyzer for unawaited assertions](https://tunit.dev/docs/assertions/awaiting/) so tests cannot silently skip their assertions.
 - **MCP stdout:** Use [BannedApiAnalyzers](https://github.com/dotnet/roslyn/blob/main/src/RoslynAnalyzers/Microsoft.CodeAnalysis.BannedApiAnalyzers/Microsoft.CodeAnalysis.BannedApiAnalyzers.md) in the helper to ban `Console.WriteLine`. Send logs to stderr so stdout carries only MCP messages.
-- **Targeted rules:** Use [Meziantou.Analyzer](https://github.com/meziantou/Meziantou.Analyzer) selectively: `MA0001` for explicit string comparisons, and `MA0009` for regex timeouts if capture filters support regex. Add [PublicApiAnalyzers](https://github.com/dotnet/roslyn/blob/main/src/RoslynAnalyzers/PublicApiAnalyzers/PublicApiAnalyzers.Help.md) once the versioned `.csx` API is stable, scoped to that public API.
+- **Targeted rules:** Use [Meziantou.Analyzer](https://github.com/meziantou/Meziantou.Analyzer) selectively: `MA0240` for one type per file, `MA0001` for explicit string comparisons, and `MA0009` for regex timeouts if capture filters support regex. Add [PublicApiAnalyzers](https://github.com/dotnet/roslyn/blob/main/src/RoslynAnalyzers/PublicApiAnalyzers/PublicApiAnalyzers.Help.md) once the versioned `.csx` API is stable, scoped to that public API.
 
 Reuse a loopback test server for streaming, cancellation, and TLS with test-only trust; integration tests should not depend on external websites. Test script failure recovery and MCP opt-in and revocation. Verify hybrid negotiation on each TLS connection where supported, and test classical compatibility. Report the negotiated group only when it can be verified; TLS 1.3 alone does not establish post-quantum support. Smoke-test packaged builds on all three platforms.
 
