@@ -1,14 +1,65 @@
 using System.Buffers.Binary;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Overture.Contracts;
 
+/// <summary>Length-prefixed JSON frames for the stdin/stdout channel between Overture processes.</summary>
 public static class ProxyFraming
 {
-    private const int MaxFrameSize = 64 * 1024;
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    public const int MaxFrameSize = 1024 * 1024;
 
-    public static async ValueTask<ProxyEvent?> ReadAsync(Stream stream, CancellationToken cancellationToken)
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
+    {
+        // Frames stay between Overture processes and are never embedded in HTML, so non-ASCII text
+        // can stay unescaped instead of growing sixfold.
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public static byte[] SerializeEvent(ProxyEvent message)
+    {
+        return JsonSerializer.SerializeToUtf8Bytes(message, SerializerOptions);
+    }
+
+    public static ValueTask<ProxyEvent?> ReadEventAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        return ReadAsync<ProxyEvent>(stream, cancellationToken);
+    }
+
+    public static ValueTask WriteEventAsync(Stream stream, ProxyEvent message, CancellationToken cancellationToken)
+    {
+        return WritePayloadAsync(stream, SerializeEvent(message), cancellationToken);
+    }
+
+    public static ValueTask<ProxyCommand?> ReadCommandAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        return ReadAsync<ProxyCommand>(stream, cancellationToken);
+    }
+
+    public static ValueTask WriteCommandAsync(Stream stream, ProxyCommand message, CancellationToken cancellationToken)
+    {
+        return WritePayloadAsync(stream, JsonSerializer.SerializeToUtf8Bytes(message, SerializerOptions), cancellationToken);
+    }
+
+    public static async ValueTask WritePayloadAsync(Stream stream, byte[] payload, CancellationToken cancellationToken)
+    {
+        if (payload.Length > MaxFrameSize)
+        {
+            throw new InvalidDataException("The frame exceeded the size limit.");
+        }
+
+        var header = new byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32BigEndian(header, payload.Length);
+
+        await stream.WriteAsync(header, cancellationToken);
+        await stream.WriteAsync(payload, cancellationToken);
+        await stream.FlushAsync(cancellationToken);
+    }
+
+    private static async ValueTask<TMessage?> ReadAsync<TMessage>(Stream stream, CancellationToken cancellationToken)
+        where TMessage : class
     {
         var header = new byte[sizeof(int)];
         var bytesRead = await stream.ReadAtLeastAsync(
@@ -21,35 +72,19 @@ public static class ProxyFraming
 
         if (bytesRead != header.Length)
         {
-            throw new EndOfStreamException("The proxy event header was incomplete.");
+            throw new EndOfStreamException("The frame header was incomplete.");
         }
 
         var length = BinaryPrimitives.ReadInt32BigEndian(header);
         if (length is <= 0 or > MaxFrameSize)
         {
-            throw new InvalidDataException("The proxy event size was invalid.");
+            throw new InvalidDataException("The frame size was invalid.");
         }
 
         var payload = new byte[length];
         await stream.ReadExactlyAsync(payload, cancellationToken);
 
-        return JsonSerializer.Deserialize<ProxyEvent>(payload, SerializerOptions)
-            ?? throw new InvalidDataException("The proxy event was empty.");
-    }
-
-    public static async ValueTask WriteAsync(Stream stream, ProxyEvent message, CancellationToken cancellationToken)
-    {
-        var payload = JsonSerializer.SerializeToUtf8Bytes(message, SerializerOptions);
-        if (payload.Length > MaxFrameSize)
-        {
-            throw new InvalidDataException("The proxy event exceeded the frame size limit.");
-        }
-
-        var header = new byte[sizeof(int)];
-        BinaryPrimitives.WriteInt32BigEndian(header, payload.Length);
-
-        await stream.WriteAsync(header, cancellationToken);
-        await stream.WriteAsync(payload, cancellationToken);
-        await stream.FlushAsync(cancellationToken);
+        return JsonSerializer.Deserialize<TMessage>(payload, SerializerOptions)
+            ?? throw new InvalidDataException("The frame was empty.");
     }
 }

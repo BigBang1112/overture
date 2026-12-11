@@ -1,0 +1,131 @@
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+
+namespace Overture.Tests;
+
+/// <summary>A local origin server with plain HTTP and HTTPS endpoints, so tests never depend on external sites.</summary>
+internal sealed class LoopbackOrigin : IAsyncDisposable
+{
+    public const string SampleBody = "Overture loopback test\n";
+    public const string SampleQuery = "?source=test%2Fclient";
+    public const int LargeBodySize = 200 * 1024;
+
+    private readonly WebApplication _app;
+
+    private LoopbackOrigin(WebApplication app, X509Certificate2 certificate)
+    {
+        _app = app;
+        Certificate = certificate;
+        var urls = app.Urls.Select(url => new Uri(url)).ToArray();
+        HttpBase = urls.Single(url => url.Scheme == Uri.UriSchemeHttp);
+        HttpsBase = urls.Single(url => url.Scheme == Uri.UriSchemeHttps);
+    }
+
+    public X509Certificate2 Certificate { get; }
+
+    public Uri HttpBase { get; }
+
+    public Uri HttpsBase { get; }
+
+    public static async Task<LoopbackOrigin> StartAsync(CancellationToken cancellationToken)
+    {
+        var certificate = TestCertificate.Create();
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(options =>
+        {
+            options.Listen(IPAddress.Loopback, 0);
+            options.Listen(IPAddress.Loopback, 0, endpoint => endpoint.UseHttps(certificate));
+        });
+
+        var app = builder.Build();
+        app.Run(HandleAsync);
+        await app.StartAsync(cancellationToken);
+        return new LoopbackOrigin(app, certificate);
+    }
+
+    public Uri Http(string pathAndQuery)
+    {
+        return new Uri(HttpBase, pathAndQuery);
+    }
+
+    public Uri Https(string pathAndQuery)
+    {
+        return new Uri(HttpsBase, pathAndQuery);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _app.DisposeAsync();
+        Certificate.Dispose();
+    }
+
+    private static async Task HandleAsync(HttpContext context)
+    {
+        var request = context.Request;
+        var response = context.Response;
+        switch (request.Path.Value)
+        {
+            case "/sample":
+                if (request.QueryString.Value != SampleQuery ||
+                    request.Headers["X-Request"] != "capture-test" ||
+                    request.Headers.ContainsKey("X-Hop"))
+                {
+                    response.StatusCode = StatusCodes.Status400BadRequest;
+                    return;
+                }
+
+                response.StatusCode = StatusCodes.Status201Created;
+                response.Headers["X-Origin"] = "loopback";
+                await response.WriteAsync(SampleBody, context.RequestAborted);
+                return;
+
+            case "/echo":
+                using (var reader = new StreamReader(request.Body, Encoding.UTF8))
+                {
+                    var body = await reader.ReadToEndAsync(context.RequestAborted);
+                    await response.WriteAsJsonAsync(new
+                    {
+                        method = request.Method,
+                        received = body
+                    }, context.RequestAborted);
+                }
+
+                return;
+
+            case "/json":
+                await response.WriteAsJsonAsync(new
+                {
+                    message = "hello",
+                    items = new[] { 1, 2, 3 }
+                }, context.RequestAborted);
+                return;
+
+            case "/gzip":
+                response.ContentType = "application/json";
+                response.Headers.ContentEncoding = "gzip";
+                await using (var gzip = new GZipStream(response.Body, CompressionLevel.Fastest, leaveOpen: true))
+                {
+                    await gzip.WriteAsync("{\"compressed\":true}"u8.ToArray(), context.RequestAborted);
+                }
+
+                return;
+
+            case "/large":
+                response.ContentType = "text/plain";
+                response.ContentLength = LargeBodySize;
+                await response.Body.WriteAsync(Enumerable.Repeat((byte)'x', LargeBodySize).ToArray(), context.RequestAborted);
+                return;
+
+            default:
+                await response.WriteAsync("ok", context.RequestAborted);
+                return;
+        }
+    }
+}

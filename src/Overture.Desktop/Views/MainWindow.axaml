@@ -5,12 +5,21 @@
         x:Class="Overture.Desktop.Views.MainWindow"
         x:DataType="views:CaptureViewModel"
         Title="Overture"
-        Width="1000"
-        Height="640"
-        MinWidth="450"
-        MinHeight="300"
+        Width="1200"
+        Height="760"
+        MinWidth="640"
+        MinHeight="420"
         Background="{DynamicResource CaptureBackground}"
         Foreground="{DynamicResource CaptureText}">
+  <Window.Resources>
+    <DataTemplate x:Key="HeaderTemplate" x:DataType="contracts:CapturedHeader">
+      <SelectableTextBlock FontFamily="{StaticResource CaptureMonospace}" TextWrapping="Wrap" Margin="0,0,0,4">
+        <Run Text="{Binding Name}" FontWeight="SemiBold" />
+        <Run Text=": " />
+        <Run Text="{Binding Value}" />
+      </SelectableTextBlock>
+    </DataTemplate>
+  </Window.Resources>
   <Window.Styles>
     <Style Selector="ListBoxItem">
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -37,55 +46,183 @@
     <Style Selector="ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
     </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="Foreground" Value="{DynamicResource CaptureMuted}" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,12,0,6" />
+    </Style>
+    <Style Selector="TextBox.code">
+      <Setter Property="IsReadOnly" Value="True" />
+      <Setter Property="AcceptsReturn" Value="True" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="Auto,*" Margin="16" RowSpacing="16">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="16" RowSpacing="12">
+    <!-- Listening, recording and HTTPS inspection are separate states, so each gets its own group. -->
     <Border Padding="14,10" CornerRadius="{StaticResource CapturePanelRadius}"
             Background="{DynamicResource CaptureSurface}"
             BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1">
-      <StackPanel Spacing="6">
-        <TextBlock Text="{Binding Status}" FontWeight="SemiBold" />
-        <SelectableTextBlock Text="{Binding ProxyAddress}" Foreground="{DynamicResource CaptureAccent}"
-                             FontFamily="{StaticResource CaptureMonospace}" TextWrapping="Wrap" />
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <WrapPanel ItemSpacing="28" LineSpacing="8">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="Proxy" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock x:Name="ListeningStatus" Text="{Binding ListeningText}" FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <SelectableTextBlock Text="{Binding ProxyAddress}" Foreground="{DynamicResource CaptureAccent}"
+                                     FontFamily="{StaticResource CaptureMonospace}" VerticalAlignment="Center" />
+                <Button Content="Copy proxy address" Click="OnCopyProxyAddressClick"
+                        IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <Button x:Name="TestCaptureButton" Content="Test capture" Click="OnTestCaptureClick"
+                        IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="Recording" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock x:Name="RecordingStatus" Text="{Binding RecordingText}" FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <Button x:Name="RecordingButton" Content="{Binding RecordingActionText}"
+                        Click="OnToggleRecordingClick"
+                        IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="HTTPS inspection" />
+              <TextBlock Text="{Binding HttpsInspectionText}" FontWeight="SemiBold" MinHeight="32"
+                         VerticalAlignment="Center" Padding="0,6" />
+            </StackPanel>
+          </WrapPanel>
+          <Button Grid.Column="1" Content="Open log folder" Click="OnOpenLogFolderClick" VerticalAlignment="Top" />
+        </Grid>
+        <TextBlock Text="{Binding Notice}" Classes="label" TextWrapping="Wrap"
+                   IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </StackPanel>
     </Border>
 
-    <Border Grid.Row="1" CornerRadius="{StaticResource CapturePanelRadius}"
-            Background="{DynamicResource CaptureSurface}"
-            BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1" ClipToBounds="True">
-      <Grid RowDefinitions="Auto,*,Auto">
-        <Border Padding="16,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">
-          <Grid ColumnDefinitions="84,*,64" ColumnSpacing="10">
-            <TextBlock Text="Method" FontWeight="SemiBold" />
-            <TextBlock Grid.Column="1" Text="URL" FontWeight="SemiBold" />
-            <TextBlock Grid.Column="2" Text="Status" FontWeight="SemiBold" TextAlignment="Right" />
-          </Grid>
-        </Border>
+    <TextBox Grid.Row="1" x:Name="FilterBox" Text="{Binding FilterText}"
+             PlaceholderText="Filter by method, URL, status, or failure"
+             AutomationProperties.Name="Filter captures" />
 
-        <ListBox x:Name="SessionList" Grid.Row="1" ItemsSource="{Binding Sessions}" Background="Transparent"
-                 AutomationProperties.Name="HTTP sessions" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="contracts:CapturedExchange">
-              <Border Padding="14,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">
-                <Grid ColumnDefinitions="84,*,64" ColumnSpacing="10">
-                  <TextBlock Text="{Binding Method}" />
-                  <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis"
-                             FontFamily="{StaticResource CaptureMonospace}"
-                             ToolTip.Tip="{Binding Url}" />
-                  <TextBlock Grid.Column="2" Text="{Binding StatusCode}" TextAlignment="Right"
-                             FontFamily="{StaticResource CaptureMonospace}" />
+    <Grid Grid.Row="2" ColumnDefinitions="3*,12,2*">
+      <Border CornerRadius="{StaticResource CapturePanelRadius}" Background="{DynamicResource CaptureSurface}"
+              BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Padding="16,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="84,*,64,72" ColumnSpacing="10">
+              <TextBlock Text="Method" FontWeight="SemiBold" />
+              <TextBlock Grid.Column="1" Text="URL" FontWeight="SemiBold" />
+              <TextBlock Grid.Column="2" Text="Status" FontWeight="SemiBold" TextAlignment="Right" />
+              <TextBlock Grid.Column="3" Text="Time" FontWeight="SemiBold" TextAlignment="Right" />
+            </Grid>
+          </Border>
+
+          <ListBox x:Name="SessionList" Grid.Row="1" ItemsSource="{Binding Sessions}"
+                   SelectedItem="{Binding SelectedSession}" Background="Transparent"
+                   AutomationProperties.Name="HTTP sessions" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="views:SessionViewModel">
+                <Border Padding="14,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">
+                  <Grid ColumnDefinitions="84,*,64,72" ColumnSpacing="10">
+                    <TextBlock Text="{Binding Method}" />
+                    <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis"
+                               FontFamily="{StaticResource CaptureMonospace}"
+                               ToolTip.Tip="{Binding Url}" />
+                    <TextBlock Grid.Column="2" Text="{Binding StatusText}" TextAlignment="Right"
+                               FontFamily="{StaticResource CaptureMonospace}" />
+                    <TextBlock Grid.Column="3" Text="{Binding DurationText}" TextAlignment="Right"
+                               FontFamily="{StaticResource CaptureMonospace}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Grid.Row="1" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center"
+                     VerticalAlignment="Center" Margin="20" TextWrapping="Wrap" IsHitTestVisible="False"
+                     TextAlignment="Center" Foreground="{DynamicResource CaptureMuted}"
+                     Text="{Binding EmptyText}" />
+          <TextBlock Grid.Row="2" Text="{Binding DiscardedNotice}" Margin="16,0,16,8"
+                     Foreground="{DynamicResource CaptureMuted}" />
+        </Grid>
+      </Border>
+
+      <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+
+      <Border Grid.Column="2" CornerRadius="{StaticResource CapturePanelRadius}"
+              Background="{DynamicResource CaptureSurface}"
+              BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1" ClipToBounds="True">
+        <Panel>
+          <TextBlock IsVisible="{Binding !HasInspector}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     Margin="20" TextWrapping="Wrap" Foreground="{DynamicResource CaptureMuted}"
+                     Text="Select a capture to inspect it." />
+          <Panel IsVisible="{Binding HasInspector}">
+            <TabControl x:Name="Inspector" DataContext="{Binding Inspector}"
+                        x:DataType="views:InspectorViewModel" Padding="14,4,14,14">
+              <TabItem Header="Overview">
+                <ScrollViewer>
+                  <StackPanel Spacing="10">
+                    <SelectableTextBlock Text="{Binding Title}" FontFamily="{StaticResource CaptureMonospace}"
+                                         TextWrapping="Wrap" Margin="0,8,0,4" />
+                    <ItemsControl x:Name="OverviewFields" ItemsSource="{Binding Fields}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="views:InspectorField">
+                          <Grid ColumnDefinitions="150,*" ColumnSpacing="12" Margin="0,0,0,8">
+                            <TextBlock Classes="label" Text="{Binding Label}" TextWrapping="Wrap" />
+                            <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+              <TabItem Header="Headers">
+                <ScrollViewer>
+                  <StackPanel>
+                    <TextBlock Classes="section" Text="Request headers" />
+                    <ItemsControl ItemsSource="{Binding RequestHeaders}" ItemTemplate="{StaticResource HeaderTemplate}" />
+                    <TextBlock Classes="section" Text="Response headers" />
+                    <TextBlock Classes="label" Text="No response headers." IsVisible="{Binding !HasResponseHeaders}" />
+                    <ItemsControl ItemsSource="{Binding ResponseHeaders}" ItemTemplate="{StaticResource HeaderTemplate}" />
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+              <TabItem Header="Raw">
+                <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,*">
+                  <TextBlock Classes="section" Text="Request" />
+                  <TextBlock Grid.Row="1" Classes="label" Text="{Binding RequestNote}" TextWrapping="Wrap"
+                             Margin="0,0,0,6"
+                             IsVisible="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  <TextBox Grid.Row="2" Classes="code" x:Name="RequestRaw" Text="{Binding RequestRaw, Mode=OneWay}"
+                           AutomationProperties.Name="Raw request" />
+                  <TextBlock Grid.Row="3" Classes="section" Text="Response" />
+                  <TextBlock Grid.Row="4" Classes="label" Text="{Binding ResponseNote}" TextWrapping="Wrap"
+                             Margin="0,0,0,6"
+                             IsVisible="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  <TextBox Grid.Row="5" Classes="code" x:Name="ResponseRaw" Text="{Binding ResponseRaw, Mode=OneWay}"
+                           AutomationProperties.Name="Raw response" />
                 </Grid>
-              </Border>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-        <TextBlock Grid.Row="1" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center"
-                   VerticalAlignment="Center" Margin="20" TextWrapping="Wrap" IsHitTestVisible="False"
-                   Foreground="{DynamicResource CaptureMuted}"
-                   Text="Send an HTTP GET through the proxy to see it here." />
-        <TextBlock Grid.Row="2" Text="{Binding DiscardedNotice}" Margin="16,0,16,8"
-                   Foreground="{DynamicResource CaptureMuted}" />
-      </Grid>
-    </Border>
+              </TabItem>
+              <TabItem Header="JSON">
+                <Grid RowDefinitions="Auto,*,Auto,*">
+                  <TextBlock Classes="section" Text="Request" />
+                  <TextBox Grid.Row="1" Classes="code" x:Name="RequestJson" Text="{Binding RequestJson, Mode=OneWay}"
+                           AutomationProperties.Name="Request JSON" />
+                  <TextBlock Grid.Row="2" Classes="section" Text="Response" />
+                  <TextBox Grid.Row="3" Classes="code" x:Name="ResponseJson" Text="{Binding ResponseJson, Mode=OneWay}"
+                           AutomationProperties.Name="Response JSON" />
+                </Grid>
+              </TabItem>
+            </TabControl>
+          </Panel>
+        </Panel>
+      </Border>
+    </Grid>
   </Grid>
 </Window>

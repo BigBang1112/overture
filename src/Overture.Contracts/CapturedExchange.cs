@@ -1,3 +1,46 @@
 namespace Overture.Contracts;
 
-public sealed record CapturedExchange(string Method, string Url, int StatusCode) : ProxyEvent;
+/// <summary>
+/// The latest known state of one proxied exchange. The proxy may send several snapshots with the same
+/// <see cref="Id"/> as the exchange progresses; each replaces the previous one.
+/// </summary>
+public sealed record CapturedExchange : ProxyEvent
+{
+    public required long Id { get; init; }
+
+    public required CaptureKind Kind { get; init; }
+
+    public required CaptureState State { get; init; }
+
+    public required DateTimeOffset StartedAt { get; init; }
+
+    public required string Method { get; init; }
+
+    /// <summary>The absolute URL for HTTP exchanges, or the host and port for tunnels.</summary>
+    public required string Url { get; init; }
+
+    public int? StatusCode { get; init; }
+
+    public IReadOnlyList<CapturedHeader> RequestHeaders { get; init; } = [];
+
+    public IReadOnlyList<CapturedHeader> ResponseHeaders { get; init; } = [];
+
+    public CapturedBody? RequestBody { get; init; }
+
+    public CapturedBody? ResponseBody { get; init; }
+
+    public CaptureTimings Timings { get; init; } = new();
+
+    /// <summary>Why the exchange failed, in words suitable for the inspector.</summary>
+    public string? Failure { get; init; }
+
+    /// <summary>Why a connection was relayed without decryption.</summary>
+    public string? TunnelReason { get; init; }
+
+    public long? BytesSent { get; init; }
+
+    public long? BytesReceived { get; init; }
+
+    /// <summary>Whether headers and bodies were left out because the snapshot exceeded the IPC frame limit.</summary>
+    public bool DetailsOmitted { get; init; }
+}

@@ -1,6 +1,6 @@
 using System.Net;
-using System.Threading.Channels;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.Logging.Console;
 using Overture.Contracts;
 using Overture.Proxy;
 
@@ -10,35 +10,74 @@ var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
     EnvironmentName = Environments.Production
 });
 builder.Configuration.Sources.Clear();
+
+// Diagnostics go to stderr as JSON lines; stdout carries only protocol frames.
 builder.Logging.ClearProviders();
+builder.Logging.AddJsonConsole(options =>
+{
+    options.TimestampFormat = "O";
+    options.UseUtcTimestamp = true;
+});
+builder.Logging.AddFilter("Microsoft", LogLevel.None);
+builder.Logging.AddFilter("System", LogLevel.None);
+builder.Services.Configure<ConsoleLoggerOptions>(options =>
+{
+    options.LogToStandardErrorThreshold = LogLevel.Trace;
+    // Logging must never hold up forwarding.
+    options.QueueFullMode = ConsoleLoggerQueueFullMode.DropWrite;
+    options.MaxQueueLength = 1024;
+});
+
+var outbox = new CaptureOutbox();
+var endpoints = new ProxyEndpoints();
+builder.Services.AddSingleton(outbox);
+builder.Services.AddSingleton(endpoints);
+builder.Services.AddSingleton<ConnectTunnel>();
+
+ListenOptions? proxyListener = null;
+ListenOptions? sampleListener = null;
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.AddServerHeader = false;
-    options.Listen(IPAddress.Loopback, 0, endpoint => endpoint.Protocols = HttpProtocols.Http1);
-});
 
-long droppedCaptures = 0;
-var captures = Channel.CreateBounded<CapturedExchange>(
-    new BoundedChannelOptions(256)
+    // A proxy passes uploads and slow streams through, so Kestrel's origin-server limits do not apply.
+    options.Limits.MaxRequestBodySize = null;
+    options.Limits.MinRequestBodyDataRate = null;
+    options.Limits.MinResponseDataRate = null;
+
+    options.Listen(IPAddress.Loopback, 0, endpoint =>
     {
-        SingleReader = true,
-        FullMode = BoundedChannelFullMode.DropOldest
-    },
-    _ => Interlocked.Increment(ref droppedCaptures));
+        proxyListener = endpoint;
+        endpoint.Protocols = HttpProtocols.Http1;
+        endpoint.Use(endpoint.ApplicationServices.GetRequiredService<ConnectTunnel>().Wrap);
+    });
+    options.Listen(IPAddress.Loopback, 0, endpoint =>
+    {
+        sampleListener = endpoint;
+        endpoint.Protocols = HttpProtocols.Http1;
+    });
+});
 
 using var handler = new SocketsHttpHandler
 {
     UseProxy = false,
     UseCookies = false,
     AllowAutoRedirect = false,
+    AutomaticDecompression = DecompressionMethods.None,
     ActivityHeadersPropagator = null,
-    ConnectTimeout = TimeSpan.FromSeconds(10)
+    ConnectTimeout = TimeSpan.FromSeconds(10),
+    ConnectCallback = UpstreamConnector.ConnectAsync
 };
 using var upstream = new HttpMessageInvoker(handler, disposeHandler: false);
+builder.Services.AddSingleton(upstream);
+builder.Services.AddSingleton<HttpForwarder>();
 
 await using var app = builder.Build();
-var forwarder = new HttpForwarder(upstream, captures.Writer);
-app.Run(forwarder.ForwardAsync);
+var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Overture.Proxy");
+var forwarder = app.Services.GetRequiredService<HttpForwarder>();
+app.Run(context => context.Connection.LocalPort == endpoints.SamplePort && endpoints.SamplePort != 0
+    ? SampleServer.HandleAsync(context)
+    : forwarder.ForwardAsync(context));
 
 using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
 using var parentInput = Console.OpenStandardInput();
@@ -47,24 +86,33 @@ await app.StartAsync(shutdown.Token);
 
 try
 {
-    var address = new Uri(app.Urls.Single());
-    await ProxyFraming.WriteAsync(eventOutput, new ProxyListening(address.Port), shutdown.Token);
+    endpoints.ProxyPort = proxyListener!.IPEndPoint!.Port;
+    endpoints.SamplePort = sampleListener!.IPEndPoint!.Port;
+    ProxyLog.Listening(logger, endpoints.ProxyPort, endpoints.SamplePort);
+    await ProxyFraming.WriteEventAsync(
+        eventOutput, new ProxyListening(endpoints.ProxyPort, endpoints.SamplePort), shutdown.Token);
+    await ProxyFraming.WriteEventAsync(eventOutput, new RecordingChanged(outbox.IsRecording), shutdown.Token);
 
     // Closing stdin stops the child even if the desktop process exits unexpectedly.
-    var parentClosed = parentInput.ReadAsync(new byte[1], shutdown.Token).AsTask();
-    var reporting = ReportCapturesAsync(shutdown.Token);
-    var completed = await Task.WhenAny(parentClosed, reporting);
-    if (completed == parentClosed)
+    var commands = ReadCommandsAsync(shutdown.Token);
+    var reporting = ReportEventsAsync(shutdown.Token);
+    var completed = await Task.WhenAny(commands, reporting);
+    if (completed == commands)
     {
-        await parentClosed;
+        await commands;
+        ProxyLog.Stopping(logger, "the desktop closed its channel");
         await shutdown.CancelAsync();
     }
 
     await reporting;
 }
-catch (IOException)
+catch (IOException exception)
 {
-    // The launcher closed a pipe.
+    ProxyLog.ChannelFailed(logger, exception.GetType().FullName);
+}
+catch (InvalidDataException exception)
+{
+    ProxyLog.ChannelFailed(logger, exception.GetType().FullName);
 }
 catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
 {
@@ -75,16 +123,42 @@ finally
     await app.StopAsync();
 }
 
-async Task ReportCapturesAsync(CancellationToken cancellationToken)
+async Task ReadCommandsAsync(CancellationToken cancellationToken)
 {
-    await foreach (var capture in captures.Reader.ReadAllAsync(cancellationToken))
+    while (await ProxyFraming.ReadCommandAsync(parentInput, cancellationToken) is { } command)
     {
-        var dropped = Interlocked.Exchange(ref droppedCaptures, 0);
-        if (dropped > 0)
+        switch (command)
         {
-            await ProxyFraming.WriteAsync(eventOutput, new CapturesDropped(dropped), cancellationToken);
+            case SetRecording setRecording:
+                outbox.SetRecording(setRecording.IsRecording);
+                ProxyLog.RecordingChanged(logger, setRecording.IsRecording ? "resumed" : "paused");
+                break;
+        }
+    }
+}
+
+async Task ReportEventsAsync(CancellationToken cancellationToken)
+{
+    await foreach (var message in outbox.ReadAllAsync(cancellationToken))
+    {
+        var payload = ProxyFraming.SerializeEvent(message);
+        if (payload.Length > ProxyFraming.MaxFrameSize && message is CapturedExchange capture)
+        {
+            payload = ProxyFraming.SerializeEvent(capture with
+            {
+                RequestHeaders = [],
+                ResponseHeaders = [],
+                RequestBody = null,
+                ResponseBody = null,
+                DetailsOmitted = true
+            });
         }
 
-        await ProxyFraming.WriteAsync(eventOutput, capture, cancellationToken);
+        if (message is CapturesDropped dropped)
+        {
+            ProxyLog.CapturesDropped(logger, dropped.Count);
+        }
+
+        await ProxyFraming.WritePayloadAsync(eventOutput, payload, cancellationToken);
     }
 }

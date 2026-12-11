@@ -15,6 +15,42 @@
           <SolidColorBrush x:Key="CaptureText" Color="#1A1A1A" />         <!-- color-text-primary -->
           <SolidColorBrush x:Key="CaptureMuted" Color="#444444" />        <!-- color-text-secondary -->
           <SolidColorBrush x:Key="CaptureAccent" Color="#1565C0" />       <!-- color-link -->
+          <!-- Controls: Reuniverse's button and input shapes, with borders strong enough (3:1) to identify them. -->
+          <SolidColorBrush x:Key="CaptureControl" Color="#F4F4F5" />
+          <SolidColorBrush x:Key="CaptureControlHover" Color="#E9E9EC" />
+          <SolidColorBrush x:Key="CaptureControlPressed" Color="#DCDCE1" />
+          <SolidColorBrush x:Key="CaptureControlBorder" Color="#858585" />
+          <SolidColorBrush x:Key="CaptureInput" Color="#FFFFFF" />
+          <!-- Fluent control resources mapped onto the palette above. -->
+          <SolidColorBrush x:Key="ButtonBackground" Color="#F4F4F5" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#E9E9EC" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#DCDCE1" />
+          <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#F4F4F5" />
+          <SolidColorBrush x:Key="ButtonForeground" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#444444" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#858585" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#858585" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#1565C0" />
+          <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#CCCCCC" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#858585" />
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#1565C0" />
+          <SolidColorBrush x:Key="TextControlForeground" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#444444" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#444444" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#444444" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundUnselected" Color="#444444" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundUnselectedPointerOver" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundSelectedPointerOver" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="#1565C0" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="CaptureBackground" Color="#111111" />
@@ -26,8 +62,44 @@
           <SolidColorBrush x:Key="CaptureText" Color="#FFFFFF" />
           <SolidColorBrush x:Key="CaptureMuted" Color="#B3B3B3" />     <!-- #AAA lifted for 4.5:1 on selection -->
           <SolidColorBrush x:Key="CaptureAccent" Color="#4CB7FF" />
+          <SolidColorBrush x:Key="CaptureControl" Color="#2A2A2A" />
+          <SolidColorBrush x:Key="CaptureControlHover" Color="#333333" />
+          <SolidColorBrush x:Key="CaptureControlPressed" Color="#444444" />
+          <SolidColorBrush x:Key="CaptureControlBorder" Color="#808080" />
+          <SolidColorBrush x:Key="CaptureInput" Color="#1A1A1A" />
+          <!-- Fluent control resources mapped onto the palette above. -->
+          <SolidColorBrush x:Key="ButtonBackground" Color="#2A2A2A" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#333333" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#444444" />
+          <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#2A2A2A" />
+          <SolidColorBrush x:Key="ButtonForeground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#B3B3B3" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#808080" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#808080" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#4CB7FF" />
+          <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#333333" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#808080" />
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#4CB7FF" />
+          <SolidColorBrush x:Key="TextControlForeground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlForegroundFocused" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#B3B3B3" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#B3B3B3" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#B3B3B3" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundUnselected" Color="#B3B3B3" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundUnselectedPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TabItemHeaderForegroundSelectedPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="#4CB7FF" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
+
       <FontFamily x:Key="CaptureSans">avares://Overture.Desktop/Assets/Fonts#Rubik</FontFamily>
       <FontFamily x:Key="CaptureMonospace">avares://Overture.Desktop/Assets/Fonts#Chivo Mono, Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace</FontFamily>
       <FontFamily x:Key="ContentControlThemeFontFamily">avares://Overture.Desktop/Assets/Fonts#Rubik</FontFamily>
@@ -43,6 +115,20 @@
     </FluentTheme>
     <Style Selector=":is(TopLevel)">
       <Setter Property="FontFamily" Value="{StaticResource CaptureSans}" />
+    </Style>
+    <!-- Reuniverse buttons: flat fill with a heavier bottom edge. -->
+    <Style Selector="Button">
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="10,5" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="10,0" />
     </Style>
   </Application.Styles>
 </Application>
