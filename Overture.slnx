@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Overture.Cli/Overture.Cli.csproj" />
+    <Project Path="src/Overture.Contracts/Overture.Contracts.csproj" />
+    <Project Path="src/Overture.Desktop/Overture.Desktop.csproj" />
+    <Project Path="src/Overture.Proxy/Overture.Proxy.csproj" />
+    <Project Path="src/Overture.Scripting/Overture.Scripting.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Overture.Tests/Overture.Tests.csproj" />
+  </Folder>
+</Solution>

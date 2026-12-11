@@ -1,0 +1,26 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{cs,csx}]
+indent_style = space
+indent_size = 4
+csharp_new_line_before_open_brace = all
+csharp_preserve_single_line_blocks = false
+csharp_preserve_single_line_statements = false
+dotnet_analyzer_diagnostic.category-Style.severity = suggestion
+dotnet_diagnostic.CA1416.severity = error
+dotnet_diagnostic.CA2000.severity = error
+dotnet_diagnostic.CA2012.severity = error
+dotnet_diagnostic.CA2016.severity = error
+dotnet_diagnostic.CA2022.severity = error
+dotnet_diagnostic.VSTHRD002.severity = error
+dotnet_diagnostic.TUnitAssertions0002.severity = error
+
+[*.{axaml,config,csproj,json,props,slnx,yml}]
+indent_style = space
+indent_size = 2
