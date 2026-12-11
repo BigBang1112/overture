@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug Overture Desktop",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Build Overture",
+      "program": "${workspaceFolder}/src/Overture.Desktop/bin/Debug/net11.0/Overture.Desktop.dll",
+      "cwd": "${workspaceFolder}/src/Overture.Desktop"
+    }
+  ]
+}
