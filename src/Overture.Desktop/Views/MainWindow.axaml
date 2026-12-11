@@ -14,19 +14,34 @@
   <Window.Styles>
     <Style Selector="ListBoxItem">
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="Padding" Value="14,8" />
+      <Setter Property="Padding" Value="0" />
       <Setter Property="BorderThickness" Value="2,0,0,0" />
       <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CaptureHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
+    </Style>
+    <Style Selector="ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
+      <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
       <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
       <Setter Property="BorderBrush" Value="{DynamicResource CaptureAccent}" />
     </Style>
+    <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
+    </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="Auto,*" Margin="20" RowSpacing="14">
-    <Border Padding="14,10" CornerRadius="6" Background="{DynamicResource CaptureSurface}"
+  <Grid RowDefinitions="Auto,*" Margin="16" RowSpacing="16">
+    <Border Padding="14,10" CornerRadius="{StaticResource CapturePanelRadius}"
+            Background="{DynamicResource CaptureSurface}"
             BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1">
       <StackPanel Spacing="6">
         <TextBlock Text="{Binding Status}" FontWeight="SemiBold" />
@@ -35,15 +50,15 @@
       </StackPanel>
     </Border>
 
-    <Border Grid.Row="1" CornerRadius="6" Background="{DynamicResource CaptureSurface}"
+    <Border Grid.Row="1" CornerRadius="{StaticResource CapturePanelRadius}"
+            Background="{DynamicResource CaptureSurface}"
             BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1" ClipToBounds="True">
       <Grid RowDefinitions="Auto,*,Auto">
-        <Border Padding="16,8" Background="{DynamicResource CaptureHeader}">
+        <Border Padding="16,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">
           <Grid ColumnDefinitions="84,*,64" ColumnSpacing="10">
-            <TextBlock Text="Method" Foreground="{DynamicResource CaptureMuted}" />
-            <TextBlock Grid.Column="1" Text="URL" Foreground="{DynamicResource CaptureMuted}" />
-            <TextBlock Grid.Column="2" Text="Status" TextAlignment="Right"
-                       Foreground="{DynamicResource CaptureMuted}" />
+            <TextBlock Text="Method" FontWeight="SemiBold" />
+            <TextBlock Grid.Column="1" Text="URL" FontWeight="SemiBold" />
+            <TextBlock Grid.Column="2" Text="Status" FontWeight="SemiBold" TextAlignment="Right" />
           </Grid>
         </Border>
 
@@ -51,14 +66,16 @@
                  AutomationProperties.Name="HTTP sessions" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="contracts:CapturedExchange">
-              <Grid ColumnDefinitions="84,*,64" ColumnSpacing="10">
-                <TextBlock Text="{Binding Method}" />
-                <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis"
-                           FontFamily="{StaticResource CaptureMonospace}"
-                           ToolTip.Tip="{Binding Url}" />
-                <TextBlock Grid.Column="2" Text="{Binding StatusCode}" TextAlignment="Right"
-                           FontFamily="{StaticResource CaptureMonospace}" />
-              </Grid>
+              <Border Padding="14,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">
+                <Grid ColumnDefinitions="84,*,64" ColumnSpacing="10">
+                  <TextBlock Text="{Binding Method}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis"
+                             FontFamily="{StaticResource CaptureMonospace}"
+                             ToolTip.Tip="{Binding Url}" />
+                  <TextBlock Grid.Column="2" Text="{Binding StatusCode}" TextAlignment="Right"
+                             FontFamily="{StaticResource CaptureMonospace}" />
+                </Grid>
+              </Border>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>

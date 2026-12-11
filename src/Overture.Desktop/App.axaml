@@ -6,30 +6,43 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="CaptureBackground" Color="#F2F4F7" />
-          <SolidColorBrush x:Key="CaptureSurface" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="CaptureHeader" Color="#F4F6F9" />
-          <SolidColorBrush x:Key="CaptureDivider" Color="#D8DEE6" />
-          <SolidColorBrush x:Key="CaptureText" Color="#161B22" />
-          <SolidColorBrush x:Key="CaptureMuted" Color="#4C5968" />
-          <SolidColorBrush x:Key="CaptureAccent" Color="#154C8B" />
-          <SolidColorBrush x:Key="CaptureSelection" Color="#DCEBFC" />
+          <SolidColorBrush x:Key="CaptureBackground" Color="#F4F4F5" />   <!-- color-bg -->
+          <SolidColorBrush x:Key="CaptureSurface" Color="#FFFFFF" />      <!-- color-surface -->
+          <SolidColorBrush x:Key="CaptureHover" Color="#E9E9EC" />        <!-- color-surface-hover -->
+          <SolidColorBrush x:Key="CaptureSelection" Color="#DCDCE1" />    <!-- color-surface-active -->
+          <SolidColorBrush x:Key="CaptureDivider" Color="#CCCCCC" />      <!-- color-border -->
+          <SolidColorBrush x:Key="CaptureRowRule" Color="#331A1A1A" />    <!-- table rule: currentColor 20% -->
+          <SolidColorBrush x:Key="CaptureText" Color="#1A1A1A" />         <!-- color-text-primary -->
+          <SolidColorBrush x:Key="CaptureMuted" Color="#444444" />        <!-- color-text-secondary -->
+          <SolidColorBrush x:Key="CaptureAccent" Color="#1565C0" />       <!-- color-link -->
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="CaptureBackground" Color="#15171A" />
-          <SolidColorBrush x:Key="CaptureSurface" Color="#202327" />
-          <SolidColorBrush x:Key="CaptureHeader" Color="#292D32" />
-          <SolidColorBrush x:Key="CaptureDivider" Color="#383E46" />
-          <SolidColorBrush x:Key="CaptureText" Color="#F4F6F8" />
-          <SolidColorBrush x:Key="CaptureMuted" Color="#AEB8C4" />
-          <SolidColorBrush x:Key="CaptureAccent" Color="#8BC2FF" />
-          <SolidColorBrush x:Key="CaptureSelection" Color="#304865" />
+          <SolidColorBrush x:Key="CaptureBackground" Color="#111111" />
+          <SolidColorBrush x:Key="CaptureSurface" Color="#222222" />
+          <SolidColorBrush x:Key="CaptureHover" Color="#333333" />
+          <SolidColorBrush x:Key="CaptureSelection" Color="#444444" />
+          <SolidColorBrush x:Key="CaptureDivider" Color="#333333" />
+          <SolidColorBrush x:Key="CaptureRowRule" Color="#33FFFFFF" />
+          <SolidColorBrush x:Key="CaptureText" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="CaptureMuted" Color="#B3B3B3" />     <!-- #AAA lifted for 4.5:1 on selection -->
+          <SolidColorBrush x:Key="CaptureAccent" Color="#4CB7FF" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
-      <FontFamily x:Key="CaptureMonospace">Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace</FontFamily>
+      <FontFamily x:Key="CaptureSans">avares://Overture.Desktop/Assets/Fonts#Rubik</FontFamily>
+      <FontFamily x:Key="CaptureMonospace">avares://Overture.Desktop/Assets/Fonts#Chivo Mono, Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace</FontFamily>
+      <FontFamily x:Key="ContentControlThemeFontFamily">avares://Overture.Desktop/Assets/Fonts#Rubik</FontFamily>
+      <CornerRadius x:Key="CapturePanelRadius">5</CornerRadius>
     </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
-    <FluentTheme />
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#1E72CC" RegionColor="#F4F4F5" />
+        <ColorPaletteResources x:Key="Dark" Accent="#1E72CC" RegionColor="#111111" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <Style Selector=":is(TopLevel)">
+      <Setter Property="FontFamily" Value="{StaticResource CaptureSans}" />
+    </Style>
   </Application.Styles>
 </Application>
