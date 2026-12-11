@@ -14,6 +14,14 @@ A Fiddler alternative with its own UI, built with .NET 11 (STS) and Avalonia for
 
 The desktop launches the proxy; the proxy starts the script worker only when rules are enabled. Child processes use framed stdin/stdout messages. Cap total capture memory, body previews, and event queues. Mark truncation and dropped events without blocking or truncating forwarded traffic; keep headers and bodies out of logs.
 
+## Desktop appearance
+
+Support light and dark themes from the first desktop milestone, following the system theme by default. Use shared Avalonia theme resources.
+
+Make Overture reminiscent of [Reuniverse](https://bigbang1112.github.io/reuniverse/): layered neutral surfaces, subtle borders, and restrained blue accents. Use monospace for technical values such as URLs and headers, and adapt the style to a desktop capture tool.
+
+Use WCAG AA contrast as the baseline in both themes: at least [4.5:1 for normal text and 3:1 for large text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html), and [3:1 for essential control and state indicators](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) against adjacent colors. Check muted labels and text on selected rows, not just primary text. Subtle borders are fine where they’re decorative, not where they’re needed to identify a control.
+
 ## Build order
 
 1. **One HTTP request end to end.** Send a GET through the proxy to a local test server. TUnit verifies the unchanged response and a session event over real IPC; an Avalonia smoke test shows method, URL, and status. No HTTPS, body inspector, or scripting yet.
