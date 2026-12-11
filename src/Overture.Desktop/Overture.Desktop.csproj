@@ -8,5 +8,7 @@
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
+    <ProjectReference Include="../Overture.Proxy/Overture.Proxy.csproj" />
+    <InternalsVisibleTo Include="Overture.Tests" />
   </ItemGroup>
 </Project>

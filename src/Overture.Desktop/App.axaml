@@ -1,6 +1,34 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="Overture.Desktop.App">
+             x:Class="Overture.Desktop.App"
+             RequestedThemeVariant="Default">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="CaptureBackground" Color="#F2F4F7" />
+          <SolidColorBrush x:Key="CaptureSurface" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="CaptureHeader" Color="#F4F6F9" />
+          <SolidColorBrush x:Key="CaptureDivider" Color="#D8DEE6" />
+          <SolidColorBrush x:Key="CaptureText" Color="#161B22" />
+          <SolidColorBrush x:Key="CaptureMuted" Color="#4C5968" />
+          <SolidColorBrush x:Key="CaptureAccent" Color="#154C8B" />
+          <SolidColorBrush x:Key="CaptureSelection" Color="#DCEBFC" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="CaptureBackground" Color="#15171A" />
+          <SolidColorBrush x:Key="CaptureSurface" Color="#202327" />
+          <SolidColorBrush x:Key="CaptureHeader" Color="#292D32" />
+          <SolidColorBrush x:Key="CaptureDivider" Color="#383E46" />
+          <SolidColorBrush x:Key="CaptureText" Color="#F4F6F8" />
+          <SolidColorBrush x:Key="CaptureMuted" Color="#AEB8C4" />
+          <SolidColorBrush x:Key="CaptureAccent" Color="#8BC2FF" />
+          <SolidColorBrush x:Key="CaptureSelection" Color="#304865" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <FontFamily x:Key="CaptureMonospace">Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace</FontFamily>
+    </ResourceDictionary>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
   </Application.Styles>

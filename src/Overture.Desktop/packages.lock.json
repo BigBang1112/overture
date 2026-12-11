@@ -193,6 +193,12 @@
       },
       "overture.contracts": {
         "type": "Project"
+      },
+      "overture.proxy": {
+        "type": "Project",
+        "dependencies": {
+          "Overture.Contracts": "[1.0.0, )"
+        }
       }
     }
   }

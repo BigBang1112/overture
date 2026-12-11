@@ -1,6 +1,74 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:Overture.Desktop.Views"
+        xmlns:contracts="using:Overture.Contracts"
         x:Class="Overture.Desktop.Views.MainWindow"
+        x:DataType="views:CaptureViewModel"
         Title="Overture"
         Width="1000"
-        Height="640" />
+        Height="640"
+        MinWidth="450"
+        MinHeight="300"
+        Background="{DynamicResource CaptureBackground}"
+        Foreground="{DynamicResource CaptureText}">
+  <Window.Styles>
+    <Style Selector="ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="14,8" />
+      <Setter Property="BorderThickness" Value="2,0,0,0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
+      <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CaptureAccent}" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*" Margin="20" RowSpacing="14">
+    <Border Padding="14,10" CornerRadius="6" Background="{DynamicResource CaptureSurface}"
+            BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1">
+      <StackPanel Spacing="6">
+        <TextBlock Text="{Binding Status}" FontWeight="SemiBold" />
+        <SelectableTextBlock Text="{Binding ProxyAddress}" Foreground="{DynamicResource CaptureAccent}"
+                             FontFamily="{StaticResource CaptureMonospace}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="1" CornerRadius="6" Background="{DynamicResource CaptureSurface}"
+            BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1" ClipToBounds="True">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <Border Padding="16,8" Background="{DynamicResource CaptureHeader}">
+          <Grid ColumnDefinitions="84,*,64" ColumnSpacing="10">
+            <TextBlock Text="Method" Foreground="{DynamicResource CaptureMuted}" />
+            <TextBlock Grid.Column="1" Text="URL" Foreground="{DynamicResource CaptureMuted}" />
+            <TextBlock Grid.Column="2" Text="Status" TextAlignment="Right"
+                       Foreground="{DynamicResource CaptureMuted}" />
+          </Grid>
+        </Border>
+
+        <ListBox x:Name="SessionList" Grid.Row="1" ItemsSource="{Binding Sessions}" Background="Transparent"
+                 AutomationProperties.Name="HTTP sessions" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="contracts:CapturedExchange">
+              <Grid ColumnDefinitions="84,*,64" ColumnSpacing="10">
+                <TextBlock Text="{Binding Method}" />
+                <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis"
+                           FontFamily="{StaticResource CaptureMonospace}"
+                           ToolTip.Tip="{Binding Url}" />
+                <TextBlock Grid.Column="2" Text="{Binding StatusCode}" TextAlignment="Right"
+                           FontFamily="{StaticResource CaptureMonospace}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Grid.Row="1" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center"
+                   VerticalAlignment="Center" Margin="20" TextWrapping="Wrap" IsHitTestVisible="False"
+                   Foreground="{DynamicResource CaptureMuted}"
+                   Text="Send an HTTP GET through the proxy to see it here." />
+        <TextBlock Grid.Row="2" Text="{Binding DiscardedNotice}" Margin="16,0,16,8"
+                   Foreground="{DynamicResource CaptureMuted}" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
