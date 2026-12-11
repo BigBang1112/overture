@@ -1,0 +1,63 @@
+# Overture: Cross-platform HTTP debugging proxy
+
+A Fiddler alternative with its own UI, built with .NET 11 (STS) and Avalonia for Windows, macOS, and Linux.
+
+## Architecture
+
+| Project | Role |
+| --- | --- |
+| `Overture.Desktop` | Avalonia MVVM UI: capture controls, filterable session list, inspectors, and script editor. |
+| `Overture.Proxy` | Headless loopback proxy: Kestrel for HTTP/1.1, `SocketsHttpHandler` upstream, .NET streams for CONNECT, and `SslStream` for HTTPS inspection. No third-party proxy engine. |
+| `Overture.Scripting` | Separate Roslyn worker for user-enabled `.csx` rules. |
+| `Overture.Cli` | `overture mcp` helper for existing agent clients. |
+| `Overture.Contracts` | Shared session models and IPC messages; independent of UI and proxy implementation. |
+
+The desktop launches the proxy; the proxy starts the script worker only when rules are enabled. Child processes use framed stdin/stdout messages. Cap total capture memory, body previews, and event queues. Mark truncation and dropped events without blocking or truncating forwarded traffic; keep headers and bodies out of logs.
+
+## Build order
+
+1. **One HTTP request end to end.** Send a GET through the proxy to a local test server. TUnit verifies the unchanged response and a session event over real IPC; an Avalonia smoke test shows method, URL, and status. No HTTPS, body inspector, or scripting yet.
+2. **Capture and tunnel.** First verify that plain HTTP and HTTPS CONNECT work on the same loopback port without decryption or a CA. Then add filters, failure details, and an inspector with headers, raw text, and formatted JSON. Label truncated previews and explain why a connection was tunneled. Show listening, recording, and HTTPS inspection status separately. Offer **Copy proxy address** and **Test capture**, which sends one request to a local sample server. Pausing capture stops recording, not forwarding.
+   - **Timings:** Show time to first byte and download time. Show connection and TLS timings when measurable; label reused connections instead of showing zero.
+3. **HTTPS inspection with one-time setup.** Guide users through trusting Overture’s local CA when they first configure capture. Once enabled, inspect HTTPS from configured clients without repeated prompts. If setup is skipped or a host is excluded, tunnel without decrypting. Provide CA removal instructions and validate upstream certificates normally.
+4. **C# rules.** Test one header edit, then add `OnRequest` and `OnResponse` hooks and bounded body edits. Use [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) with TextMate highlighting and Roslyn diagnostics/completion against the worker’s script API. Keep the last valid script on a failed save. Validate all edits before applying any; forward the original message on invalid edits, failure, or timeout, and discard late results. The worker is not a sandbox. Revisit Monaco if built-in diffs justify a WebView.
+   - **Rule traces:** In the inspector, show which script version ran, what it changed, and whether an error or timeout caused the original message to be forwarded. Keep captured headers and bodies out of app logs.
+5. **MCP and release.** Verify that an existing agent can launch the helper, inspect a shared capture, and pause/resume recording. Add **Copy redacted summary** for users who don’t want to configure an agent.
+
+**Post-quantum TLS:** Prefer [hybrid TLS 1.3 key agreement](https://datatracker.ietf.org/doc/html/rfc10024), such as `X25519MLKEM768`, wherever the platform TLS provider and peer support it. Inspected HTTPS negotiates independently on the client and upstream connections. Otherwise use supported classical TLS with unchanged certificate validation. Keep compatible certificates, leave CONNECT tunnels untouched, and do not implement custom cryptography or change system-wide TLS policy.
+
+## Stateless MCP
+
+Use the [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) over [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio), with current-user-only IPC to the running proxy. No built-in chat, model API key, or MCP HTTP port is required.
+
+- `list_captures` and `get_capture` return only shared summaries, without query strings, headers, or bodies by default. `get_capture_status` reports recording state.
+- Use one redacted summary for MCP and **Copy redacted summary**. Let users preview what will be shared or copied, and test that both paths omit the same fields.
+- With **Allow agent control** enabled (off by default), `set_capture_state` starts, pauses, or resumes recording, and `show_capture` selects a shared capture in Avalonia. Use the same command handlers as the UI. No request replay, script execution, or changes to proxy settings or sharing.
+- Check permissions on every call. No MCP session state; restarting the helper leaves app state and captures intact.
+
+## Verification and follow-ups
+
+**C#:** Target `net11.0` with [C# 15](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/language-versioning) by default; avoid `latest` or `preview`. Use spans for synchronous IPC frame parsing and `field`-backed properties for simple validation. Consider [closed hierarchies or unions](https://learn.microsoft.com/en-us/dotnet/csharp/whats-new) for exhaustive handling of internal command results without changing the IPC format. Keep the `.csx` language level consistent between editor and worker; SDK file-based `#:package` directives are not part of the script API.
+
+**NuGet:** Pin a stable .NET 11 SDK in `global.json`, centralize non-floating versions in `Directory.Packages.props`, and commit [lock files](https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files#locking-dependencies) for app and test entry points. Run `dotnet restore --locked-mode` in CI. Keep [NuGet Audit](https://learn.microsoft.com/en-us/nuget/concepts/auditing-packages) on for direct and transitive dependencies; fail restore on high and critical advisories (`NU1903`/`NU1904`), leaving lower severities visible as warnings.
+
+**Update cooldown:** Set [NuGet 8 `minPublishAgeHours="72"`](https://learn.microsoft.com/en-us/nuget/consume-packages/minimum-package-publish-age) on nuget.org in the repository’s `nuget.config`. It delays automatic version selection, not restores or explicit pins. Apply the same cooldown in any dependency update bot that writes exact versions, and allow reviewed explicit pins for urgent fixes.
+
+**CI baseline:** Enable nullable reference types and .NET analyzers. Set [`TreatWarningsAsErrors`](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-options/errors-warnings#treatwarningsaserrors) so compiler warnings, including nullable warnings, fail local and CI builds. Keep style-only diagnostics advisory in the shared `.editorconfig`. Build and run [TUnit](https://tunit.dev/docs/intro/) via Microsoft.Testing.Platform on Windows, macOS, and Linux.
+
+**C# layout:** Follow [Microsoft’s C# conventions](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions): four spaces (no tabs), Allman braces, and one statement or declaration per line. Leave blank lines between methods and logical steps; wrap long expressions at natural breaks. In `.editorconfig`, use [`csharp_new_line_before_open_brace = all`](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/style-rules/csharp-formatting-options) and set both `csharp_preserve_single_line_blocks` and `csharp_preserve_single_line_statements` to `false`. Apply formatting with [`dotnet format whitespace`](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-format).
+
+**Class design:** Declare non-static concrete classes `sealed` by default. Leave a class open only when it is a deliberate extension point or a framework needs to subclass it.
+
+**Build-blocking analyzers:** Use stable package versions compatible with the .NET 11 SDK and mark analyzer package references `PrivateAssets="all"`.
+
+- **.NET SDK:** [CA1416](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca1416) for unguarded platform-specific APIs, [CA2000](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca2000) for undisposed objects, [CA2012](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca2012) for `ValueTask` misuse, [CA2016](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca2016) for missed cancellation forwarding, and [CA2022](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca2022) for unchecked partial stream reads.
+- **Threading:** Add `Microsoft.VisualStudio.Threading.Analyzers` as a build-only dependency and enforce [VSTHRD002](https://microsoft.github.io/vs-threading/analyzers/VSTHRD002.html) to catch synchronous waits on async work.
+- **Tests:** Enforce TUnit’s [built-in analyzer for unawaited assertions](https://tunit.dev/docs/assertions/awaiting/) so tests cannot silently skip their assertions.
+- **MCP stdout:** Use [BannedApiAnalyzers](https://github.com/dotnet/roslyn/blob/main/src/RoslynAnalyzers/Microsoft.CodeAnalysis.BannedApiAnalyzers/Microsoft.CodeAnalysis.BannedApiAnalyzers.md) in the helper to ban `Console.WriteLine`. Send logs to stderr so stdout carries only MCP messages.
+- **Targeted rules:** Use [Meziantou.Analyzer](https://github.com/meziantou/Meziantou.Analyzer) selectively: `MA0001` for explicit string comparisons, and `MA0009` for regex timeouts if capture filters support regex. Add [PublicApiAnalyzers](https://github.com/dotnet/roslyn/blob/main/src/RoslynAnalyzers/PublicApiAnalyzers/PublicApiAnalyzers.Help.md) once the versioned `.csx` API is stable, scoped to that public API.
+
+Reuse a loopback test server for streaming, cancellation, and TLS with test-only trust; integration tests should not depend on external websites. Test script failure recovery and MCP opt-in and revocation. Verify hybrid negotiation on each TLS connection where supported, and test classical compatibility. Report the negotiated group only when it can be verified; TLS 1.3 alone does not establish post-quantum support. Smoke-test packaged builds on all three platforms.
+
+Defer redacted HAR export, persistent history, HTTP/2 and HTTP/3 inspection, WebSocket inspection, and system-wide proxy setup. If needed, add optional loopback [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) with per-request authentication and host/origin validation.
+
