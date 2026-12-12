@@ -1,8 +1,5 @@
-using System.Text.Json.Serialization;
-
 namespace Overture.Contracts.Rules;
 
-[JsonConverter(typeof(JsonStringEnumConverter<RuleOutcome>))]
 public enum RuleOutcome
 {
     /// <summary>The rule ran and its edits, if any, were applied.</summary>

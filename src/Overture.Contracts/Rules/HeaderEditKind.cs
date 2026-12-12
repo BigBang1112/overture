@@ -1,8 +1,5 @@
-using System.Text.Json.Serialization;
-
 namespace Overture.Contracts.Rules;
 
-[JsonConverter(typeof(JsonStringEnumConverter<HeaderEditKind>))]
 public enum HeaderEditKind
 {
     /// <summary>Replaces every field with the name by one field with the value.</summary>
