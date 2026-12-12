@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Agents;
 using Overture.Contracts.Captures;
+using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Agents;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
@@ -151,16 +152,106 @@ public sealed class AgentServiceTests
         ]);
     }
 
+    [Test]
+    public async Task HandleAsync_ControlRequestsWithControlOff_RefusesThem()
+    {
+        // Arrange
+        var (service, captures, _) = Create(AgentAccess.All);
+        captures.Apply(Capture(1));
+
+        // Act
+        var recording = (AgentError)await service.HandleAsync(new SetRecordingRequest(false), CancellationToken.None);
+        var show = (AgentError)await service.HandleAsync(new ShowCaptureRequest(1), CancellationToken.None);
+
+        // Assert
+        await Assert.That(recording.Code).IsEqualTo(AgentErrorCode.ControlOff);
+        await Assert.That(show.Code).IsEqualTo(AgentErrorCode.ControlOff);
+        await Assert.That(captures.IsRecording).IsTrue();
+        await Assert.That(captures.SelectedRequest).IsNull();
+    }
+
+    [Test]
+    public async Task HandleAsync_SetRecordingWithControlOn_UsesTheAppHandlerAndWaitsForTheProxy()
+    {
+        // Arrange
+        CaptureViewModel? view = null;
+        var actions = new AgentActions(
+            (isRecording, _) =>
+            {
+                view!.Apply(new RecordingChanged(isRecording));
+                return Task.FromResult(true);
+            },
+            _ => { });
+        var (service, captures, _) = Create(AgentAccess.None, control: true, actions: actions);
+        view = captures;
+
+        // Act
+        var reply = await service.HandleAsync(new SetRecordingRequest(false), CancellationToken.None);
+
+        // Assert
+        await Assert.That(((AgentDone)reply).Message).StartsWith("Recording is paused.");
+        await Assert.That(captures.IsRecording).IsFalse();
+    }
+
+    [Test]
+    public async Task HandleAsync_ShowCapture_SelectsOnlyRequestsAgentsCanSee()
+    {
+        // Arrange
+        var shown = new List<long>();
+        CaptureViewModel? view = null;
+        var actions = new AgentActions((_, _) => Task.FromResult(true), id => { shown.Add(id); view!.Show(id); });
+        var (service, captures, _) = Create(AgentAccess.Shared, control: true, actions: actions);
+        view = captures;
+        captures.Apply(Capture(1));
+        captures.Apply(Capture(2));
+        captures.Share([1], AgentDetail.Headers);
+
+        // Act
+        var visible = await service.HandleAsync(new ShowCaptureRequest(1), CancellationToken.None);
+        var hidden = await service.HandleAsync(new ShowCaptureRequest(2), CancellationToken.None);
+
+        // Assert
+        await Assert.That(visible).IsTypeOf<AgentDone>();
+        await Assert.That(((AgentError)hidden).Code).IsEqualTo(AgentErrorCode.NotShared);
+        await Assert.That(shown).IsEquivalentTo([1L]);
+        await Assert.That(captures.SelectedRequest?.Capture.Id).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task HandleAsync_Requests_AreRecordedAsActivityNewestFirst()
+    {
+        // Arrange
+        var activity = new AgentActivityLog();
+        var (service, captures, _) = Create(AgentAccess.All, activity: activity);
+        captures.Apply(Capture(1));
+
+        // Act
+        await service.HandleAsync(new ListCapturesRequest(), CancellationToken.None);
+        await service.HandleAsync(new GetCaptureRequest(1), CancellationToken.None);
+        await service.HandleAsync(new SetRecordingRequest(false), CancellationToken.None);
+
+        // Assert
+        await Assert.That(activity.Entries.Select(entry => entry.Text)).IsEquivalentTo(
+            ["Paused recording: refused, agent control is off", "Read request 1", "Listed requests: 1 shown"],
+            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
     private static (AgentService Service, CaptureViewModel Captures, SettingsStore Settings) Create(
-        AgentAccess access, AgentDetail detail = AgentDetail.Summary)
+        AgentAccess access,
+        AgentDetail detail = AgentDetail.Summary,
+        bool control = false,
+        AgentActions? actions = null,
+        AgentActivityLog? activity = null)
     {
         var logger = NullLogger.Instance;
         var file = Path.Combine(TestEnvironment.Root, "agent-service", Guid.NewGuid().ToString("N"), "settings.json");
         var settings = new SettingsStore(logger, file);
-        settings.Update(current => current with { AgentAccess = access, AgentDetail = detail });
+        settings.Update(current => current with { AgentAccess = access, AgentDetail = detail, AgentControl = control });
         var captures = new CaptureViewModel(new InspectionViewModel(settings, new FakeCertificateTrust(), logger));
         var sharing = new SharingSettingsViewModel(settings);
-        return (new AgentService(captures, settings, sharing.CreateRedactor), captures, settings);
+        actions ??= new AgentActions((_, _) => Task.FromResult(false), _ => { });
+        var service = new AgentService(captures, settings, sharing.CreateRedactor, actions, activity ?? new AgentActivityLog());
+        return (service, captures, settings);
     }
 
     private static CapturedExchange Capture(long id)

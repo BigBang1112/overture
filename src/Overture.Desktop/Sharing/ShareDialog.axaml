@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Overture.Desktop.Sharing.ShareDialog"
+        Title="Share with agents"
+        Icon="/Assets/Overture.ico"
+        Width="760" Height="620" MinWidth="440" MinHeight="380"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource CaptureSurface}"
+        Foreground="{DynamicResource CaptureText}">
+  <Grid Margin="20,16,20,18" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" RowSpacing="8">
+    <TextBlock x:Name="ShareHeading" Classes="section-title" TextWrapping="Wrap" />
+    <StackPanel Grid.Row="1" Spacing="2">
+      <TextBlock Text="Agents see" Margin="0,0,0,2" />
+      <RadioButton x:Name="ShareSummary" GroupName="ShareDetail" Content="Method, URL, status, and timings" />
+      <RadioButton x:Name="ShareHeaders" GroupName="ShareDetail" Content="Those and the headers" />
+      <RadioButton x:Name="ShareBodies" GroupName="ShareDetail" Content="Those, the headers, and text bodies up to 16 KB" />
+    </StackPanel>
+    <StackPanel Grid.Row="2" x:Name="AccessOffPanel" Spacing="4" IsVisible="False">
+      <TextBlock TextWrapping="Wrap"
+                 Text="Agents can't see any requests now, because Settings → Agents is set to Nothing." />
+      <CheckBox x:Name="AllowSharedAccessBox" IsChecked="True" Content="Let agents see the requests I share" />
+    </StackPanel>
+    <TextBlock Grid.Row="2" x:Name="AccessAllNote" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
+    <TextBlock Grid.Row="3" x:Name="PreviewLabel" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <TextBox Grid.Row="4" x:Name="PreviewBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+             FontFamily="{StaticResource CaptureMonospace}" FontSize="13"
+             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+             AutomationProperties.Name="What agents get" />
+    <TextBlock Grid.Row="5" Classes="muted" TextWrapping="Wrap"
+               Text="Agents get the redacted version. Redaction covers known secret names and formats, not every secret. You can stop sharing from the request list." />
+    <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+      <Button x:Name="ConfirmShareButton" Content="Share" IsDefault="True" MinWidth="80"
+              HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelShareButton" Content="Cancel" IsCancel="True" MinWidth="80"
+              HorizontalContentAlignment="Center" />
+    </StackPanel>
+  </Grid>
+</Window>

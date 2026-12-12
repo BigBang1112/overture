@@ -19,7 +19,6 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     private readonly List<RequestViewModel> _all = [];
     private readonly Dictionary<long, RequestViewModel> _byId = [];
     private readonly RequestCollection _visible = [];
-    private readonly Dictionary<long, AgentDetail> _shares = [];
     private readonly ILogger _logger;
     private long _bodyBytes;
     private long _dropped;
@@ -200,22 +199,58 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         return id > 0 && id <= _clearedThrough ? CaptureLookup.Cleared : CaptureLookup.Unknown;
     }
 
-    /// <summary>Shares requests with agents in the given detail, replacing an earlier share of the same request.</summary>
-    public void Share(IEnumerable<long> ids, AgentDetail detail)
+    /// <summary>
+    /// The selected requests, oldest first, for actions on several at once; <see cref="SelectedRequest"/> is the one
+    /// the inspector shows. The request list keeps it up to date.
+    /// </summary>
+    public IReadOnlyList<RequestViewModel> SelectedRequests
+    {
+        get;
+        set
+        {
+            field = value;
+            Notify(nameof(SelectedRequests), nameof(SelectionIsShared));
+        }
+    } = [];
+
+    /// <summary>Whether any selected request is shared with agents, so it can stop being shared.</summary>
+    public bool SelectionIsShared => SelectedRequests.Any(request => request.IsShared);
+
+    /// <summary>Shares requests with agents in the given detail, or stops sharing them with null.</summary>
+    public void Share(IEnumerable<long> ids, AgentDetail? detail)
     {
         foreach (var id in ids)
         {
-            if (_byId.ContainsKey(id))
+            if (_byId.TryGetValue(id, out var request))
             {
-                _shares[id] = detail;
+                request.SetShared(detail);
             }
         }
+
+        Notify(nameof(SelectionIsShared));
     }
 
     /// <summary>The detail a request is shared in, or null when it isn't shared.</summary>
     public AgentDetail? SharedDetail(long id)
     {
-        return _shares.TryGetValue(id, out var detail) ? detail : null;
+        return _byId.TryGetValue(id, out var request) ? request.SharedDetail : null;
+    }
+
+    /// <summary>Selects a request in the list, clearing the filter when it hides the request.</summary>
+    public bool Show(long id)
+    {
+        if (!_byId.TryGetValue(id, out var request))
+        {
+            return false;
+        }
+
+        if (!request.Matches(FilterText))
+        {
+            FilterText = string.Empty;
+        }
+
+        SelectedRequest = request;
+        return true;
     }
 
     /// <summary>Removes every request. Snapshots of exchanges still in progress are ignored when they arrive.</summary>
@@ -226,7 +261,6 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         var cleared = _all.Select(request => request.Capture).ToArray();
         _all.Clear();
         _byId.Clear();
-        _shares.Clear();
         _visible.ReplaceAll([]);
         _bodyBytes = 0;
         _dropped = 0;

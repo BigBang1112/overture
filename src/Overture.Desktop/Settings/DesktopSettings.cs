@@ -26,4 +26,7 @@ internal sealed record DesktopSettings
 
     /// <summary>How much of every capture agents see when they can see all captures.</summary>
     public AgentDetail AgentDetail { get; init; }
+
+    /// <summary>Whether agents may pause and resume recording and select requests.</summary>
+    public bool AgentControl { get; init; }
 }

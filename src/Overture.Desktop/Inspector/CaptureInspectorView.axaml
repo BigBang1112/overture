@@ -17,9 +17,13 @@
 
   <Border Classes="workspace-panel" ClipToBounds="True">
     <Grid RowDefinitions="Auto,*">
-      <Grid ColumnDefinitions="*,Auto" Margin="12,11,12,8">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="12,11,12,8">
         <TextBlock Classes="pane-title" Text="Inspector" VerticalAlignment="Center" />
-        <Button Grid.Column="1" x:Name="CopyCaptureButton" Content="Copy" IsEnabled="{Binding HasInspector}"
+        <Button Grid.Column="1" x:Name="ShareCaptureButton" Content="Share" IsEnabled="{Binding HasInspector}"
+                Command="{Binding Commands.Share}"
+                ToolTip.Tip="Let agents read the selected requests, redacted, in the detail you choose"
+                AutomationProperties.HelpText="Opens a dialog to share the selected requests with agents." />
+        <Button Grid.Column="2" x:Name="CopyCaptureButton" Content="Copy" IsEnabled="{Binding HasInspector}"
                 ToolTip.Tip="Copy this request as raw HTTP or cURL, or as a redacted summary to share"
                 AutomationProperties.HelpText="Opens the Copy menu for the selected request.">
           <Button.Flyout>

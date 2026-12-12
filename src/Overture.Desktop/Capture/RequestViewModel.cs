@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Overture.Contracts.Agents;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Inspector;
 
@@ -33,12 +34,31 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
         ? InspectorViewModel.FormatDuration(total)
         : "…";
 
+    /// <summary>The detail this request is shared with agents in, or null when it isn't shared.</summary>
+    public AgentDetail? SharedDetail { get; private set; }
+
+    public bool IsShared => SharedDetail is not null;
+
+    public string? SharedTip => SharedDetail switch
+    {
+        AgentDetail.Summary => "Shared with agents: method, URL, status, and timings",
+        AgentDetail.Headers => "Shared with agents: summary and headers",
+        AgentDetail.HeadersAndBodies => "Shared with agents: headers and text bodies",
+        _ => null
+    };
+
     /// <summary>The body bytes this request holds on disk.</summary>
     public long BodyBytes => (Capture.RequestBody?.Length ?? 0) + (Capture.ResponseBody?.Length ?? 0);
 
     public void Update(CapturedExchange snapshot)
     {
         Capture = snapshot;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
+    public void SetShared(AgentDetail? detail)
+    {
+        SharedDetail = detail;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 

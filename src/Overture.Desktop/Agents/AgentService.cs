@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Overture.Contracts.Agents;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
@@ -11,19 +12,130 @@ namespace Overture.Desktop.Agents;
 /// Answers the MCP helper's requests from the desktop's captures. It reads the sharing settings on every request,
 /// so a change applies to the next call, and sends only redacted captures. Call it on the UI thread.
 /// </summary>
-internal sealed class AgentService(CaptureViewModel captures, SettingsStore settings, Func<Redactor> createRedactor)
+internal sealed class AgentService(
+    CaptureViewModel captures,
+    SettingsStore settings,
+    Func<Redactor> createRedactor,
+    AgentActions actions,
+    AgentActivityLog activity)
 {
     private const string AccessOffMessage =
         "Overture doesn't let agents see captures. The user can choose which captures agents see in Overture, under Settings → Agents.";
 
+    private const string ControlOffMessage =
+        "Overture doesn't let agents control it. The user can allow it in Overture, under Settings → Agents.";
+
+    /// <summary>How long a recording change may take to reach the proxy and come back.</summary>
+    private static readonly TimeSpan RecordingTimeout = TimeSpan.FromSeconds(5);
+
     public async Task<AgentReply> HandleAsync(AgentRequest request, CancellationToken cancellationToken)
     {
-        return request switch
+        var reply = request switch
         {
             GetStatusRequest => Status(),
             ListCapturesRequest list => List(list),
             GetCaptureRequest get => await GetAsync(get.Id, cancellationToken),
+            SetRecordingRequest recording => await SetRecordingAsync(recording.IsRecording, cancellationToken),
+            ShowCaptureRequest show => Show(show.Id),
             _ => new AgentError(AgentErrorCode.InvalidRequest, "Overture doesn't know this request.")
+        };
+        activity.Add(Describe(request, reply));
+        return reply;
+    }
+
+    private static string Describe(AgentRequest request, AgentReply reply)
+    {
+        var action = request switch
+        {
+            GetStatusRequest => "Read the status",
+            ListCapturesRequest => "Listed requests",
+            GetCaptureRequest get => $"Read request {get.Id}",
+            SetRecordingRequest { IsRecording: true } => "Resumed recording",
+            SetRecordingRequest => "Paused recording",
+            ShowCaptureRequest show => $"Selected request {show.Id}",
+            _ => "Sent an unknown request"
+        };
+        return reply switch
+        {
+            CaptureList list => $"{action}: {list.Captures.Count} shown",
+            AgentError error => $"{action}: refused, {error.Code switch
+            {
+                AgentErrorCode.AccessOff => "agents can't see requests",
+                AgentErrorCode.ControlOff => "agent control is off",
+                AgentErrorCode.NotShared => "not shared",
+                AgentErrorCode.Cleared => "cleared",
+                AgentErrorCode.NotFound => "no such request",
+                AgentErrorCode.ProxyNotRunning => "the proxy isn't running",
+                _ => "invalid request"
+            }}",
+            _ => action
+        };
+    }
+
+    private async Task<AgentReply> SetRecordingAsync(bool isRecording, CancellationToken cancellationToken)
+    {
+        if (!settings.Current.AgentControl)
+        {
+            return new AgentError(AgentErrorCode.ControlOff, ControlOffMessage);
+        }
+
+        if (captures.IsRecording != isRecording)
+        {
+            if (!await actions.SetRecordingAsync(isRecording, cancellationToken))
+            {
+                return new AgentError(
+                    AgentErrorCode.ProxyNotRunning, "Overture's proxy isn't running, so recording can't change now.");
+            }
+
+            // The proxy confirms the change, which then shows in the app.
+            var waited = Stopwatch.StartNew();
+            while (captures.IsRecording != isRecording && waited.Elapsed < RecordingTimeout)
+            {
+                await Task.Delay(20, cancellationToken);
+            }
+        }
+
+        return captures.IsRecording == isRecording
+            ? new AgentDone(isRecording
+                ? "Recording is on."
+                : "Recording is paused. Traffic still goes through the proxy but isn't captured.")
+            : new AgentError(AgentErrorCode.ProxyNotRunning, "Overture's proxy didn't confirm the change in time.");
+    }
+
+    private AgentReply Show(long id)
+    {
+        if (!settings.Current.AgentControl)
+        {
+            return new AgentError(AgentErrorCode.ControlOff, ControlOffMessage);
+        }
+
+        if (Visible(id) is AgentError error)
+        {
+            return error;
+        }
+
+        actions.ShowCapture(id);
+        return new AgentDone($"Request {id} is selected in Overture.");
+    }
+
+    /// <summary>Null when agents may see the capture, or the error that says why they may not.</summary>
+    private AgentError? Visible(long id)
+    {
+        if (settings.Current.AgentAccess == AgentAccess.None)
+        {
+            return new AgentError(AgentErrorCode.AccessOff, AccessOffMessage);
+        }
+
+        return captures.Find(id, out var capture) switch
+        {
+            CaptureLookup.Cleared => new AgentError(
+                AgentErrorCode.Cleared, $"Capture {id} was cleared from Overture, so its details are gone."),
+            CaptureLookup.Unknown => new AgentError(
+                AgentErrorCode.NotFound, $"Overture has no capture {id}. list_captures shows the captures agents can see."),
+            _ when DetailOf(capture!) is null => new AgentError(
+                AgentErrorCode.NotShared,
+                $"Capture {id} isn't shared with agents. The user can share it from Overture's request list."),
+            _ => null
         };
     }
 
@@ -38,7 +150,7 @@ internal sealed class AgentService(CaptureViewModel captures, SettingsStore sett
             HttpsInspection = captures.Inspection.IsEnabled,
             Access = current.AgentAccess,
             DetailForAll = current.AgentDetail,
-            AgentControl = false
+            AgentControl = current.AgentControl
         };
     }
 
@@ -81,33 +193,17 @@ internal sealed class AgentService(CaptureViewModel captures, SettingsStore sett
 
     private async Task<AgentReply> GetAsync(long id, CancellationToken cancellationToken)
     {
-        if (settings.Current.AgentAccess == AgentAccess.None)
+        if (Visible(id) is AgentError error)
         {
-            return new AgentError(AgentErrorCode.AccessOff, AccessOffMessage);
+            return error;
         }
 
-        switch (captures.Find(id, out var capture))
-        {
-            case CaptureLookup.Cleared:
-                return new AgentError(
-                    AgentErrorCode.Cleared, $"Capture {id} was cleared from Overture, so its details are gone.");
-            case CaptureLookup.Unknown:
-                return new AgentError(
-                    AgentErrorCode.NotFound, $"Overture has no capture {id}. list_captures shows the captures agents can see.");
-        }
-
-        if (DetailOf(capture!) is not { } detail)
-        {
-            return new AgentError(
-                AgentErrorCode.NotShared,
-                $"Capture {id} isn't shared with agents. The user can share it from Overture's request list.");
-        }
-
-        return await DescribeAsync(capture!, detail, createRedactor(), cancellationToken);
+        captures.Find(id, out var capture);
+        return await DescribeAsync(capture!, DetailOf(capture!)!.Value, createRedactor(), cancellationToken);
     }
 
     /// <summary>The capture in as much detail as it is shared: the same redaction as the Copy menu's summary.</summary>
-    private static async Task<CaptureDetails> DescribeAsync(
+    public static async Task<CaptureDetails> DescribeAsync(
         CapturedExchange capture, AgentDetail detail, Redactor redactor, CancellationToken cancellationToken)
     {
         var shared = detail == AgentDetail.Summary

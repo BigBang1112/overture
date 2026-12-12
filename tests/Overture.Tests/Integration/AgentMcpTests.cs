@@ -10,6 +10,7 @@ using ModelContextProtocol.Protocol;
 using Overture.Contracts;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
+using Overture.Desktop.Sharing;
 using Overture.Desktop.Views;
 using Overture.Tests.Support;
 
@@ -29,30 +30,19 @@ public sealed class AgentMcpTests
         timeout.CancelAfter(TimeSpan.FromSeconds(120));
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
         DesktopTests.UseFreshSettings();
-        var settingsFile = Path.Combine(OvertureDirectories.Data, "settings.json");
         await File.WriteAllTextAsync(
-            settingsFile,
+            Path.Combine(OvertureDirectories.Data, "settings.json"),
             JsonSerializer.Serialize(new { proxyPort = DesktopTests.FreePort(), agentAccess = "All", agentDetail = "HeadersAndBodies" }),
             timeout.Token);
 
-        await using var client = await McpClient.CreateAsync(
-            new StdioClientTransport(new StdioClientTransportOptions
-            {
-                Name = "overture",
-                Command = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "overture.exe" : "overture"),
-                Arguments = ["mcp"],
-                EnvironmentVariables = new Dictionary<string, string?>
-                {
-                    [OvertureDirectories.DataOverrideVariable] = OvertureDirectories.Data
-                }
-            }),
-            cancellationToken: timeout.Token);
+        await using var client = await StartHelperAsync(timeout.Token);
 
         // Every tool is read-only, and without the app the helper says so instead of failing.
         var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
         await Assert.That(tools.Select(tool => tool.Name))
+            .IsEquivalentTo(["get_capture_status", "list_captures", "get_capture", "set_recording", "show_capture"]);
+        await Assert.That(tools.Where(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint == true).Select(tool => tool.Name))
             .IsEquivalentTo(["get_capture_status", "list_captures", "get_capture"]);
-        await Assert.That(tools.All(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint == true)).IsTrue();
         var offline = await client.CallToolAsync("get_capture_status", cancellationToken: timeout.Token);
         await Assert.That(offline.IsError).IsTrue();
         await Assert.That(Text(offline)).Contains("isn't running");
@@ -66,6 +56,117 @@ public sealed class AgentMcpTests
         {
             await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
         }
+    }
+
+    [Test]
+    public async Task AgentSeesOnlySharedRequestsAndControlsRecordingWhenAllowed(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(120));
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        DesktopTests.UseFreshSettings();
+        await File.WriteAllTextAsync(
+            Path.Combine(OvertureDirectories.Data, "settings.json"),
+            JsonSerializer.Serialize(new { proxyPort = DesktopTests.FreePort(), agentControl = true }),
+            timeout.Token);
+        await using var client = await StartHelperAsync(timeout.Token);
+
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        try
+        {
+            await session.Dispatch(() => VerifySharingAsync(client, origin, timeout.Token), timeout.Token);
+        }
+        finally
+        {
+            await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<bool> VerifySharingAsync(McpClient client, LoopbackOrigin origin, CancellationToken cancellationToken)
+    {
+        var window = new MainWindow(new FakeCertificateTrust());
+        var closed = new TaskCompletionSource();
+        window.Closed += (_, _) => closed.TrySetResult();
+        var captures = (CaptureViewModel)window.DataContext!;
+        window.Show();
+        try
+        {
+            await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
+            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) })
+            using (var http = new HttpClient(handler, disposeHandler: false))
+            {
+                (await http.GetAsync(origin.Http("/sample"), cancellationToken)).Dispose();
+                (await http.GetAsync(origin.Http("/header"), cancellationToken)).Dispose();
+            }
+
+            await WaitUntilAsync(() => captures.Requests.Count(item => item.Capture.State == CaptureState.Completed) == 2, cancellationToken);
+            var shared = captures.Requests.Single(item => item.Url.EndsWith("/sample", StringComparison.Ordinal));
+            var other = captures.Requests.Single(item => item != shared);
+            var list = DesktopTests.Find<ListBox>(window, "RequestList");
+            list.SelectedItem = shared;
+            window.UpdateLayout();
+
+            // Sharing previews what agents get, and turns on access to shared requests when agents could see nothing.
+            DesktopTests.Click(window, "ShareCaptureButton");
+            await WaitUntilAsync(() => window.OwnedWindows.OfType<ShareDialog>().Any(), cancellationToken);
+            var dialog = window.OwnedWindows.OfType<ShareDialog>().Single();
+            await Assert.That(DesktopTests.Find<StackPanel>(dialog, "AccessOffPanel").IsVisible).IsTrue();
+            DesktopTests.Find<RadioButton>(dialog, "ShareHeaders").IsChecked = true;
+            var preview = DesktopTests.Find<TextBox>(dialog, "PreviewBox");
+            await WaitUntilAsync(() => preview.Text?.Contains("Host: ", StringComparison.Ordinal) == true, cancellationToken);
+            DesktopTests.Click(dialog, "ConfirmShareButton");
+            await WaitUntilAsync(() => shared.IsShared, cancellationToken);
+            await Assert.That(shared.SharedDetail).IsEqualTo(Contracts.Agents.AgentDetail.Headers);
+
+            var status = await CallAsync(client, "get_capture_status", [], cancellationToken);
+            await Assert.That(Text(status)).Contains("Agents can see: only requests the user shares");
+            var listed = await CallAsync(client, "list_captures", [], cancellationToken);
+            var ids = listed.StructuredContent!.Value.GetProperty("captures").EnumerateArray()
+                .Select(capture => capture.GetProperty("id").GetInt64()).ToArray();
+            await Assert.That(ids).IsEquivalentTo([shared.Capture.Id]);
+            var hidden = await CallAsync(client, "get_capture", new Dictionary<string, object?> { ["id"] = other.Capture.Id }, cancellationToken);
+            await Assert.That(Text(hidden)).Contains("isn't shared");
+
+            // With control allowed, the agent selects the shared request and pauses and resumes recording.
+            list.SelectedItem = other;
+            var shown = await CallAsync(client, "show_capture", new Dictionary<string, object?> { ["id"] = shared.Capture.Id }, cancellationToken);
+            await Assert.That(shown.IsError).IsNotEqualTo(true);
+            await Assert.That(captures.SelectedRequest).IsEqualTo(shared);
+            var paused = await CallAsync(client, "set_recording", new Dictionary<string, object?> { ["recording"] = false }, cancellationToken);
+            await Assert.That(Text(paused)).StartsWith("Recording is paused.");
+            await Assert.That(captures.IsRecording).IsFalse();
+            await CallAsync(client, "set_recording", new Dictionary<string, object?> { ["recording"] = true }, cancellationToken);
+            await Assert.That(captures.IsRecording).IsTrue();
+            await Assert.That(captures.Agents!.Activity[0].Text).IsEqualTo("Resumed recording");
+
+            // Stopping sharing hides the request again.
+            captures.Commands!.StopSharing.Execute(null);
+            var empty = await CallAsync(client, "list_captures", [], cancellationToken);
+            await Assert.That(Text(empty)).IsEqualTo("No captured requests match.");
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        await closed.Task.WaitAsync(cancellationToken);
+        return true;
+    }
+
+    private static Task<McpClient> StartHelperAsync(CancellationToken cancellationToken)
+    {
+        return McpClient.CreateAsync(
+            new StdioClientTransport(new StdioClientTransportOptions
+            {
+                Name = "overture",
+                Command = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "overture.exe" : "overture"),
+                Arguments = ["mcp"],
+                EnvironmentVariables = new Dictionary<string, string?>
+                {
+                    [OvertureDirectories.DataOverrideVariable] = OvertureDirectories.Data
+                }
+            }),
+            cancellationToken: cancellationToken);
     }
 
     private static async Task<bool> VerifyAsync(McpClient client, LoopbackOrigin origin, CancellationToken cancellationToken)
@@ -92,7 +193,7 @@ public sealed class AgentMcpTests
 
             // The helper answers from the running app, on the UI thread, while this test waits for it.
             var status = await CallAsync(client, "get_capture_status", [], cancellationToken);
-            await Assert.That(Text(status)).Contains("Agents can see: all captures (headers and text bodies)");
+            await Assert.That(Text(status)).Contains("Agents can see: all requests (headers and text bodies)");
 
             var list = await CallAsync(client, "list_captures", new Dictionary<string, object?> { ["method"] = "POST" }, cancellationToken);
             var id = list.StructuredContent!.Value.GetProperty("captures")[0].GetProperty("id").GetInt64();

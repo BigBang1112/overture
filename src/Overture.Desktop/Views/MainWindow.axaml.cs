@@ -9,6 +9,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts;
+using Overture.Contracts.Agents;
 using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
@@ -29,6 +30,7 @@ public sealed partial class MainWindow : Window
     private readonly SettingsStore _settings;
     private readonly SharingSettingsViewModel _sharing;
     private readonly AgentEndpoint _agentEndpoint;
+    private readonly AgentSettingsViewModel _agentSettings;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly CancellationTokenSource _agentsStop = new();
     private readonly CaptureStorage _storage = CaptureStorage.ForThisProcess();
@@ -59,6 +61,7 @@ public sealed partial class MainWindow : Window
         _inspection = new InspectionViewModel(
             _settings, trust ?? new SystemCertificateTrust(_logger), _logger, () => OpenCertificateFolderAsync().Forget(_logger));
         _sharing = new SharingSettingsViewModel(_settings);
+        var activity = new AgentActivityLog();
         _captures = new CaptureViewModel(_inspection, new CaptureCommands(
             new UiCommand(() => CopyProxyAddressAsync().Forget(_logger)),
             new UiCommand(() => TestCaptureAsync().Forget(_logger)),
@@ -72,12 +75,15 @@ public sealed partial class MainWindow : Window
                 new UiCommand(() => CopyCaptureAsync(CaptureCopy.RawRequestAsync).Forget(_logger)),
                 new UiCommand(() => CopyCaptureAsync(CaptureCopy.RawResponseAsync).Forget(_logger)),
                 new UiCommand(() => CopyCaptureAsync(CaptureCopy.CurlAsync).Forget(_logger)),
-                new UiCommand(() => CopyRedactedSummaryAsync().Forget(_logger)))))
+                new UiCommand(() => CopyRedactedSummaryAsync().Forget(_logger))),
+            new UiCommand(() => ShareSelectedAsync().Forget(_logger)),
+            new UiCommand(StopSharingSelected)))
         {
             Sharing = _sharing,
-            Agents = new AgentSettingsViewModel(_settings)
+            Agents = _agentSettings = new AgentSettingsViewModel(_settings, activity)
         };
-        var agents = new AgentService(_captures, _settings, _sharing.CreateRedactor);
+        var agents = new AgentService(
+            _captures, _settings, _sharing.CreateRedactor, new AgentActions(SetRecordingForAgentAsync, ShowCapture), activity);
         _agentEndpoint = new AgentEndpoint(
             (request, cancellationToken) => Dispatcher.UIThread.InvokeAsync(() => agents.HandleAsync(request, cancellationToken)),
             _logger);
@@ -317,6 +323,85 @@ public sealed partial class MainWindow : Window
 
         await clipboard.SetTextAsync(address);
         _captures.Notice = $"Copied {address}.";
+    }
+
+    /// <summary>The selected requests, or the one in the inspector when the list reports no selection.</summary>
+    private IReadOnlyList<RequestViewModel> SelectedRequests()
+    {
+        return _captures.SelectedRequests.Count > 0
+            ? _captures.SelectedRequests
+            : _captures.SelectedRequest is { } request ? [request] : [];
+    }
+
+    /// <summary>Asks how much agents may see of the selected requests, with a preview, and shares them.</summary>
+    internal async Task ShareSelectedAsync()
+    {
+        var selected = SelectedRequests();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        var target = _captures.SelectedRequest is { } inspected && selected.Contains(inspected) ? inspected : selected[0];
+        var redactor = _sharing.CreateRedactor();
+        var current = _settings.Current;
+        var name = $"{target.Method} {target.Url}";
+        var dialog = new ShareDialog(
+            selected.Count,
+            name.Length > 90 ? name[..89] + "…" : name,
+            current.AgentAccess,
+            current.AgentDetail,
+            target.SharedDetail,
+            async detail => (await AgentService.DescribeAsync(target.Capture, detail, redactor, _shutdown.Token)).Text,
+            _logger);
+        if (await dialog.ShowDialog<ShareChoice?>(this) is not { } choice)
+        {
+            return;
+        }
+
+        if (choice.AllowSharedAccess)
+        {
+            _settings.Update(settings => settings with { AgentAccess = AgentAccess.Shared });
+            _agentSettings.Refresh();
+        }
+
+        _captures.Share(selected.Select(request => request.Capture.Id), choice.Detail);
+        _captures.Notice = selected.Count == 1
+            ? "Shared 1 request with agents."
+            : $"Shared {selected.Count} requests with agents.";
+    }
+
+    private void StopSharingSelected()
+    {
+        var shared = SelectedRequests().Where(request => request.IsShared).ToArray();
+        if (shared.Length == 0)
+        {
+            return;
+        }
+
+        _captures.Share(shared.Select(request => request.Capture.Id), detail: null);
+        _captures.Notice = shared.Length == 1
+            ? "Stopped sharing 1 request with agents."
+            : $"Stopped sharing {shared.Length} requests with agents.";
+    }
+
+    /// <summary>Pauses or resumes recording for an agent; false when the proxy isn't running.</summary>
+    private async Task<bool> SetRecordingForAgentAsync(bool isRecording, CancellationToken cancellationToken)
+    {
+        if (_proxy is not { } proxy)
+        {
+            return false;
+        }
+
+        await proxy.SendAsync(new SetRecording(isRecording), cancellationToken);
+        return true;
+    }
+
+    /// <summary>Selects a request for an agent, in the Capture workspace.</summary>
+    private void ShowCapture(long id)
+    {
+        WorkspaceTabs.SelectedItem = CaptureTab;
+        _captures.Show(id);
     }
 
     /// <summary>Copies text made from the selected request and says what was copied.</summary>

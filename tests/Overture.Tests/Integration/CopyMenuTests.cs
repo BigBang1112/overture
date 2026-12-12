@@ -95,8 +95,8 @@ public sealed class CopyMenuTests
 
             // The request list's context menu offers the same commands.
             var listMenu = (MenuFlyout)DesktopTests.Find<ListBox>(window, "RequestList").ContextFlyout!;
-            await Assert.That(listMenu.Items.OfType<MenuItem>().Select(item => (string)item.Header!))
-                .IsEquivalentTo(items.Keys);
+            var listItems = listMenu.Items.OfType<MenuItem>().Select(item => (string)item.Header!).ToArray();
+            await Assert.That(items.Keys.All(listItems.Contains)).IsTrue();
         }
         finally
         {

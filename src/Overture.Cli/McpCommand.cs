@@ -26,11 +26,7 @@ internal static class McpCommand
                 Version = typeof(McpCommand).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0"
             },
             ServerInstructions = Instructions,
-            Handlers = new McpServerHandlers
-            {
-                ListToolsHandler = (_, _) => ValueTask.FromResult(new ListToolsResult { Tools = [.. OvertureTools.All] }),
-                CallToolHandler = (request, token) => OvertureTools.CallAsync(request.Params, token)
-            }
+            ToolCollection = [.. OvertureTools.All]
         };
 
         await using var transport = new StdioServerTransport(options);

@@ -119,6 +119,13 @@ public sealed partial class RequestListView : UserControl
 
     private void OnCapturesChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(CaptureViewModel.SelectedRequest) && _captures?.SelectedRequest is { } shown)
+        {
+            // A request selected from outside the list, such as by an agent, scrolls into view.
+            Dispatcher.UIThread.Post(() => RequestList.ScrollIntoView(shown), DispatcherPriority.Background);
+            return;
+        }
+
         if (e.PropertyName != nameof(CaptureViewModel.FilterText) || _captures is null)
         {
             return;
@@ -137,6 +144,13 @@ public sealed partial class RequestListView : UserControl
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        if (_captures is not null)
+        {
+            _captures.SelectedRequests = RequestList.SelectedItems?.OfType<RequestViewModel>()
+                .OrderBy(request => request.Capture.Id)
+                .ToArray() ?? [];
+        }
+
         // A selected request stays where it is while the user reads it; the jump button resumes following.
         if (RequestList.SelectedItem is not null && IsFollowing)
         {

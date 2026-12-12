@@ -12,7 +12,7 @@ internal static class AgentClient
 
     private static readonly AgentError NotRunning = new(
         AgentErrorCode.DesktopNotRunning,
-        "The Overture app isn't running, so there are no captures to read. Ask the user to start Overture.");
+        "The Overture app isn't running. Ask the user to start Overture, then try again.");
 
     public static async Task<AgentReply> SendAsync(AgentRequest request, CancellationToken cancellationToken)
     {

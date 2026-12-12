@@ -20,6 +20,12 @@ public enum AgentErrorCode
     /// <summary>The capture exists but isn't shared with agents.</summary>
     NotShared,
 
+    /// <summary>The user hasn't let agents control recording or the app's selection.</summary>
+    ControlOff,
+
+    /// <summary>The proxy isn't running, so recording can't change.</summary>
+    ProxyNotRunning,
+
     /// <summary>The request was malformed or out of range.</summary>
     InvalidRequest
 }

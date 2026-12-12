@@ -10,4 +10,6 @@ internal sealed record CaptureCommands(
     ICommand ApplyPort,
     ICommand OpenWindowsProxySettings,
     ICommand OpenLogFolder,
-    CopyCommands Copy);
+    CopyCommands Copy,
+    ICommand Share,
+    ICommand StopSharing);

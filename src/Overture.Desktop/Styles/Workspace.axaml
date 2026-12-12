@@ -43,6 +43,10 @@
     <Setter Property="Foreground" Value="{DynamicResource RulesError}" />
   </Style>
 
+  <Style Selector="TextBlock.shared-marker">
+    <Setter Property="Foreground" Value="{DynamicResource CaptureAccent}" />
+  </Style>
+
   <Style Selector="TextBlock.request-status.error">
     <Setter Property="Foreground" Value="{DynamicResource CaptureError}" />
   </Style>

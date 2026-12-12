@@ -49,7 +49,7 @@
       </Border>
 
       <ListBox Grid.Row="2" x:Name="RequestList" Classes="request-list" ItemsSource="{Binding Requests}"
-               SelectedItem="{Binding SelectedRequest}" Background="Transparent"
+               SelectionMode="Multiple" SelectedItem="{Binding SelectedRequest}" Background="Transparent"
                AutomationProperties.Name="HTTP requests" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ContextFlyout>
           <MenuFlyout>
@@ -62,6 +62,9 @@
             <Separator />
             <MenuItem Header="Copy redacted summary…" Command="{Binding Commands.Copy.RedactedSummary}"
                       IsEnabled="{Binding HasInspector}" />
+            <Separator />
+            <MenuItem Header="Share with agents…" Command="{Binding Commands.Share}" IsEnabled="{Binding HasInspector}" />
+            <MenuItem Header="Stop sharing" Command="{Binding Commands.StopSharing}" IsEnabled="{Binding SelectionIsShared}" />
           </MenuFlyout>
         </ListBox.ContextFlyout>
         <ListBox.ItemTemplate>
@@ -76,7 +79,12 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding Method}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MethodTip}"
                            MaxWidth="{Binding $parent[capture:RequestListView].MethodWidth}" />
-                <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
+                <Grid Grid.Column="1" ColumnDefinitions="Auto,*">
+                  <!-- Marks a request shared with agents; the tip says in how much detail. -->
+                  <TextBlock Classes="shared-marker" Text="◆" IsVisible="{Binding IsShared}" Margin="0,0,6,0"
+                             ToolTip.Tip="{Binding SharedTip}" AutomationProperties.Name="{Binding SharedTip}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
+                </Grid>
                 <TextBlock Grid.Column="2" Text="{Binding StatusText}" TextAlignment="Right"
                            Classes="request-status" Classes.error="{Binding IsError}" />
                 <TextBlock Grid.Column="3" Classes="request-time" Width="62" Text="{Binding DurationText}" TextAlignment="Right"

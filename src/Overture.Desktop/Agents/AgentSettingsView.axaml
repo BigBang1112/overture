@@ -12,22 +12,66 @@
         <RadioButton x:Name="AgentAccessNone" GroupName="AgentAccess" IsChecked="{Binding IsNone}"
                      Content="Nothing" />
         <RadioButton x:Name="AgentAccessShared" GroupName="AgentAccess" IsChecked="{Binding IsShared}"
-                     Content="Only captures I share" />
+                     Content="Only requests I share" />
         <RadioButton x:Name="AgentAccessAll" GroupName="AgentAccess" IsChecked="{Binding IsAll}"
-                     Content="All captures" />
+                     Content="All requests" />
       </StackPanel>
       <StackPanel Spacing="4" IsVisible="{Binding IsAll}" Margin="28,0,0,0">
         <TextBlock Text="Agents see" />
         <ComboBox x:Name="AgentDetailBox" SelectedIndex="{Binding DetailIndex}" MinWidth="280"
-                  AutomationProperties.Name="Detail agents see of every capture">
+                  AutomationProperties.Name="Detail agents see of every request">
           <ComboBoxItem Content="Method, URL, status, and timings" />
           <ComboBoxItem Content="Those and the headers" />
           <ComboBoxItem Content="Those, the headers, and text bodies up to 16 KB" />
         </ComboBox>
       </StackPanel>
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Agents always get the redacted version: values of credentials, cookies, and secret-like fields are replaced. Redaction covers known names and formats, not every secret." />
-      <SelectableTextBlock Text="{Binding HelperText}" TextWrapping="Wrap" />
+                 Text="Share requests from the request list's menu or the inspector's Share button. Agents always get the redacted version: values of credentials, cookies, and secret-like fields are replaced. Redaction covers known names and formats, not every secret." />
+      <CheckBox x:Name="AgentControlBox" IsChecked="{Binding AgentControl}"
+                Content="Allow agents to pause and resume recording and to select requests they can see" />
+
+      <Border BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,4,0,0">
+        <StackPanel Spacing="7">
+          <TextBlock Classes="section-title" Text="Connect an agent" />
+          <TextBlock TextWrapping="Wrap" IsVisible="{Binding !HasHelper}"
+                     Text="This build doesn't include the overture helper that agents connect with." />
+          <StackPanel Spacing="7" IsVisible="{Binding HasHelper}">
+            <TextBlock TextWrapping="Wrap"
+                       Text="Agents start the overture helper themselves while Overture is running. For Claude Code, run:" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <SelectableTextBlock x:Name="ClaudeCodeSetupText" Text="{Binding ClaudeCodeSetup}" TextWrapping="Wrap"
+                                   FontFamily="{StaticResource CaptureMonospace}" FontSize="13" VerticalAlignment="Center" />
+              <Button Grid.Column="1" x:Name="CopyClaudeCodeSetupButton" Content="Copy"
+                      AutomationProperties.Name="Copy the Claude Code command" />
+            </Grid>
+            <TextBlock TextWrapping="Wrap"
+                       Text="For other clients, such as Claude Desktop or Cursor, add this to their MCP configuration:" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <SelectableTextBlock x:Name="JsonSetupText" Text="{Binding JsonSetup}" TextWrapping="Wrap"
+                                   FontFamily="{StaticResource CaptureMonospace}" FontSize="13" />
+              <Button Grid.Column="1" x:Name="CopyJsonSetupButton" Content="Copy" VerticalAlignment="Top"
+                      AutomationProperties.Name="Copy the MCP configuration" />
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,4,0,0">
+        <StackPanel Spacing="5">
+          <TextBlock Classes="section-title" Text="Recent agent activity" />
+          <TextBlock Classes="muted" Text="No agent has connected since Overture started." IsVisible="{Binding !HasActivity}" />
+          <ItemsControl x:Name="AgentActivityList" ItemsSource="{Binding Activity}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="agents:AgentActivity">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,0,3">
+                  <TextBlock Classes="muted" Text="{Binding TimeText}" FontFamily="{StaticResource CaptureMonospace}" FontSize="13" />
+                  <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
     </StackPanel>
   </Border>
 </UserControl>
