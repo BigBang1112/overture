@@ -1,13 +1,15 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts;
 using Overture.Desktop.Inspection;
+using Overture.Tests.Support;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Integration;
 
 /// <summary>
 /// Checks the read-only side of the system trust store. Adding and removing trust changes the user's real store and
 /// shows a system prompt, so tests use <see cref="FakeCertificateTrust"/> for those.
 /// </summary>
+[IntegrationTest]
 public sealed class SystemCertificateTrustTests
 {
     [Test]

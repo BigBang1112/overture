@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Support;
 
 /// <summary>A local origin server with plain HTTP and HTTPS endpoints, so tests never depend on external sites.</summary>
 internal sealed class LoopbackOrigin : IAsyncDisposable

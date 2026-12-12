@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Support;
 
 /// <summary>Speaks HTTP/1.1 to the proxy byte by byte, for cases a normal client never produces.</summary>
 internal sealed class RawHttp : IDisposable

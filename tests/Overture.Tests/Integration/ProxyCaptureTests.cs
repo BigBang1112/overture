@@ -1,9 +1,11 @@
 using System.Net;
 using System.Text;
 using Overture.Contracts;
+using Overture.Tests.Support;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Integration;
 
+[IntegrationTest]
 public sealed class ProxyCaptureTests
 {
     [Test]

@@ -2,7 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Support;
 
 internal static class TestCertificate
 {

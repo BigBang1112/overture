@@ -1,16 +1,18 @@
 using System.ComponentModel;
 using System.Net;
-using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Overture.Contracts;
 using Overture.Desktop.Views;
+using Overture.Tests.Support;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Integration;
 
+[IntegrationTest]
 [NotInParallel(DesktopTests.Key)]
 public sealed class HttpCaptureTests
 {

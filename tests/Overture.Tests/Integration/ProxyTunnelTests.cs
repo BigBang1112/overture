@@ -1,9 +1,11 @@
-using System.Net;
 using System.Net.Sockets;
+using System.Net;
 using Overture.Contracts;
+using Overture.Tests.Support;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Integration;
 
+[IntegrationTest]
 public sealed class ProxyTunnelTests
 {
     [Test]

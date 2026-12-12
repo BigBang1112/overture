@@ -1,11 +1,13 @@
-using System.Net;
 using System.Net.Sockets;
+using System.Net;
 using Avalonia.Headless;
 using Overture.Contracts;
 using Overture.Desktop.Views;
+using Overture.Tests.Support;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Integration;
 
+[IntegrationTest]
 [NotInParallel(DesktopTests.Key)]
 public sealed class DesktopPortTests
 {

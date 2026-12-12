@@ -1,10 +1,12 @@
-using System.Net;
 using System.Net.Sockets;
+using System.Net;
 using Overture.Contracts;
+using Overture.Tests.Support;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Integration;
 
-public sealed class ProxyPortTests
+[IntegrationTest]
+public sealed class ProxyListenTests
 {
     [Test]
     public async Task ProxyListensOnTheRequestedPort(CancellationToken cancellationToken)
@@ -33,19 +35,6 @@ public sealed class ProxyPortTests
         await Assert.That(failed.Reason).IsEqualTo(
             $"Port {port} is already in use by another program. Close it, or choose another port for Overture.");
         await Assert.That(proxy.Seen.OfType<ProxyListening>().Any()).IsFalse();
-    }
-
-    [Test]
-    [Arguments(new string[0], true, ProxyPort.Default)]
-    [Arguments(new[] { "--port", "9100" }, true, 9100)]
-    [Arguments(new[] { "--port", "0" }, true, 0)]
-    [Arguments(new[] { "--port", "70000" }, false, 70000)]
-    [Arguments(new[] { "--port", "-1" }, false, 0)]
-    [Arguments(new[] { "--port" }, false, ProxyPort.Default)]
-    public async Task PortOptionIsParsed(string[] arguments, bool valid, int port)
-    {
-        await Assert.That(ProxyPort.TryParseArguments(arguments, out var parsed)).IsEqualTo(valid);
-        await Assert.That(parsed).IsEqualTo(port);
     }
 
     private static CancellationTokenSource Timeout(CancellationToken cancellationToken)

@@ -3,7 +3,7 @@ using Overture.Contracts;
 using Overture.Desktop.Logging;
 using Overture.Proxy;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Support;
 
 /// <summary>
 /// Keeps everything tests write out of the user's real folders, and lets proxies started by tests trust the test

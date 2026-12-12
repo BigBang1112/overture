@@ -1,13 +1,15 @@
-using System.Net;
 using System.Net.WebSockets;
+using System.Net;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Overture.Contracts;
 using Overture.Proxy;
+using Overture.Tests.Support;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Integration;
 
+[IntegrationTest]
 public sealed class HttpsInspectionTests
 {
     [Test]
@@ -102,18 +104,6 @@ public sealed class HttpsInspectionTests
         await Assert.That(tunnel.IsInspected).IsFalse();
         await Assert.That(tunnel.TunnelReason).Contains("127.0.0.1 is excluded");
         await Assert.That(proxy.Seen.OfType<CapturedExchange>().Any(capture => capture.Kind == CaptureKind.Http)).IsFalse();
-    }
-
-    [Test]
-    [Arguments("api.example.com", true)]
-    [Arguments("deep.api.example.com", true)]
-    [Arguments("example.com", false)]
-    [Arguments("badexample.com", false)]
-    [Arguments("API.EXAMPLE.COM.", true)]
-    public async Task WildcardExclusionsMatchSubdomainsOnly(string host, bool excluded)
-    {
-        var patterns = InspectionPolicy.NormalizeHosts(["*.Example.com", " other.test "]);
-        await Assert.That(InspectionPolicy.IsExcluded(patterns, host)).IsEqualTo(excluded);
     }
 
     [Test]

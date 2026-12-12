@@ -3,7 +3,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using Overture.Contracts;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Support;
 
 internal static class DesktopTests
 {

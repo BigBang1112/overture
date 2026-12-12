@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts;
 using Overture.Desktop;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Support;
 
 /// <summary>Runs the real proxy process over its real stdin/stdout channel, the way the desktop does.</summary>
 internal sealed class ProxyHarness : IAsyncDisposable

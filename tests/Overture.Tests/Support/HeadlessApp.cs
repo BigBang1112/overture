@@ -2,7 +2,7 @@ using Avalonia;
 using Avalonia.Headless;
 using Overture.Desktop;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Support;
 
 internal static class HeadlessApp
 {

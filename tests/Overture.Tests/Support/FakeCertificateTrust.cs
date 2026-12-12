@@ -1,7 +1,7 @@
 using Overture.Contracts;
 using Overture.Desktop.Inspection;
 
-namespace Overture.Tests;
+namespace Overture.Tests.Support;
 
 /// <summary>Stands in for the system trust store, which tests must never change.</summary>
 internal sealed class FakeCertificateTrust : ICertificateTrust
