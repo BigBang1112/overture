@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:capture="using:Overture.Desktop.Capture"
+             xmlns:inspector="using:Overture.Desktop.Inspector"
+             x:Class="Overture.Desktop.Capture.CaptureWorkspaceView"
+             x:DataType="capture:CaptureViewModel">
+  <UserControl.Styles>
+    <Style Selector="TabStrip.compact-panes">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="TabStrip.compact-panes > TabStripItem">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
+    <Style Selector="Grid.capture-panes > inspector|CaptureInspectorView">
+      <Setter Property="Grid.Column" Value="2" />
+    </Style>
+    <ContainerQuery Name="capture-workspace" Query="max-width:760">
+      <Style Selector="TabStrip.compact-panes">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="Grid.capture-panes > GridSplitter">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+      <Style Selector="Grid.capture-panes > capture|SessionListView">
+        <Setter Property="Grid.ColumnSpan" Value="3" />
+      </Style>
+      <Style Selector="Grid.capture-panes > inspector|CaptureInspectorView">
+        <Setter Property="Grid.Column" Value="0" />
+        <Setter Property="Grid.ColumnSpan" Value="3" />
+      </Style>
+      <Style Selector="capture|SessionListView TextBlock.pane-title, inspector|CaptureInspectorView TextBlock.pane-title">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+      <Style Selector="SelectableTextBlock.inspector-target">
+        <Setter Property="Margin" Value="12,10,12,6" />
+      </Style>
+      <Style Selector="Grid.capture-panes.inspector-active > capture|SessionListView">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+      <Style Selector="Grid.capture-panes:not(.inspector-active) > inspector|CaptureInspectorView">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+    </ContainerQuery>
+  </UserControl.Styles>
+  <Grid Margin="20,14,20,20" RowDefinitions="Auto,*" RowSpacing="12"
+        Container.Name="capture-workspace" Container.Sizing="Width">
+    <StackPanel Spacing="6">
+      <capture:CaptureToolbarView />
+      <TabStrip x:Name="CompactPaneSelector" Classes="compact-panes" SelectedIndex="0"
+                SelectionChanged="OnCompactPaneChanged" AutomationProperties.Name="Capture panes">
+        <TabStripItem Content="Sessions" />
+        <TabStripItem Content="Inspector" />
+      </TabStrip>
+    </StackPanel>
+
+    <Grid Grid.Row="1" x:Name="CapturePanes" Classes="capture-panes">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="3*" MinWidth="246" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="2*" MinWidth="318" />
+      </Grid.ColumnDefinitions>
+      <capture:SessionListView />
+      <GridSplitter Grid.Column="1" Classes="workspace-splitter" ResizeDirection="Columns"
+                    ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch"
+                    KeyboardIncrement="16" AutomationProperties.Name="Resize sessions and inspector" />
+      <inspector:CaptureInspectorView x:Name="CaptureInspectorPane" />
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Net.Sockets;
 using System.Net;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Overture.Contracts;
 using Overture.Contracts.Captures;
@@ -56,12 +58,17 @@ public sealed class DesktopPortTests
             await window.TestCaptureAsync();
             await WaitUntilAsync(() => captures.Sessions.Count == 1 && captures.Sessions[0].Capture.State == CaptureState.Completed, cancellationToken);
 
+            var workspace = DesktopTests.Find<TabControl>(window, "WorkspaceTabs");
+            workspace.SelectedItem = DesktopTests.Find<TabItem>(workspace, "SettingsTab");
+            window.UpdateLayout();
+            var portBox = DesktopTests.Find<TextBox>(window, "PortBox");
+
             // A port in use is explained, and nothing else is picked silently.
             using (var occupant = new TcpListener(IPAddress.Loopback, 0))
             {
                 occupant.Start();
                 var busyPort = ((IPEndPoint)occupant.LocalEndpoint).Port;
-                window.ChangePort(busyPort);
+                ApplyPort(busyPort);
                 await WaitUntilAsync(() => captures.ListeningText.StartsWith("Stopped", StringComparison.Ordinal), cancellationToken);
                 await Assert.That(captures.ListeningText).IsEqualTo($"Stopped · port {busyPort} is unavailable");
                 await Assert.That(captures.Notice).Contains("already in use");
@@ -70,7 +77,7 @@ public sealed class DesktopPortTests
 
             // Choosing another port restarts the proxy and keeps the earlier captures.
             var newPort = DesktopTests.FreePort();
-            window.ChangePort(newPort);
+            ApplyPort(newPort);
             await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
             await Assert.That(captures.ProxyAddress).IsEqualTo($"http://127.0.0.1:{newPort}/");
             await Assert.That(captures.Notice).IsNull();
@@ -78,8 +85,15 @@ public sealed class DesktopPortTests
             await WaitUntilAsync(() => captures.Sessions.Count == 2 && captures.Sessions.All(item => item.Capture.State == CaptureState.Completed), cancellationToken);
             await Assert.That(captures.Sessions.Select(item => item.Capture.Id).Distinct().Count()).IsEqualTo(2);
 
-            window.ChangePort(0);
-            await Assert.That(captures.PortError).IsEqualTo("Enter a port from 1 to 65535.");
+            ApplyPort(0);
+            await WaitUntilAsync(() => captures.PortError is not null, cancellationToken);
+            await Assert.That(captures.Port).IsEqualTo(newPort);
+
+            void ApplyPort(int port)
+            {
+                portBox.Text = port.ToString(CultureInfo.InvariantCulture);
+                DesktopTests.Click(window, "ApplyProxyPortButton");
+            }
         }
         finally
         {

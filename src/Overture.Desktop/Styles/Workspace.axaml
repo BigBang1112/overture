@@ -1,0 +1,72 @@
+<Styles xmlns="https://github.com/avaloniaui">
+  <Style Selector="Border.workspace-panel">
+    <Setter Property="Background" Value="{DynamicResource CaptureSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureDivider}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource CapturePanelRadius}" />
+  </Style>
+  <Style Selector="TextBlock.pane-title">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="16" />
+  </Style>
+  <Style Selector="TextBlock.section-title">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource CaptureMuted}" />
+  </Style>
+  <Style Selector="SelectableTextBlock.inspector-target">
+    <Setter Property="Margin" Value="12,0,12,6" />
+  </Style>
+
+  <Style Selector="TabControl.workspace-navigation">
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="TabControl.workspace-navigation > TabItem">
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="Padding" Value="20,0" />
+  </Style>
+  <Style Selector="TabControl.inspector-tabs > TabItem">
+    <Setter Property="Padding" Value="8,0" />
+  </Style>
+
+  <Style Selector="GridSplitter.workspace-splitter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureControlBorder}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+    <Setter Property="Margin" Value="5,8,0,8" />
+    <Setter Property="Cursor" Value="SizeWestEast" />
+  </Style>
+  <Style Selector="GridSplitter.workspace-splitter:pointerover">
+    <Setter Property="Background" Value="{DynamicResource CaptureHover}" />
+  </Style>
+  <Style Selector="GridSplitter.workspace-splitter:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureAccent}" />
+  </Style>
+
+  <Style Selector="ListBox.session-list ListBoxItem">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.session-list ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CaptureHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
+  </Style>
+  <Style Selector="ListBox.session-list ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
+    <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
+  </Style>
+  <Style Selector="ListBox.session-list ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
+    <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureAccent}" />
+  </Style>
+  <Style Selector="ListBox.session-list ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
+  </Style>
+  <Style Selector="ListBox.session-list ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
+  </Style>
+</Styles>

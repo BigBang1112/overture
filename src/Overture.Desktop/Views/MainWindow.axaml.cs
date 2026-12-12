@@ -4,7 +4,6 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
-using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -44,10 +43,16 @@ public sealed partial class MainWindow : Window
         _childDiagnostics = app?.ChildDiagnostics ?? (_ => { });
         _logFolder = app?.LogFolder ?? Logging.LogDirectory.Resolve();
         _settings = new SettingsStore(_logger);
-        _inspection = new InspectionViewModel(_settings, trust ?? new SystemCertificateTrust(_logger), _logger);
-        _captures = new CaptureViewModel(_inspection);
-
         InitializeComponent();
+        _inspection = new InspectionViewModel(
+            _settings, trust ?? new SystemCertificateTrust(_logger), _logger, () => OpenCertificateFolderAsync().Forget(_logger));
+        _captures = new CaptureViewModel(_inspection, new CaptureCommands(
+            new UiCommand(() => CopyProxyAddressAsync().Forget(_logger)),
+            new UiCommand(() => TestCaptureAsync().Forget(_logger)),
+            new UiCommand(ToggleRecording),
+            new UiCommand(ShowSettings),
+            new UiCommand(ApplyPort),
+            new UiCommand(() => OpenLogFolderAsync().Forget(_logger))));
         DataContext = _captures;
     }
 
@@ -220,7 +225,7 @@ public sealed partial class MainWindow : Window
         }
 
         await clipboard.SetTextAsync(address);
-        _captures.Notice = $"Copied {address}. Use it as the HTTP and HTTPS proxy in your client.";
+        _captures.Notice = $"Copied {address}.";
     }
 
     private async Task OpenLogFolderAsync()
@@ -245,15 +250,11 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OnApplyPortClick(object? sender, RoutedEventArgs e)
+    private void ApplyPort()
     {
         if (int.TryParse(_captures.PortText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var port))
         {
             ChangePort(port);
-            if (_captures.PortError is null)
-            {
-                PortButton.Flyout?.Hide();
-            }
         }
         else
         {
@@ -261,68 +262,15 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OnInspectionPanelClick(object? sender, RoutedEventArgs e)
-    {
-        _inspection.IsPanelOpen = !_inspection.IsPanelOpen;
-    }
-
-    private void OnSetUpInspectionClick(object? sender, RoutedEventArgs e)
-    {
-        _inspection.SetUpAsync().Forget(_logger);
-    }
-
-    private void OnDismissInspectionClick(object? sender, RoutedEventArgs e)
-    {
-        _inspection.DismissSetup();
-    }
-
-    private void OnToggleInspectionClick(object? sender, RoutedEventArgs e)
-    {
-        _inspection.SetEnabledAsync(!_inspection.IsEnabled).Forget(_logger);
-    }
-
-    private void OnTrustCertificateClick(object? sender, RoutedEventArgs e)
-    {
-        _inspection.TrustAsync().Forget(_logger);
-    }
-
-    private void OnCheckTrustClick(object? sender, RoutedEventArgs e)
-    {
-        _inspection.CheckTrustAsync().Forget(_logger);
-    }
-
-    private void OnSaveExclusionsClick(object? sender, RoutedEventArgs e)
-    {
-        _inspection.SaveExclusionsAsync().Forget(_logger);
-    }
-
-    private void OnOpenCertificateFolderClick(object? sender, RoutedEventArgs e)
-    {
-        OpenCertificateFolderAsync().Forget(_logger);
-    }
-
-    private void OnRemoveCertificateClick(object? sender, RoutedEventArgs e)
-    {
-        _inspection.RemoveAsync().Forget(_logger);
-    }
-
-    private void OnCopyProxyAddressClick(object? sender, RoutedEventArgs e)
-    {
-        CopyProxyAddressAsync().Forget(_logger);
-    }
-
-    private void OnTestCaptureClick(object? sender, RoutedEventArgs e)
-    {
-        TestCaptureAsync().Forget(_logger);
-    }
-
-    private void OnToggleRecordingClick(object? sender, RoutedEventArgs e)
+    private void ToggleRecording()
     {
         SetRecordingAsync(!_captures.IsRecording).Forget(_logger);
     }
 
-    private void OnOpenLogFolderClick(object? sender, RoutedEventArgs e)
+    private void ShowSettings()
     {
-        OpenLogFolderAsync().Forget(_logger);
+        WorkspaceTabs.SelectedItem = SettingsTab;
+        SettingsTab.Focus();
     }
+
 }

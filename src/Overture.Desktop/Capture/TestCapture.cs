@@ -31,8 +31,8 @@ internal static class TestCapture
             using var response = await client.GetAsync(SampleUrl(samplePort), cancellationToken);
             var status = (int)response.StatusCode;
             return isRecording
-                ? $"Test capture succeeded: the sample server answered {status} through the proxy. Select it in the list to inspect it."
-                : $"The sample server answered {status} through the proxy, but recording is paused, so it was not captured.";
+                ? $"Test request returned HTTP {status}."
+                : $"Test request returned HTTP {status}. Recording is paused.";
         }
         catch (Exception exception) when (exception is HttpRequestException ||
             (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))

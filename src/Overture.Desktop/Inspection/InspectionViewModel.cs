@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Windows.Input;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Settings;
@@ -18,7 +19,8 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     private static readonly string[] DerivedProperties =
     [
         nameof(StatusText),
-        nameof(PanelButtonText),
+        nameof(ToolbarText),
+        nameof(ShowSetupOffer),
         nameof(HasAuthority),
         nameof(NeedsSetup),
         nameof(CanAct),
@@ -46,15 +48,24 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     private bool _isEnabled;
     private bool _isAvailable;
     private bool _isBusy;
+    private bool _showSetupOffer;
     private bool? _isTrusted;
     private CertificateAuthorityInfo? _authority;
 
-    public InspectionViewModel(SettingsStore store, ICertificateTrust trust, ILogger logger)
+    public InspectionViewModel(SettingsStore store, ICertificateTrust trust, ILogger logger, Action? openCertificateFolder = null)
     {
         _store = store;
         _trust = trust;
         _logger = logger;
         ExcludedHostsText = string.Join('\n', store.Current.ExcludedHosts);
+        SetUpCommand = new UiCommand(() => SetUpAsync().Forget(_logger));
+        DismissSetupCommand = new UiCommand(DismissSetup);
+        ToggleCommand = new UiCommand(() => SetEnabledAsync(!IsEnabled).Forget(_logger));
+        TrustCommand = new UiCommand(() => TrustAsync().Forget(_logger));
+        CheckTrustCommand = new UiCommand(() => CheckTrustAsync().Forget(_logger));
+        SaveExclusionsCommand = new UiCommand(() => SaveExclusionsAsync().Forget(_logger));
+        RemoveCommand = new UiCommand(() => RemoveAsync().Forget(_logger));
+        OpenCertificateFolderCommand = openCertificateFolder is null ? null : new UiCommand(openCertificateFolder);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -65,17 +76,16 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
     public CertificateAuthorityInfo? Authority => _authority;
 
-    public bool IsPanelOpen
-    {
-        get;
-        set
-        {
-            if (SetField(ref field, value))
-            {
-                Notify(nameof(PanelButtonText));
-            }
-        }
-    }
+    public bool ShowSetupOffer => _showSetupOffer && NeedsSetup;
+
+    public ICommand SetUpCommand { get; }
+    public ICommand DismissSetupCommand { get; }
+    public ICommand ToggleCommand { get; }
+    public ICommand TrustCommand { get; }
+    public ICommand CheckTrustCommand { get; }
+    public ICommand SaveExclusionsCommand { get; }
+    public ICommand RemoveCommand { get; }
+    public ICommand? OpenCertificateFolderCommand { get; }
 
     public string? Message
     {
@@ -96,7 +106,14 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         _ => "On"
     };
 
-    public string PanelButtonText => IsPanelOpen ? "Hide" : HasAuthority ? "Manage" : "Set up";
+    public string ToolbarText => (_isAvailable, _isEnabled, _isTrusted) switch
+    {
+        (false, _, _) => "HTTPS unavailable",
+        (_, false, _) when ShowSetupOffer => "Set up HTTPS · tunneled",
+        (_, false, _) => "HTTPS: Tunneled",
+        (_, _, false) => "HTTPS: On · untrusted",
+        _ => "HTTPS: Inspecting"
+    };
 
     public bool HasAuthority => _authority is not null;
 
@@ -169,7 +186,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         if (changed.Error is { } error)
         {
             Message = error;
-            IsPanelOpen = true;
+            SetSetupOffer(true);
         }
 
         if (!_initialized)
@@ -209,7 +226,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
     public void DismissSetup()
     {
-        IsPanelOpen = false;
+        SetSetupOffer(false);
         _store.Update(settings => settings with { InspectionSetupDismissed = true });
     }
 
@@ -298,13 +315,13 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         if (settings.InspectionEnabled && changed.Authority is null)
         {
             Message = "Overture's certificate is missing, so HTTPS inspection is off. Set it up again to inspect HTTPS.";
-            IsPanelOpen = true;
+            SetSetupOffer(true);
             _store.Update(current => current with { InspectionEnabled = false });
         }
         else if (changed.Authority is null && !settings.InspectionSetupDismissed && !_offeredSetup)
         {
             // First run: offer the one-time setup next to the capture list, once per session.
-            IsPanelOpen = true;
+            SetSetupOffer(true);
         }
 
         _offeredSetup = true;
@@ -314,6 +331,14 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         }
 
         await RefreshTrustAsync();
+    }
+
+    private void SetSetupOffer(bool show)
+    {
+        if (SetField(ref _showSetupOffer, show, nameof(ShowSetupOffer)))
+        {
+            Notify(nameof(ToolbarText));
+        }
     }
 
     private async Task CompleteSetUpAsync(CertificateAuthorityInfo authority)

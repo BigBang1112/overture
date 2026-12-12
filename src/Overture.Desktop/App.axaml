@@ -104,6 +104,7 @@
       <FontFamily x:Key="CaptureMonospace">avares://Overture.Desktop/Assets/Fonts#Chivo Mono, Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace</FontFamily>
       <FontFamily x:Key="ContentControlThemeFontFamily">avares://Overture.Desktop/Assets/Fonts#Rubik</FontFamily>
       <CornerRadius x:Key="CapturePanelRadius">5</CornerRadius>
+      <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
     </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
@@ -124,11 +125,13 @@
     </Style>
     <Style Selector="TextBox">
       <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="PlaceholderForeground" Value="{DynamicResource CaptureMuted}" />
     </Style>
     <Style Selector="TabItem">
       <Setter Property="FontSize" Value="14" />
       <Setter Property="MinHeight" Value="36" />
       <Setter Property="Padding" Value="10,0" />
     </Style>
+    <StyleInclude Source="avares://Overture.Desktop/Styles/Workspace.axaml" />
   </Application.Styles>
 </Application>

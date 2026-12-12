@@ -26,6 +26,8 @@ internal sealed class InspectorViewModel
         ResponseNote = tunneled ? capture.TunnelReason : response.Note;
         RequestJson = DescribeJson(request, "request");
         ResponseJson = tunneled ? "Tunneled traffic is encrypted, so there is no JSON to show." : DescribeJson(response, "response");
+        HasRequestJson = request.Json is not null;
+        HasResponseJson = !tunneled && response.Json is not null;
         Fields = BuildFields(capture, request, response);
     }
 
@@ -52,6 +54,10 @@ internal sealed class InspectorViewModel
     public string RequestJson { get; }
 
     public string ResponseJson { get; }
+
+    public bool HasRequestJson { get; }
+
+    public bool HasResponseJson { get; }
 
     public static InspectorViewModel Create(CapturedExchange capture)
     {

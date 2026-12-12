@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:capture="using:Overture.Desktop.Capture"
+             x:Class="Overture.Desktop.Capture.SessionListView"
+             x:DataType="capture:CaptureViewModel">
+  <UserControl.Styles>
+    <ContainerQuery Name="sessions" Query="max-width:400">
+      <Style Selector="TextBlock.session-time">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+    </ContainerQuery>
+  </UserControl.Styles>
+  <Border Classes="workspace-panel" ClipToBounds="True" Container.Name="sessions" Container.Sizing="Width">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+      <StackPanel Margin="12,11,12,10" Spacing="8">
+        <TextBlock Classes="pane-title" Text="Sessions" />
+        <TextBox x:Name="FilterBox" Text="{Binding FilterText}"
+                 PlaceholderText="Filter sessions…"
+                 AutomationProperties.Name="Filter captures" />
+      </StackPanel>
+
+      <Border Grid.Row="1" Padding="12,7" Background="{DynamicResource CaptureBackground}"
+              BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,1">
+        <Grid ColumnDefinitions="56,*,48,Auto" ColumnSpacing="8">
+          <TextBlock Text="Method" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="1" Text="URL" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="2" Text="Status" FontWeight="SemiBold" TextAlignment="Right" />
+          <TextBlock Grid.Column="3" Classes="session-time" Width="62" Text="Time"
+                     FontWeight="SemiBold" TextAlignment="Right" />
+        </Grid>
+      </Border>
+
+      <ListBox Grid.Row="2" x:Name="SessionList" Classes="session-list" ItemsSource="{Binding Sessions}"
+               SelectedItem="{Binding SelectedSession}" Background="Transparent"
+               AutomationProperties.Name="HTTP sessions" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="capture:SessionViewModel">
+            <Border Padding="10,8,12,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="56,*,48,Auto" ColumnSpacing="8"
+                    TextElement.FontFamily="{StaticResource CaptureMonospace}">
+                <TextBlock Text="{Binding Method}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
+                <TextBlock Grid.Column="2" Text="{Binding StatusText}" TextAlignment="Right" />
+                <TextBlock Grid.Column="3" Classes="session-time" Width="62" Text="{Binding DurationText}" TextAlignment="Right"
+                           TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <TextBlock Grid.Row="2" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Margin="20" TextWrapping="Wrap" TextAlignment="Center" IsHitTestVisible="False"
+                 Classes="muted" Text="{Binding EmptyText}" />
+      <TextBlock Grid.Row="3" Margin="12,6" Classes="muted" Text="{Binding DiscardedNotice}"
+                 IsVisible="{Binding DiscardedNotice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    </Grid>
+  </Border>
+</UserControl>

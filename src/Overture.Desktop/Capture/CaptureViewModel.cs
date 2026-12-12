@@ -23,9 +23,10 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     private long _lastId;
     private string? _listenFailure;
 
-    public CaptureViewModel(InspectionViewModel inspection)
+    public CaptureViewModel(InspectionViewModel inspection, CaptureCommands? commands = null)
     {
         Inspection = inspection;
+        Commands = commands;
         Sessions = new ReadOnlyObservableCollection<SessionViewModel>(_visible);
     }
 
@@ -75,16 +76,19 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         {
             if (SetField(ref field, value))
             {
-                Notify(nameof(RecordingText), nameof(RecordingActionText));
+                Notify(nameof(RecordingText), nameof(RecordingStateText), nameof(RecordingActionText));
             }
         }
     } = true;
 
     public string RecordingText => IsRecording ? "On" : "Paused · traffic is still forwarded";
 
+    public string RecordingStateText => IsRecording ? "On" : "Paused";
+
     public string RecordingActionText => IsRecording ? "Pause" : "Resume";
 
     public InspectionViewModel Inspection { get; }
+    public CaptureCommands? Commands { get; }
 
     public string? Notice
     {

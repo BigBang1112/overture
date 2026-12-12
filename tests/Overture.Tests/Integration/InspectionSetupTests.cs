@@ -70,10 +70,16 @@ public sealed class InspectionSetupTests
             var proxyAddress = new Uri(captures.ProxyAddress!);
 
             // First run offers setup next to the capture list.
-            await Assert.That(inspection.IsPanelOpen).IsTrue();
+            await Assert.That(inspection.ShowSetupOffer).IsTrue();
             await Assert.That(inspection.NeedsSetup).IsTrue();
             await Assert.That(inspection.StatusText).IsEqualTo(InspectionViewModel.TunneledText);
-            await Assert.That(window.FindControl<Border>("InspectionPanel")!.IsEffectivelyVisible).IsTrue();
+            await Assert.That(DesktopTests.Find<Button>(window, "DismissInspectionButton").IsEffectivelyVisible).IsTrue();
+
+            var workspace = DesktopTests.Find<TabControl>(window, "WorkspaceTabs");
+            var settings = DesktopTests.Find<TabItem>(workspace, "SettingsTab");
+            DesktopTests.Click(window, "InspectionSettingsButton");
+            await WaitUntilAsync(() => ReferenceEquals(workspace.SelectedItem, settings), cancellationToken);
+            window.UpdateLayout();
 
             DesktopTests.Click(window, "SetUpInspectionButton");
             if (declineFirstTrustRequest)

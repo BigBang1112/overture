@@ -1,0 +1,101 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:capture="using:Overture.Desktop.Capture"
+             xmlns:contracts="using:Overture.Contracts.Captures"
+             xmlns:inspector="using:Overture.Desktop.Inspector"
+             x:Class="Overture.Desktop.Inspector.CaptureInspectorView"
+             x:DataType="capture:CaptureViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="HeaderTemplate" x:DataType="contracts:CapturedHeader">
+      <SelectableTextBlock FontFamily="{StaticResource CaptureMonospace}" TextWrapping="Wrap" Margin="0,0,0,4">
+        <Run Text="{Binding Name}" FontWeight="SemiBold" />
+        <Run Text=": " />
+        <Run Text="{Binding Value}" />
+      </SelectableTextBlock>
+    </DataTemplate>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="TextBox.payload">
+      <Setter Property="IsReadOnly" Value="True" />
+      <Setter Property="AcceptsReturn" Value="True" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Classes="workspace-panel" ClipToBounds="True">
+    <Grid RowDefinitions="Auto,*">
+      <TextBlock Classes="pane-title" Text="Inspector" Margin="12,11,12,8" />
+      <TextBlock Grid.Row="1" IsVisible="{Binding !HasInspector}" Classes="muted"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                 Margin="20" TextWrapping="Wrap" Text="Select a session to see its request and response." />
+
+      <Panel Grid.Row="1" IsVisible="{Binding HasInspector}">
+        <Grid RowDefinitions="Auto,*" DataContext="{Binding Inspector}" x:DataType="inspector:InspectorViewModel">
+          <SelectableTextBlock Classes="inspector-target" Text="{Binding Title}"
+                               FontFamily="{StaticResource CaptureMonospace}" TextWrapping="Wrap"
+                               MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+
+          <TabControl Grid.Row="1" x:Name="Inspector" Classes="inspector-tabs" Padding="12,10,12,12"
+                      AutomationProperties.Name="Inspector details">
+            <TabItem Header="Overview">
+              <ScrollViewer>
+                <ItemsControl x:Name="OverviewFields" ItemsSource="{Binding Fields}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="inspector:InspectorField">
+                      <Grid ColumnDefinitions="2*,3*" ColumnSpacing="10" Margin="0,0,0,9">
+                        <TextBlock Classes="muted" Text="{Binding Label}" TextWrapping="Wrap" />
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Headers">
+              <ScrollViewer>
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="section-title" Text="Request headers" />
+                  <ItemsControl ItemsSource="{Binding RequestHeaders}" ItemTemplate="{StaticResource HeaderTemplate}" />
+                  <TextBlock Classes="section-title" Text="Response headers" />
+                  <TextBlock Classes="muted" Text="No response headers." IsVisible="{Binding !HasResponseHeaders}" />
+                  <ItemsControl ItemsSource="{Binding ResponseHeaders}" ItemTemplate="{StaticResource HeaderTemplate}" />
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Raw">
+              <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,*" RowSpacing="6">
+                <TextBlock Classes="section-title" Text="Request" />
+                <TextBlock Grid.Row="1" Classes="muted" Text="{Binding RequestNote}" TextWrapping="Wrap"
+                           IsVisible="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBox Grid.Row="2" Classes="payload" x:Name="RequestRaw" Text="{Binding RequestRaw, Mode=OneWay}"
+                         AutomationProperties.Name="Raw request" />
+                <TextBlock Grid.Row="3" Classes="section-title" Text="Response" />
+                <TextBlock Grid.Row="4" Classes="muted" Text="{Binding ResponseNote}" TextWrapping="Wrap"
+                           IsVisible="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBox Grid.Row="5" Classes="payload" x:Name="ResponseRaw" Text="{Binding ResponseRaw, Mode=OneWay}"
+                         AutomationProperties.Name="Raw response" />
+              </Grid>
+            </TabItem>
+            <TabItem x:Name="InspectorJsonTab" Header="JSON">
+              <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
+                <Expander Header="Request JSON" HorizontalAlignment="Stretch" IsVisible="{Binding HasRequestJson}">
+                  <TextBox Classes="payload" x:Name="RequestJson" Text="{Binding RequestJson, Mode=OneWay}"
+                           MaxHeight="144" AutomationProperties.Name="Request JSON" />
+                </Expander>
+                <TextBlock Classes="muted" Text="{Binding RequestJson}" TextWrapping="Wrap"
+                           IsVisible="{Binding !HasRequestJson}" />
+                <TextBlock Grid.Row="1" Classes="section-title" Text="Response" />
+                <TextBox Grid.Row="2" Classes="payload" x:Name="ResponseJson" Text="{Binding ResponseJson, Mode=OneWay}"
+                         IsVisible="{Binding HasResponseJson}" AutomationProperties.Name="Response JSON" />
+                <TextBlock Grid.Row="2" Classes="muted" Text="{Binding ResponseJson}" TextWrapping="Wrap"
+                           IsVisible="{Binding !HasResponseJson}" />
+              </Grid>
+            </TabItem>
+          </TabControl>
+        </Grid>
+      </Panel>
+    </Grid>
+  </Border>
+</UserControl>

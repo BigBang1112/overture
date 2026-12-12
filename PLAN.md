@@ -20,6 +20,8 @@ Support light and dark themes from the first desktop milestone, following the sy
 
 Make Overture reminiscent of [Reuniverse](https://bigbang1112.github.io/reuniverse/): layered neutral surfaces, subtle borders, and restrained blue accents. Use monospace for technical values such as URLs and headers, and adapt the style to a desktop capture tool.
 
+Keep capture controls, sessions, and a resizable inspector together in the Capture workspace. In narrow windows, switch between the session list and inspector without losing selection. Keep proxy configuration, HTTPS trust, and diagnostics in Settings so setup does not squeeze the live view. Add the script editor as its own workspace when it is usable, rule traces as another inspector section, and agent permissions in Settings. Put sharing and redacted copy actions next to the selected capture.
+
 Use WCAG AA contrast as the baseline in both themes: at least [4.5:1 for normal text and 3:1 for large text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html), and [3:1 for essential control and state indicators](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) against adjacent colors. Check muted labels and text on selected rows, not just primary text. Subtle borders are fine where they’re decorative, not where they’re needed to identify a control.
 
 ## Build order
