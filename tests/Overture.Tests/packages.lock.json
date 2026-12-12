@@ -390,6 +390,7 @@
           "Overture.Contracts": "[1.0.0, )",
           "Overture.Proxy": "[1.0.0, )",
           "Overture.Scripting": "[1.0.0, )",
+          "Velopack": "[1.2.161, )",
           "overture": "[1.0.0, )"
         }
       },
@@ -480,6 +481,12 @@
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection": "11.0.0"
         }
+      },
+      "Velopack": {
+        "type": "CentralTransitive",
+        "requested": "[1.2.161, )",
+        "resolved": "1.2.161",
+        "contentHash": "OpHNacIumnkhaaX3ZlQ/TCR4YPOJvud2/PAOoWb6o+mIrLwIVA275I5wAgt4q/1O2VrJeDwR1qFQyqzG4lUArg=="
       }
     }
   }

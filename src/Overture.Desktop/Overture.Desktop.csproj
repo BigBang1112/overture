@@ -58,6 +58,7 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Velopack" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="AvaloniaHex" />
     <PackageReference Include="Avalonia.AvaloniaEdit" />
