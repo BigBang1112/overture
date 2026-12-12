@@ -5,43 +5,48 @@ namespace Overture.Desktop.Inspector;
 
 public sealed partial class CaptureInspectorView : UserControl
 {
-    private InspectorViewModel? _jsonSource;
+    private InspectorViewModel? _inspector;
 
     public CaptureInspectorView()
     {
         InitializeComponent();
-        JsonLayout.DataContextChanged += (_, _) => WatchJson(JsonLayout.DataContext as InspectorViewModel);
+        JsonLayout.DataContextChanged += (_, _) => Watch(JsonLayout.DataContext as InspectorViewModel);
     }
 
-    private void WatchJson(InspectorViewModel? inspector)
+    private void Watch(InspectorViewModel? inspector)
     {
-        if (_jsonSource is not null)
+        if (_inspector is not null)
         {
-            _jsonSource.PropertyChanged -= OnInspectorChanged;
+            _inspector.PropertyChanged -= OnInspectorChanged;
         }
 
-        _jsonSource = inspector;
+        _inspector = inspector;
         if (inspector is not null)
         {
             inspector.PropertyChanged += OnInspectorChanged;
         }
 
-        SizeJsonRows();
+        SizeRows();
     }
 
     private void OnInspectorChanged(object? sender, PropertyChangedEventArgs e)
     {
-        SizeJsonRows();
+        SizeRows();
     }
 
     /// <summary>
-    /// Splits the JSON tab between the sides that have JSON, so a short message such as "No request body." takes only
-    /// the room it needs.
+    /// Splits the JSON and Hex tabs between the sides that have something to show, so a short message such as
+    /// "No body was captured." takes only the room it needs.
     /// </summary>
-    private void SizeJsonRows()
+    private void SizeRows()
     {
-        var rows = JsonLayout.RowDefinitions;
-        rows[1].Height = _jsonSource?.HasRequestJson == true ? GridLength.Star : GridLength.Auto;
-        rows[3].Height = _jsonSource?.HasResponseJson == true ? GridLength.Star : GridLength.Auto;
+        Split(JsonLayout, _inspector?.HasRequestJson == true, _inspector?.HasResponseJson == true);
+        Split(HexLayout, _inspector?.RequestHex.HasBytes == true, _inspector?.ResponseHex.HasBytes == true);
+    }
+
+    private static void Split(Grid layout, bool request, bool response)
+    {
+        layout.RowDefinitions[1].Height = request ? GridLength.Star : GridLength.Auto;
+        layout.RowDefinitions[3].Height = response ? GridLength.Star : GridLength.Auto;
     }
 }

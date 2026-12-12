@@ -203,17 +203,13 @@ public sealed class HttpCaptureTests
 
             inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorHexTab");
             window.UpdateLayout();
-            var hexSide = DesktopTests.Find<TabControl>(inspectorTabs, "HexBodySide");
-            foreach (var (tabName, paneName) in new[] { ("RequestHexTab", "RequestHexPreview"), ("ResponseHexTab", "ResponseHexPreview") })
+            foreach (var paneName in new[] { "RequestHexPreview", "ResponseHexPreview" })
             {
-                var tab = DesktopTests.Find<TabItem>(hexSide, tabName);
-                hexSide.SelectedItem = tab;
-                window.UpdateLayout();
-                var pane = DesktopTests.Find<Control>(tab, paneName);
+                var pane = DesktopTests.Find<Control>(inspectorTabs, paneName);
                 var editor = DesktopTests.Find<CaptureHexEditor>(pane, "BodyHexEditor");
+                await Assert.That(editor.IsEffectivelyVisible).IsTrue();
                 await VerifyHexEditorAsync(editor, xmlBody);
             }
-
         }
         finally
         {

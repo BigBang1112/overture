@@ -158,15 +158,13 @@
               </ScrollViewer>
             </TabItem>
             <TabItem x:Name="InspectorHexTab" Header="Hex" ToolTip.Tip="Captured bytes, before content decoding.">
-              <TabControl x:Name="HexBodySide" Classes="inspector-tabs" SelectedIndex="1"
-                          Padding="0,6,0,0" AutomationProperties.Name="Body to inspect">
-                <TabItem x:Name="RequestHexTab" Header="Request">
-                  <inspector:HexBodyView x:Name="RequestHexPreview" DataContext="{Binding RequestHex}" />
-                </TabItem>
-                <TabItem x:Name="ResponseHexTab" Header="Response">
-                  <inspector:HexBodyView x:Name="ResponseHexPreview" DataContext="{Binding ResponseHex}" />
-                </TabItem>
-              </TabControl>
+              <!-- Code-behind gives the space to whichever sides have bytes to show. -->
+              <Grid x:Name="HexLayout" RowDefinitions="Auto,*,Auto,*" RowSpacing="6">
+                <TextBlock Classes="section-title" Text="Request" />
+                <inspector:HexBodyView Grid.Row="1" x:Name="RequestHexPreview" DataContext="{Binding RequestHex}" />
+                <TextBlock Grid.Row="2" Classes="section-title" Text="Response" />
+                <inspector:HexBodyView Grid.Row="3" x:Name="ResponseHexPreview" DataContext="{Binding ResponseHex}" />
+              </Grid>
             </TabItem>
           </TabControl>
         </Grid>
