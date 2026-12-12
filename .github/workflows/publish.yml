@@ -1,0 +1,43 @@
+name: Publish
+
+# Builds what users get on each platform and checks that it runs. NativeAOT can't build for another platform, so
+# each one publishes on its own runner.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: macos-latest
+            rid: osx-arm64
+          - os: ubuntu-latest
+            rid: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      # NativeAOT needs clang and zlib; the smoke test runs the desktop on a virtual display.
+      - name: Install Linux prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev xvfb
+      - run: dotnet publish src/Overture.Desktop --configuration Release --runtime ${{ matrix.rid }} --output publish
+      - name: Smoke-test the publish
+        shell: bash
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}pwsh -NoProfile -File tests/smoke-test.ps1 -PublishDirectory publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: overture-${{ matrix.rid }}
+          path: publish
+          retention-days: 7
