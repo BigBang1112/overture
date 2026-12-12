@@ -66,7 +66,14 @@ Use the [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) over [stdio
 - **MCP stdout:** Use [BannedApiAnalyzers](https://github.com/dotnet/roslyn/blob/main/src/RoslynAnalyzers/Microsoft.CodeAnalysis.BannedApiAnalyzers/Microsoft.CodeAnalysis.BannedApiAnalyzers.md) in the helper to ban `Console.WriteLine`. Send logs to stderr so stdout carries only MCP messages.
 - **Targeted rules:** Use [Meziantou.Analyzer](https://github.com/meziantou/Meziantou.Analyzer) selectively: `MA0240` for one type per file, `MA0001` for explicit string comparisons, and `MA0009` for regex timeouts if capture filters support regex. Add [PublicApiAnalyzers](https://github.com/dotnet/roslyn/blob/main/src/RoslynAnalyzers/PublicApiAnalyzers/PublicApiAnalyzers.Help.md) once the versioned `.csx` API is stable, scoped to that public API.
 
-Reuse a loopback test server for streaming, cancellation, and TLS with test-only trust; integration tests should not depend on external websites. Test script failure recovery and MCP opt-in and revocation. Verify hybrid negotiation on each TLS connection where supported, and test classical compatibility. Report the negotiated group only when it can be verified; TLS 1.3 alone does not establish post-quantum support. Smoke-test packaged builds on all three platforms.
+Reuse a loopback test server for streaming, cancellation, and TLS with test-only trust; integration tests should not depend on external websites. Test script failure recovery and MCP opt-in and revocation. Verify hybrid negotiation on each TLS connection where supported, and test classical compatibility. Report the negotiated group only when it can be verified; TLS 1.3 alone does not establish post-quantum support. Smoke-test packaged builds on all three platforms. Measure coverage with Microsoft code coverage, including the proxy child process:
+
+```
+dotnet test --solution Overture.slnx -c Release --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml --coverage-settings tests/Overture.Tests/coverage.config --results-directory TestResults
+dotnet tool run reportgenerator -reports:TestResults/coverage.cobertura.xml -targetdir:TestResults/coverage-report
+```
+
+CI publishes the report on every platform and fails below 75% line coverage, a floor against regressions rather than a target. Changing the system trust store stays untested because it prompts and alters the user's real store; tests use a fake and cover only the read-only check.
 
 Defer redacted HAR export, persistent history, HTTP/2 and HTTP/3 inspection, WebSocket inspection, and system-wide proxy setup. If needed, add optional loopback [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) with per-request authentication and host/origin validation.
 

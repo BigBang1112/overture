@@ -16,6 +16,7 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
     public const string SampleBody = "Overture loopback test\n";
     public const string SampleQuery = "?source=test%2Fclient";
     public const int LargeBodySize = 200 * 1024;
+    public const string StreamedChunk = "first chunk\n";
 
     private readonly WebApplication _app;
 
@@ -123,6 +124,14 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
                     await gzip.WriteAsync("{\"compressed\":true}"u8.ToArray(), context.RequestAborted);
                 }
 
+                return;
+
+            case "/stream":
+                // One chunk now, then nothing until the client goes away: only a proxy that streams delivers it.
+                response.ContentType = "text/plain";
+                await response.WriteAsync(StreamedChunk, context.RequestAborted);
+                await response.Body.FlushAsync(context.RequestAborted);
+                await Task.Delay(Timeout.Infinite, context.RequestAborted);
                 return;
 
             case "/large":

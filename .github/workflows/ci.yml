@@ -20,5 +20,31 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet restore Overture.slnx --locked-mode
+      - run: dotnet tool restore
       - run: dotnet build Overture.slnx --configuration Release --no-restore
-      - run: dotnet test --solution Overture.slnx --configuration Release --no-build
+      # Coverage includes the proxy, which the tests run as a child process.
+      - run: >
+          dotnet test --solution Overture.slnx --configuration Release --no-build
+          --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+          --coverage-settings tests/Overture.Tests/coverage.config --results-directory TestResults
+      - run: >
+          dotnet tool run reportgenerator -reports:TestResults/coverage.cobertura.xml
+          -targetdir:TestResults/coverage-report -reporttypes:"Html;MarkdownSummaryGithub"
+          -title:"Overture on ${{ runner.os }}"
+      - name: Check coverage
+        shell: pwsh
+        run: |
+          Get-Content TestResults/coverage-report/SummaryGithub.md | Add-Content $env:GITHUB_STEP_SUMMARY
+          [xml]$coverage = Get-Content TestResults/coverage.cobertura.xml
+          $line = [double]$coverage.coverage.'line-rate' * 100
+          $minimum = 75
+          if ($line -lt $minimum) {
+            Write-Error ("Line coverage is {0:N1}%, below the {1}% minimum." -f $line, $minimum)
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-${{ runner.os }}
+          path: TestResults/coverage-report
+          if-no-files-found: ignore

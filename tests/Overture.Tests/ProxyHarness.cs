@@ -62,9 +62,10 @@ internal sealed class ProxyHarness : IAsyncDisposable
     }
 
     /// <summary>Starts a proxy without waiting for it to listen.</summary>
-    public static ProxyHarness Launch(int port)
+    /// <param name="dataDirectory">The proxy's data folder; by default a new, empty one.</param>
+    public static ProxyHarness Launch(int port, string? dataDirectory = null)
     {
-        return new ProxyHarness(TestEnvironment.CreateDataDirectory(), port);
+        return new ProxyHarness(dataDirectory ?? TestEnvironment.CreateDataDirectory(), port);
     }
 
     /// <summary>A client that uses this proxy; see <see cref="TestClients.Create"/>.</summary>

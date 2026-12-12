@@ -138,4 +138,35 @@ public sealed class ProxyCaptureTests
             await Assert.That(line).DoesNotContain(origin.HttpBase.Authority);
         }
     }
+
+    [Test]
+    public async Task StreamedResponsesArriveIncrementallyAndClientAbortsAreRecorded(CancellationToken cancellationToken)
+    {
+        using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var client = proxy.CreateClient();
+
+        using (var response = await client.GetAsync(origin.Http("/stream"), HttpCompletionOption.ResponseHeadersRead, timeout.Token))
+        await using (var body = await response.Content.ReadAsStreamAsync(timeout.Token))
+        {
+            // The origin never finishes this response, so the chunk only arrives if the proxy relays as it reads.
+            var expected = Encoding.UTF8.GetByteCount(LoopbackOrigin.StreamedChunk);
+            var buffer = new byte[expected];
+            await body.ReadExactlyAsync(buffer, timeout.Token);
+            await Assert.That(Encoding.UTF8.GetString(buffer)).IsEqualTo(LoopbackOrigin.StreamedChunk);
+
+            var streaming = await proxy.WaitForCaptureAsync(
+                capture => capture.Url.EndsWith("/stream", StringComparison.Ordinal) && capture.StatusCode == 200, timeout.Token);
+            await Assert.That(streaming.State).IsEqualTo(CaptureState.InProgress);
+        }
+
+        // Disposing the response mid-body aborts the request, which the capture records with what arrived.
+        var aborted = await proxy.WaitForCaptureAsync(
+            capture => capture.Url.EndsWith("/stream", StringComparison.Ordinal) && capture.State == CaptureState.Failed,
+            timeout.Token);
+        await Assert.That(aborted.Failure).IsEqualTo("The client closed the connection before the response finished.");
+        await Assert.That(Encoding.UTF8.GetString(aborted.ResponseBody!.Preview)).IsEqualTo(LoopbackOrigin.StreamedChunk);
+        await Assert.That(aborted.ResponseBody.IsComplete).IsFalse();
+    }
 }

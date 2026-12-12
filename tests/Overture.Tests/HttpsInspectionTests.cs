@@ -263,4 +263,23 @@ public sealed class HttpsInspectionTests
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         return timeout;
     }
+
+    [Test]
+    public async Task CertificateStorageFailuresKeepInspectionOffAndSayWhy(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+
+        // A data "folder" that is a file can't hold the authority, like a folder without write access.
+        var blocked = Path.Combine(TestEnvironment.CreateDataDirectory(), "not-a-folder");
+        await File.WriteAllTextAsync(blocked, "occupied", timeout.Token);
+        await using var proxy = ProxyHarness.Launch(port: 0, blocked);
+        await proxy.NextAsync<ProxyListening>(_ => true, timeout.Token);
+
+        await proxy.SendAsync(new ConfigureInspection(true, []), timeout.Token);
+        var changed = await proxy.NextAsync<InspectionChanged>(change => change.Error is not null, timeout.Token);
+        await Assert.That(changed.Enabled).IsFalse();
+        await Assert.That(changed.Authority).IsNull();
+        await Assert.That(changed.Error).StartsWith("Overture could not read or write its certificate files.");
+        await Assert.That(proxy.Diagnostics.Any(line => line.Contains("Certificate authority storage failed", StringComparison.Ordinal))).IsTrue();
+    }
 }
