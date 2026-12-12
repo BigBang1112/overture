@@ -1,0 +1,45 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:hex="clr-namespace:AvaloniaHex;assembly=AvaloniaHex"
+        xmlns:editing="clr-namespace:AvaloniaHex.Editing;assembly=AvaloniaHex"
+        xmlns:rendering="clr-namespace:AvaloniaHex.Rendering;assembly=AvaloniaHex">
+  <StyleInclude Source="avares://AvaloniaHex/Themes/Simple/AvaloniaHex.axaml" />
+  <Styles.Resources>
+    <Pen x:Key="CaptureHexAccentPen" Brush="{DynamicResource CaptureAccent}" />
+  </Styles.Resources>
+
+  <Style Selector="hex|HexEditor">
+    <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
+    <Setter Property="Background" Value="{DynamicResource CaptureInput}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureControlBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="ColumnPadding" Value="12" />
+  </Style>
+  <Style Selector=":is(rendering|OffsetColumn)">
+    <Setter Property="Foreground" Value="{DynamicResource CaptureMuted}" />
+  </Style>
+  <Style Selector=":is(rendering|Column)">
+    <Setter Property="HeaderForeground" Value="{DynamicResource CaptureText}" />
+  </Style>
+  <Style Selector="rendering|HeaderLayer">
+    <Setter Property="HeaderBackground" Value="{DynamicResource CaptureBackground}" />
+  </Style>
+  <Style Selector="editing|CurrentLineLayer">
+    <Setter Property="CurrentLineBackground" Value="{DynamicResource CaptureControl}" />
+  </Style>
+  <Style Selector="editing|CaretLayer">
+    <Setter Property="PrimaryColumnBackground" Value="Transparent" />
+    <Setter Property="SecondaryColumnBackground" Value="Transparent" />
+    <Setter Property="PrimaryColumnBorder" Value="{DynamicResource CaptureHexAccentPen}" />
+    <Setter Property="SecondaryColumnBorder" Value="{DynamicResource CaptureHexAccentPen}" />
+  </Style>
+  <Style Selector="editing|SelectionLayer">
+    <Setter Property="PrimarySelectionBackground" Value="{DynamicResource CaptureSelection}" />
+    <Setter Property="SecondarySelectionBackground" Value="{DynamicResource CaptureHover}" />
+    <Setter Property="PrimarySelectionBorder" Value="{DynamicResource CaptureHexAccentPen}" />
+    <Setter Property="SecondarySelectionBorder" Value="{DynamicResource CaptureHexAccentPen}" />
+  </Style>
+</Styles>

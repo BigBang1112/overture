@@ -4,9 +4,12 @@ using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input.Platform;
 using Avalonia.Styling;
+using AvaloniaHex.Rendering;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
+using Overture.Desktop.Inspector;
 using Overture.Desktop.Views;
 using Overture.Tests.Support;
 
@@ -172,11 +175,15 @@ public sealed class HttpCaptureTests
                 var pane = DesktopTests.Find<Control>(inspectorTabs, name);
                 await Assert.That(pane.IsEffectivelyVisible).IsTrue();
                 var formatted = DesktopTests.Find<TextBox>(pane, "FormattedXml");
-                var trailing = DesktopTests.Find<TextBox>(pane, "TrailingXmlData");
+                var trailing = DesktopTests.Find<CaptureHexEditor>(pane, "TrailingXmlHexEditor");
                 await Assert.That(formatted.Text).Contains("<item>sample</item>");
-                await Assert.That(trailing.Text).StartsWith("00000020  00 FF");
-                await Assert.That(trailing.Text).EndsWith("|..|");
-                await Assert.That(formatted.IsReadOnly && trailing.IsReadOnly).IsTrue();
+                await Assert.That(formatted.IsReadOnly).IsTrue();
+                await Assert.That(trailing.StartOffset).IsEqualTo(32);
+                await VerifyHexEditorAsync(trailing, xmlBody[32..]);
+                trailing.Caret.PrimaryColumnIndex = 1;
+                trailing.Selection.SelectAll();
+                await trailing.Copy();
+                await Assert.That(await window.Clipboard!.TryGetTextAsync()).IsEqualTo("00 FF");
             }
 
             await Assert.That(captures.Inspector!.RequestRaw).Contains("00 FF");
@@ -184,16 +191,17 @@ public sealed class HttpCaptureTests
 
             inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorHexTab");
             window.UpdateLayout();
-            foreach (var name in new[] { "RequestHexPreview", "ResponseHexPreview" })
+            var hexSide = DesktopTests.Find<TabControl>(inspectorTabs, "HexBodySide");
+            foreach (var (tabName, paneName) in new[] { ("RequestHexTab", "RequestHexPreview"), ("ResponseHexTab", "ResponseHexPreview") })
             {
-                var pane = DesktopTests.Find<Control>(inspectorTabs, name);
-                var dump = DesktopTests.Find<TextBox>(pane, "BodyHexDump");
-                await Assert.That(dump.IsEffectivelyVisible && dump.IsReadOnly).IsTrue();
-                await Assert.That(dump.Text).StartsWith("00000000  3C 72 6F 6F 74 3E");
-                await Assert.That(dump.Text).Contains("|<root><i");
-                await Assert.That(dump.Text).Contains("00000020  00 FF");
-                await Assert.That(dump.Text).EndsWith("|..|");
+                var tab = DesktopTests.Find<TabItem>(hexSide, tabName);
+                hexSide.SelectedItem = tab;
+                window.UpdateLayout();
+                var pane = DesktopTests.Find<Control>(tab, paneName);
+                var editor = DesktopTests.Find<CaptureHexEditor>(pane, "BodyHexEditor");
+                await VerifyHexEditorAsync(editor, xmlBody);
             }
+
         }
         finally
         {
@@ -202,6 +210,20 @@ public sealed class HttpCaptureTests
         }
 
         return true;
+    }
+
+    private static async Task VerifyHexEditorAsync(CaptureHexEditor editor, byte[] expected)
+    {
+        await Assert.That(editor.IsEffectivelyVisible).IsTrue();
+        var document = editor.Document ?? throw new InvalidOperationException("The hex editor has no document.");
+        await Assert.That(document.IsReadOnly).IsTrue();
+        await Assert.That(document.Length).IsEqualTo((ulong)expected.Length);
+        var bytes = new byte[expected.Length];
+        document.ReadBytes(0, bytes);
+        await Assert.That(bytes.SequenceEqual(expected)).IsTrue();
+        await Assert.That(editor.Columns[0] is OffsetColumn && editor.Columns[1] is HexColumn &&
+            editor.Columns[2] is AsciiColumn).IsTrue();
+        await Assert.That(editor.HexView.VisualLines.Count).IsGreaterThan(0);
     }
 
 }

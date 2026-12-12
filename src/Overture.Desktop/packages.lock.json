@@ -25,6 +25,15 @@
           "Avalonia": "12.2.1"
         }
       },
+      "AvaloniaHex": {
+        "type": "Direct",
+        "requested": "[0.1.13, 0.1.13]",
+        "resolved": "0.1.13",
+        "contentHash": "uDnndranHk/PD/51JeoHkb8M3EM01w/7HZkt5d/wF8GRvo8wQujry2ZNeXkJrgW6el5VSnHuTuilw2wvOiyKfg==",
+        "dependencies": {
+          "Avalonia": "12.0.0"
+        }
+      },
       "Meziantou.Analyzer": {
         "type": "Direct",
         "requested": "[3.0.344, 3.0.344]",

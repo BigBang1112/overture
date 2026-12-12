@@ -4,11 +4,9 @@ namespace Overture.Desktop.Inspector;
 
 internal sealed class HexBodyPreview(CapturedBody? body, string? unavailable = null)
 {
-    public bool HasBytes => body is { Preview.Length: > 0 };
+    public ReadOnlyMemory<byte> Bytes => body?.Preview ?? [];
 
-    public string? CompactDump => field ??= Format(HexDump.CompactRowWidth);
-
-    public string? WideDump => field ??= Format(HexDump.WideRowWidth);
+    public bool HasBytes => !Bytes.IsEmpty;
 
     public string? Note { get; } = body switch
     {
@@ -20,9 +18,4 @@ internal sealed class HexBodyPreview(CapturedBody? body, string? unavailable = n
         { IsComplete: false } => "The body is still transferring.",
         _ => null
     };
-
-    private string? Format(int bytesPerRow)
-    {
-        return body is { Preview.Length: > 0 } ? HexDump.Format(body.Preview, bytesPerRow) : null;
-    }
 }

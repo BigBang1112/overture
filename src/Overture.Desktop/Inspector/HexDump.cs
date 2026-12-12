@@ -6,7 +6,6 @@ namespace Overture.Desktop.Inspector;
 internal static class HexDump
 {
     public const int CompactRowWidth = 8;
-    public const int WideRowWidth = 16;
 
     public static string Format(ReadOnlySpan<byte> bytes, int bytesPerRow, int startOffset = 0)
     {

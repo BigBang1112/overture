@@ -3,20 +3,10 @@
              xmlns:inspector="using:Overture.Desktop.Inspector"
              x:Class="Overture.Desktop.Inspector.HexBodyView"
              x:DataType="inspector:HexBodyPreview">
-  <UserControl.Styles>
-    <Style Selector="TextBox.hex-dump" x:DataType="inspector:HexBodyPreview">
-      <Setter Property="Text" Value="{Binding CompactDump, Mode=OneWay}" />
-    </Style>
-    <ContainerQuery Name="hex-body" Query="min-width:680">
-      <Style Selector="TextBox.hex-dump" x:DataType="inspector:HexBodyPreview">
-        <Setter Property="Text" Value="{Binding WideDump, Mode=OneWay}" />
-      </Style>
-    </ContainerQuery>
-  </UserControl.Styles>
-  <StackPanel Spacing="6" Container.Name="hex-body" Container.Sizing="Width">
+  <Grid RowDefinitions="Auto,*" RowSpacing="6">
     <TextBlock Classes="muted" Text="{Binding Note}" TextWrapping="Wrap"
                IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}" />
-    <TextBox x:Name="BodyHexDump" Classes="payload hex-dump" IsVisible="{Binding HasBytes}"
-             MinHeight="64" MaxHeight="320" AutomationProperties.Name="Body bytes as hex and ASCII" />
-  </StackPanel>
+    <inspector:CaptureHexEditor Grid.Row="1" x:Name="BodyHexEditor" Bytes="{Binding Bytes}" IsVisible="{Binding HasBytes}"
+                                 AutomationProperties.Name="Body bytes as hex and ASCII" />
+  </Grid>
 </UserControl>

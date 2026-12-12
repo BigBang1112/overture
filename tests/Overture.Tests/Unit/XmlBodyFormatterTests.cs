@@ -24,7 +24,7 @@ public sealed class XmlBodyFormatterTests
         await Assert.That(preview.Xml!.Formatted).Contains("café");
         await Assert.That(preview.Xml.Formatted).DoesNotContain("end=ready");
         await Assert.That(preview.Xml.TrailingData).IsEqualTo(trailer);
-        await Assert.That(preview.Xml.TrailingDataIsHex).IsFalse();
+        await Assert.That(preview.Xml.HasTrailingBytes).IsFalse();
         await Assert.That(preview.Text).IsEqualTo(document + trailer);
     }
 
@@ -41,11 +41,12 @@ public sealed class XmlBodyFormatterTests
 
         // Assert
         await Assert.That(preview.Xml!.Formatted).Contains("<item>payload</item>");
-        await Assert.That(preview.Xml.TrailingData).Contains("00 FF 41");
-        await Assert.That(preview.Xml.TrailingData).EndsWith("|..A|");
-        await Assert.That(preview.Xml.TrailingDataIsHex).IsTrue();
+        await Assert.That(preview.Xml.HasTrailingBytes).IsTrue();
+        await Assert.That(preview.Xml.TrailingBytes.Span.SequenceEqual(new byte[] { 0x00, 0xFF, 0x41 })).IsTrue();
+        await Assert.That(preview.Xml.TrailingOffset).IsEqualTo(bytes.Length - 3);
         await Assert.That(preview.Text).Contains(document);
         await Assert.That(preview.Text).Contains("00 FF 41");
+        await Assert.That(preview.Text).EndsWith("|..A|");
     }
 
     [Test]

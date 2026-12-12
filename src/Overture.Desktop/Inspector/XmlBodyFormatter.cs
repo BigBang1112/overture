@@ -53,8 +53,10 @@ internal static class XmlBodyFormatter
                     return new XmlBodyPreview(text, Format(rootDocument), trailingText);
                 }
 
-                var hex = HexDump.Format(trailing, HexDump.CompactRowWidth, preambleLength + prefix.Length);
-                return new XmlBodyPreview(root + "\n\n[Trailing data (hex)]\n" + hex, Format(rootDocument), hex, TrailingDataIsHex: true);
+                var offset = preambleLength + prefix.Length;
+                var hex = HexDump.Format(trailing, HexDump.CompactRowWidth, offset);
+                return new XmlBodyPreview(root + "\n\n[Trailing data (hex)]\n" + hex, Format(rootDocument),
+                    TrailingBytes: trailing.ToArray(), TrailingOffset: offset);
             }
         }
 

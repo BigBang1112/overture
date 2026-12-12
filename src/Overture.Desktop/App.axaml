@@ -133,5 +133,6 @@
       <Setter Property="Padding" Value="10,0" />
     </Style>
     <StyleInclude Source="avares://Overture.Desktop/Styles/Workspace.axaml" />
+    <StyleInclude Source="avares://Overture.Desktop/Styles/HexEditor.axaml" />
   </Application.Styles>
 </Application>
