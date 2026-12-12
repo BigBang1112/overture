@@ -73,17 +73,17 @@
               </Grid>
             </TabItem>
             <TabItem x:Name="InspectorJsonTab" Header="JSON">
-              <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
-                <Expander Header="Request JSON" HorizontalAlignment="Stretch" IsVisible="{Binding HasRequestJson}">
-                  <inspector:PayloadEditor x:Name="RequestJson" Payload="{Binding RequestJson}"
-                                           Height="160" AutomationProperties.Name="Request JSON" />
-                </Expander>
-                <TextBlock Classes="muted" Text="{Binding RequestJson}" TextWrapping="Wrap"
+              <!-- Code-behind gives the space to whichever sides have JSON to show. -->
+              <Grid x:Name="JsonLayout" RowDefinitions="Auto,*,Auto,*" RowSpacing="6">
+                <TextBlock Classes="section-title" Text="Request" />
+                <inspector:PayloadEditor Grid.Row="1" x:Name="RequestJson" Payload="{Binding RequestJson}"
+                                         IsVisible="{Binding HasRequestJson}" AutomationProperties.Name="Request JSON" />
+                <TextBlock Grid.Row="1" Classes="muted" Text="{Binding RequestJson}" TextWrapping="Wrap"
                            IsVisible="{Binding !HasRequestJson}" />
-                <TextBlock Grid.Row="1" Classes="section-title" Text="Response" />
-                <inspector:PayloadEditor Grid.Row="2" x:Name="ResponseJson" Payload="{Binding ResponseJson}"
+                <TextBlock Grid.Row="2" Classes="section-title" Text="Response" />
+                <inspector:PayloadEditor Grid.Row="3" x:Name="ResponseJson" Payload="{Binding ResponseJson}"
                                          IsVisible="{Binding HasResponseJson}" AutomationProperties.Name="Response JSON" />
-                <TextBlock Grid.Row="2" Classes="muted" Text="{Binding ResponseJson}" TextWrapping="Wrap"
+                <TextBlock Grid.Row="3" Classes="muted" Text="{Binding ResponseJson}" TextWrapping="Wrap"
                            IsVisible="{Binding !HasResponseJson}" />
               </Grid>
             </TabItem>
