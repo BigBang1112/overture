@@ -12,6 +12,7 @@ using Overture.Contracts;
 using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
+using Overture.Desktop.Agents;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
 using Overture.Desktop.Rules;
@@ -27,7 +28,9 @@ public sealed partial class MainWindow : Window
     private readonly RulesViewModel _rules;
     private readonly SettingsStore _settings;
     private readonly SharingSettingsViewModel _sharing;
+    private readonly AgentEndpoint _agentEndpoint;
     private readonly CancellationTokenSource _shutdown = new();
+    private readonly CancellationTokenSource _agentsStop = new();
     private readonly CaptureStorage _storage = CaptureStorage.ForThisProcess();
     private readonly ILogger _logger;
     private readonly Action<string> _childDiagnostics;
@@ -71,8 +74,13 @@ public sealed partial class MainWindow : Window
                 new UiCommand(() => CopyCaptureAsync(CaptureCopy.CurlAsync).Forget(_logger)),
                 new UiCommand(() => CopyRedactedSummaryAsync().Forget(_logger)))))
         {
-            Sharing = _sharing
+            Sharing = _sharing,
+            Agents = new AgentSettingsViewModel(_settings)
         };
+        var agents = new AgentService(_captures, _settings, _sharing.CreateRedactor);
+        _agentEndpoint = new AgentEndpoint(
+            (request, cancellationToken) => Dispatcher.UIThread.InvokeAsync(() => agents.HandleAsync(request, cancellationToken)),
+            _logger);
         DataContext = _captures;
         _rules = new RulesViewModel(_settings, new RulesStore(_logger), _logger);
         RulesWorkspace.DataContext = _rules;
@@ -142,6 +150,7 @@ public sealed partial class MainWindow : Window
         if (!Design.IsDesignMode)
         {
             CaptureAsync(_shutdown.Token).Forget(_logger);
+            _agentEndpoint.RunAsync(_agentsStop.Token).Forget(_logger);
         }
     }
 
@@ -169,6 +178,8 @@ public sealed partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _agentsStop.Cancel();
+        _agentsStop.Dispose();
         _shutdown.Dispose();
 
         // The proxy has exited by now, so no body file is still open.

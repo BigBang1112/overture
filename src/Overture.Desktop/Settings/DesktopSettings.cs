@@ -1,3 +1,5 @@
+using Overture.Contracts.Agents;
+
 namespace Overture.Desktop.Settings;
 
 /// <summary>Choices the desktop remembers between runs.</summary>
@@ -18,4 +20,10 @@ internal sealed record DesktopSettings
 
     /// <summary>Names redacted in shared captures, besides the built-in ones.</summary>
     public IReadOnlyList<string> RedactedNames { get; init; } = [];
+
+    /// <summary>Which captures agents can see through the MCP helper.</summary>
+    public AgentAccess AgentAccess { get; init; }
+
+    /// <summary>How much of every capture agents see when they can see all captures.</summary>
+    public AgentDetail AgentDetail { get; init; }
 }

@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Headless" />
+    <!-- A real MCP client drives the overture helper in the agent tests. -->
+    <PackageReference Include="ModelContextProtocol.Core" />
     <PackageReference Include="TUnit" />
     <ProjectReference Include="../../src/Overture.Desktop/Overture.Desktop.csproj" />
   </ItemGroup>

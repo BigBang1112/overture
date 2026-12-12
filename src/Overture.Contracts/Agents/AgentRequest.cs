@@ -1,0 +1,14 @@
+using System.Text.Json.Serialization;
+
+namespace Overture.Contracts.Agents;
+
+/// <summary>
+/// A message from the MCP helper to the desktop. Each connection carries a <see cref="AgentHello"/> and then one
+/// request, so the helper keeps no session and permissions are checked on every call.
+/// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(AgentHello), "hello")]
+[JsonDerivedType(typeof(GetStatusRequest), "get-status")]
+[JsonDerivedType(typeof(ListCapturesRequest), "list-captures")]
+[JsonDerivedType(typeof(GetCaptureRequest), "get-capture")]
+public abstract record AgentRequest;

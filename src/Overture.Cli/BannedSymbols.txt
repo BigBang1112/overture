@@ -1,0 +1,1 @@
+T:System.Console;Stdout carries only MCP messages. Write diagnostics to stderr where needed, with a suppression that says why.

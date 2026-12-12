@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <!-- Stdout carries the MCP channel, so nothing else may write to it. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="BannedSymbols.txt" />
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
   </ItemGroup>
 </Project>

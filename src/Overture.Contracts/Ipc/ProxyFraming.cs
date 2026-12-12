@@ -7,7 +7,7 @@ using Overture.Contracts.Ipc.Events;
 
 namespace Overture.Contracts.Ipc;
 
-/// <summary>Length-prefixed JSON frames for the stdin/stdout channel between Overture processes.</summary>
+/// <summary>Length-prefixed JSON frames for the channels between Overture processes.</summary>
 public static class ProxyFraming
 {
     public const int MaxFrameSize = 1024 * 1024;
@@ -90,6 +90,12 @@ public static class ProxyFraming
 
         return JsonSerializer.Deserialize(payload, TypeInfo<TMessage>())
             ?? throw new InvalidDataException("The frame was empty.");
+    }
+
+    /// <summary>A message as a JSON element, written the way the channels write it.</summary>
+    public static JsonElement ToJsonElement<TMessage>(TMessage message)
+    {
+        return JsonSerializer.SerializeToElement(message, TypeInfo<TMessage>());
     }
 
     /// <summary>The generated serializer for a channel's base type, listed in <see cref="ProxyJsonContext"/>.</summary>

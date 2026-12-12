@@ -4,8 +4,10 @@ using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging.Abstractions;
+using Overture.Contracts.Agents;
 using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Events;
+using Overture.Desktop.Agents;
 using Overture.Desktop.Inspection;
 using Overture.Desktop.Inspector;
 using Overture.Desktop.Sharing;
@@ -17,6 +19,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     private readonly List<RequestViewModel> _all = [];
     private readonly Dictionary<long, RequestViewModel> _byId = [];
     private readonly RequestCollection _visible = [];
+    private readonly Dictionary<long, AgentDetail> _shares = [];
     private readonly ILogger _logger;
     private long _bodyBytes;
     private long _dropped;
@@ -102,6 +105,9 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     /// <summary>The extra names redaction replaces, edited in Settings.</summary>
     public SharingSettingsViewModel? Sharing { get; init; }
 
+    /// <summary>What agents may see, edited in Settings.</summary>
+    public AgentSettingsViewModel? Agents { get; init; }
+
     public string? Notice
     {
         get;
@@ -179,6 +185,39 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         : "Overture keeps every request and its complete bodies until you clear the list or close the app. " +
           "Dropped requests arrived while the app had stopped reading from the proxy.";
 
+    /// <summary>Every request's latest snapshot, oldest first, whatever the filter.</summary>
+    public IEnumerable<CapturedExchange> Captures => _all.Select(request => request.Capture);
+
+    /// <summary>Finds a request by ID, or says whether it was cleared or never existed.</summary>
+    public CaptureLookup Find(long id, out CapturedExchange? capture)
+    {
+        capture = _byId.TryGetValue(id, out var request) ? request.Capture : null;
+        if (capture is not null)
+        {
+            return CaptureLookup.Found;
+        }
+
+        return id > 0 && id <= _clearedThrough ? CaptureLookup.Cleared : CaptureLookup.Unknown;
+    }
+
+    /// <summary>Shares requests with agents in the given detail, replacing an earlier share of the same request.</summary>
+    public void Share(IEnumerable<long> ids, AgentDetail detail)
+    {
+        foreach (var id in ids)
+        {
+            if (_byId.ContainsKey(id))
+            {
+                _shares[id] = detail;
+            }
+        }
+    }
+
+    /// <summary>The detail a request is shared in, or null when it isn't shared.</summary>
+    public AgentDetail? SharedDetail(long id)
+    {
+        return _shares.TryGetValue(id, out var detail) ? detail : null;
+    }
+
     /// <summary>Removes every request. Snapshots of exchanges still in progress are ignored when they arrive.</summary>
     public void Clear()
     {
@@ -187,6 +226,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         var cleared = _all.Select(request => request.Capture).ToArray();
         _all.Clear();
         _byId.Clear();
+        _shares.Clear();
         _visible.ReplaceAll([]);
         _bodyBytes = 0;
         _dropped = 0;

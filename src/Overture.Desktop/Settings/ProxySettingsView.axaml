@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:agents="using:Overture.Desktop.Agents"
              xmlns:capture="using:Overture.Desktop.Capture"
              xmlns:inspection="using:Overture.Desktop.Inspection"
              xmlns:settings="using:Overture.Desktop.Settings"
@@ -29,6 +30,8 @@
       <inspection:InspectionSettingsView DataContext="{Binding Inspection}" />
 
       <sharing:SharingSettingsView DataContext="{Binding Sharing}" />
+
+      <agents:AgentSettingsView DataContext="{Binding Agents}" />
 
       <Border Classes="workspace-panel" Padding="16">
         <StackPanel Spacing="8">

@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:agents="using:Overture.Desktop.Agents"
+             x:Class="Overture.Desktop.Agents.AgentSettingsView"
+             x:DataType="agents:AgentSettingsViewModel">
+  <Border Classes="workspace-panel" Padding="16">
+    <StackPanel Spacing="8">
+      <TextBlock Classes="pane-title" Text="Agents" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="AI agents can read captures through Overture's MCP helper. Choose what they can see; a change applies to their next request." />
+      <StackPanel Spacing="2">
+        <RadioButton x:Name="AgentAccessNone" GroupName="AgentAccess" IsChecked="{Binding IsNone}"
+                     Content="Nothing" />
+        <RadioButton x:Name="AgentAccessShared" GroupName="AgentAccess" IsChecked="{Binding IsShared}"
+                     Content="Only captures I share" />
+        <RadioButton x:Name="AgentAccessAll" GroupName="AgentAccess" IsChecked="{Binding IsAll}"
+                     Content="All captures" />
+      </StackPanel>
+      <StackPanel Spacing="4" IsVisible="{Binding IsAll}" Margin="28,0,0,0">
+        <TextBlock Text="Agents see" />
+        <ComboBox x:Name="AgentDetailBox" SelectedIndex="{Binding DetailIndex}" MinWidth="280"
+                  AutomationProperties.Name="Detail agents see of every capture">
+          <ComboBoxItem Content="Method, URL, status, and timings" />
+          <ComboBoxItem Content="Those and the headers" />
+          <ComboBoxItem Content="Those, the headers, and text bodies up to 16 KB" />
+        </ComboBox>
+      </StackPanel>
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Agents always get the redacted version: values of credentials, cookies, and secret-like fields are replaced. Redaction covers known names and formats, not every secret." />
+      <SelectableTextBlock Text="{Binding HelperText}" TextWrapping="Wrap" />
+    </StackPanel>
+  </Border>
+</UserControl>

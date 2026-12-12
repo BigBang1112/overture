@@ -47,4 +47,10 @@ internal static partial class DesktopLog
 
     [LoggerMessage(14, LogLevel.Warning, "Reading or writing the rules script failed with {ExceptionType}")]
     public static partial void RulesStorageFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(15, LogLevel.Warning, "The agent endpoint couldn't listen, failing with {ExceptionType}")]
+    public static partial void AgentEndpointFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(16, LogLevel.Debug, "An agent connection ended early with {ExceptionType}")]
+    public static partial void AgentExchangeFailed(ILogger logger, string? exceptionType);
 }

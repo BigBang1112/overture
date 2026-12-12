@@ -38,26 +38,19 @@ internal sealed class RedactionReport
     }
 
     /// <summary>One line per place, such as <c>Request headers: Authorization, Cookie (2 values)</c>.</summary>
+    public IReadOnlyList<string> Lines()
+    {
+        return _places.Select(entry => new StringBuilder(entry.Place).Append(": ").AppendJoin(", ", entry.Names.Select(
+                name => name.Count == 1
+                    ? name.Name
+                    : string.Create(CultureInfo.InvariantCulture, $"{name.Name} ({name.Count} values)")))
+            .ToString())
+            .ToArray();
+    }
+
+    /// <summary>The <see cref="Lines"/> as one text, or a sentence saying nothing was redacted.</summary>
     public string Describe()
     {
-        if (IsEmpty)
-        {
-            return "Nothing matched a known secret name or format.";
-        }
-
-        var text = new StringBuilder();
-        foreach (var (place, names) in _places)
-        {
-            if (text.Length > 0)
-            {
-                text.Append('\n');
-            }
-
-            text.Append(place).Append(": ").AppendJoin(", ", names.Select(entry => entry.Count == 1
-                ? entry.Name
-                : string.Create(CultureInfo.CurrentCulture, $"{entry.Name} ({entry.Count} values)")));
-        }
-
-        return text.ToString();
+        return IsEmpty ? "Nothing matched a known secret name or format." : string.Join('\n', Lines());
     }
 }

@@ -13,8 +13,10 @@
     <PackageVersion Include="AvaloniaEdit.TextMate" Version="12.0.0" />
     <!-- Match the Roslyn in the pinned SDK so scripts and the editor see the same C# version. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
     <!-- Match the shared framework so the desktop and the proxy log through the same version. -->
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.0" />
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
     <PackageVersion Include="TUnit" Version="1.91.1" />
     <GlobalPackageReference Include="Meziantou.Analyzer" Version="[3.0.344]"
                             IncludeAssets="build;analyzers" PrivateAssets="all" />

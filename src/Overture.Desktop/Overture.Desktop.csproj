@@ -69,30 +69,38 @@
   <ItemGroup>
     <!-- The rules worker: the editor compiles scripts with it, and the proxy starts it from the desktop's folder. -->
     <ProjectReference Include="../Overture.Scripting/Overture.Scripting.csproj" />
-    <!-- A build for development runs the proxy next to the desktop on the same runtime. -->
+    <!-- A build for development runs the proxy and the MCP helper next to the desktop on the same runtime. -->
     <ProjectReference Include="../Overture.Proxy/Overture.Proxy.csproj" Condition="'$(RuntimeIdentifier)' == ''" />
+    <!-- The MCP helper agents start, next to the desktop so Settings can show its path. -->
+    <ProjectReference Include="../Overture.Cli/Overture.Cli.csproj" Condition="'$(RuntimeIdentifier)' == ''" />
   </ItemGroup>
 
   <!--
-    A publish for one platform compiles the proxy ahead of time into one native file next to the desktop. It needs
-    nothing from the shared runtime, so the trimmer only has to keep what the desktop and the rules worker use.
+    A publish for one platform compiles the proxy and the overture helper ahead of time into native files next to
+    the desktop. They need nothing from the shared runtime, so the trimmer only has to keep what the desktop and the
+    rules worker use.
   -->
-  <Target Name="PublishNativeProxy" BeforeTargets="ComputeResolvedFilesToPublishList"
+  <Target Name="PublishNativeTools" BeforeTargets="ComputeResolvedFilesToPublishList"
           Condition="'$(RuntimeIdentifier)' != ''">
     <PropertyGroup>
-      <NativeProxyDirectory>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)native-proxy/</NativeProxyDirectory>
+      <NativeToolsDirectory>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)native-tools/</NativeToolsDirectory>
+      <NativeToolProperties>Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);PublishAot=true</NativeToolProperties>
     </PropertyGroup>
-    <PropertyGroup>
-      <NativeProxyProperties>Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);PublishAot=true</NativeProxyProperties>
-    </PropertyGroup>
-    <!-- Restore runs on its own, with a property that makes MSBuild read the project afresh for the publish. -->
-    <MSBuild Projects="../Overture.Proxy/Overture.Proxy.csproj" Targets="Restore"
-             Properties="$(NativeProxyProperties);_NativeProxyRestore=true" />
-    <MSBuild Projects="../Overture.Proxy/Overture.Proxy.csproj" Targets="Publish"
-             Properties="$(NativeProxyProperties);PublishDir=$(NativeProxyDirectory)" />
     <ItemGroup>
-      <ResolvedFileToPublish Include="$(NativeProxyDirectory)Overture.Proxy$(_NativeExecutableExtension)"
+      <_NativeTool Include="../Overture.Proxy/Overture.Proxy.csproj"
+                   AdditionalProperties="PublishDir=$(NativeToolsDirectory)proxy/" />
+      <_NativeTool Include="../Overture.Cli/Overture.Cli.csproj"
+                   AdditionalProperties="PublishDir=$(NativeToolsDirectory)cli/" />
+    </ItemGroup>
+    <!-- Restore runs on its own, with a property that makes MSBuild read the projects afresh for the publish. -->
+    <MSBuild Projects="@(_NativeTool)" Targets="Restore" Properties="$(NativeToolProperties);_NativeToolRestore=true" />
+    <MSBuild Projects="@(_NativeTool)" Targets="Publish" Properties="$(NativeToolProperties)" />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(NativeToolsDirectory)proxy/Overture.Proxy$(_NativeExecutableExtension)"
                              RelativePath="Overture.Proxy$(_NativeExecutableExtension)"
+                             CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="$(NativeToolsDirectory)cli/overture$(_NativeExecutableExtension)"
+                             RelativePath="overture$(_NativeExecutableExtension)"
                              CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
