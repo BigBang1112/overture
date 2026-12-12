@@ -1,444 +1,340 @@
-using System.Buffers;
-using System.Net;
-using System.Runtime.CompilerServices;
-using Microsoft.AspNetCore.Connections.Features;
-using Microsoft.AspNetCore.Http.Features;
-using Microsoft.Extensions.Primitives;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Text;
 using Overture.Contracts;
 
 namespace Overture.Proxy;
 
 internal sealed class HttpForwarder(
-    HttpMessageInvoker upstream,
-    CaptureOutbox outbox,
-    ProxyEndpoints endpoints,
-    ILogger<HttpForwarder> logger)
+    CaptureOutbox outbox, ProxyEndpoints endpoints, InspectionPolicy inspection, ILogger logger)
 {
     public const string UpgradedNote =
         "The connection switched protocols. Overture relays the upgraded traffic without inspecting it.";
 
-    public const string SchemeCaseNote =
-        "The client wrote the URL scheme in uppercase, such as HTTP://, which the HTTP parser does not accept. " +
-        "Schemes are case-insensitive, so Overture lowercased it to read the request.";
+    private readonly ConnectTunnel _connect = new(outbox, inspection, logger, endpoints);
 
-    private const int CopyBufferSize = 16 * 1024;
-    private static readonly string[] HopByHopHeaders =
-    [
-        "Connection",
-        "Keep-Alive",
-        "Proxy-Authenticate",
-        "Proxy-Authorization",
-        "Proxy-Connection",
-        "TE",
-        "Trailer",
-        "Transfer-Encoding",
-        "Upgrade"
-    ];
-
-    public async Task ForwardAsync(HttpContext context)
+    public async Task ServeAsync(HttpConnection client, InspectedTunnel? tunnel, CancellationToken cancellationToken)
     {
-        var request = context.Request;
-        var target = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? string.Empty;
-        var items = context.Features.Get<IConnectionItemsFeature>()?.Items;
-        var tunnel = items?.TryGetValue(InspectedTunnel.ItemKey, out var item) == true ? item as InspectedTunnel : null;
-        var normalized = items?.ContainsKey(SchemeCaseNormalizer.ItemKey) == true;
-
-        var capture = outbox.IsRecording
-            ? new ExchangeCapture(
-                outbox, CaptureKind.Http, request.Method, tunnel is null ? target : $"https://{tunnel.Authority}{target}")
-            {
-                RequestHeaders = ExchangeCapture.CopyHeaders(request.Headers),
-                IsInspected = tunnel is not null,
-                ClientTls = tunnel?.ClientTls,
-                Note = normalized ? SchemeCaseNote : null
-            }
-            : null;
-
-        var resolved = tunnel is null ? ResolveProxyTarget(request.Method, target) : ResolveTunnelTarget(tunnel, target);
-        if (resolved.Error is { } rejection)
-        {
-            await RespondWithErrorAsync(context, capture, rejection.StatusCode, rejection.Message);
-            return;
-        }
-
-        capture?.Publish(CaptureState.InProgress);
+        UpstreamConnection? upstream = null;
         try
         {
-            await ForwardCoreAsync(context, resolved.Address!, tunnel, capture);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            // Unexpected: record the type only, since messages can contain captured URLs.
-            ProxyLog.ForwardingFailed(logger, exception.GetType().FullName);
-            if (!context.Response.HasStarted)
+            while (await ReadRequestAsync(client, cancellationToken) is { } request)
             {
-                await RespondWithErrorAsync(
-                    context, capture, StatusCodes.Status502BadGateway, "The proxy failed to forward the request.");
-            }
-            else
-            {
-                context.Abort();
-                Fail(capture, "The proxy failed while forwarding the response.");
-            }
-        }
-    }
-
-    private static (Uri? Address, (int StatusCode, string Message)? Error) ResolveProxyTarget(string method, string target)
-    {
-        if (HttpMethods.IsConnect(method))
-        {
-            return (null, (StatusCodes.Status400BadRequest,
-                "Send CONNECT as the first request on a new connection to the proxy."));
-        }
-
-        if (!Uri.TryCreate(target, UriKind.Absolute, out var address) ||
-            (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
-        {
-            return (null, (StatusCodes.Status400BadRequest,
-                "Overture is a forward proxy. Configure your client to use it as an HTTP proxy instead of " +
-                "sending requests to it directly."));
-        }
-
-        if (address.Scheme == Uri.UriSchemeHttps)
-        {
-            return (null, (StatusCodes.Status400BadRequest,
-                "Send HTTPS requests through the proxy with CONNECT, which clients do when this address is " +
-                "configured as their proxy."));
-        }
-
-        if (address.UserInfo.Length != 0 || address.Fragment.Length != 0)
-        {
-            return (null, (StatusCodes.Status400BadRequest,
-                "The request URL must not contain credentials or a fragment."));
-        }
-
-        return (address, null);
-    }
-
-    private static (Uri? Address, (int StatusCode, string Message)? Error) ResolveTunnelTarget(
-        InspectedTunnel tunnel, string target)
-    {
-        if (!target.StartsWith('/') || !tunnel.TryCreateTransportUri(target, out var address))
-        {
-            return (null, (StatusCodes.Status400BadRequest,
-                "Requests inside an HTTPS tunnel must target a path on the tunnel's host."));
-        }
-
-        return (address, null);
-    }
-
-    private static void Fail(ExchangeCapture? capture, string failure)
-    {
-        if (capture is null)
-        {
-            return;
-        }
-
-        capture.Failure = failure;
-        capture.Publish(CaptureState.Failed);
-    }
-
-    private static async Task RespondWithErrorAsync(
-        HttpContext context, ExchangeCapture? capture, int statusCode, string message)
-    {
-        var response = context.Response;
-        response.Clear();
-        response.StatusCode = statusCode;
-        response.ContentType = "text/plain; charset=utf-8";
-        if (capture is not null)
-        {
-            capture.StatusCode = statusCode;
-            capture.ResponseHeaders = ExchangeCapture.CopyHeaders(response.Headers);
-        }
-
-        Fail(capture, message);
-        try
-        {
-            await response.WriteAsync(message + "\n", context.RequestAborted);
-        }
-        catch (Exception exception) when (exception is IOException or OperationCanceledException)
-        {
-            // The client is gone; the capture already records the failure.
-        }
-    }
-
-    private static HashSet<string> GetExcludedHeaders(IEnumerable<string?> connectionValues)
-    {
-        var names = new HashSet<string>(HopByHopHeaders, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var value in connectionValues)
-        {
-            if (value is not null)
-            {
-                names.UnionWith(value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-            }
-        }
-
-        return names;
-    }
-
-    private static void RecordConnection(ExchangeCapture? capture, UpstreamConnection connection, InspectedTunnel? tunnel)
-    {
-        if (capture is null)
-        {
-            return;
-        }
-
-        capture.ConnectTime = connection.ConnectTime;
-        capture.TlsTime = connection.TlsTime;
-        capture.ConnectionReused = connection.ConnectTime is null && connection.TlsFailure is null;
-        capture.UpstreamTls = connection.Tls ?? (capture.ConnectionReused ? tunnel?.UpstreamTls : null);
-    }
-
-    private static async Task CopyCountingAsync(
-        Stream source, Stream destination, StrongBox<long> count, CancellationToken cancellationToken)
-    {
-        var buffer = ArrayPool<byte>.Shared.Rent(CopyBufferSize);
-        try
-        {
-            int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
-            {
-                await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                await destination.FlushAsync(cancellationToken);
-                count.Value += read;
-            }
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-    }
-
-    /// <summary>Relays an upgraded connection, such as a WebSocket, byte for byte in both directions.</summary>
-    private static async Task RelayUpgradeAsync(
-        HttpContext context, HttpResponseMessage incoming, IHttpUpgradeFeature upgrade, ExchangeCapture? capture)
-    {
-        var sent = new StrongBox<long>();
-        var received = new StrongBox<long>();
-        try
-        {
-            await using var server = await incoming.Content.ReadAsStreamAsync(context.RequestAborted);
-            await using var client = await upgrade.UpgradeAsync();
-            using var relay = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-            var toServer = CopyCountingAsync(client, server, sent, relay.Token);
-            var toClient = CopyCountingAsync(server, client, received, relay.Token);
-
-            // Either side closing ends the upgraded connection.
-            await Task.WhenAny(toServer, toClient);
-            await relay.CancelAsync();
-            await Task.WhenAll(toServer, toClient).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        }
-        catch (Exception exception) when (exception is IOException or OperationCanceledException)
-        {
-            // Upgraded connections usually end by one side going away.
-        }
-        finally
-        {
-            if (capture is not null)
-            {
-                capture.BytesSent = sent.Value;
-                capture.BytesReceived = received.Value;
-                capture.MarkDownloaded();
-                capture.Publish(CaptureState.Completed);
-            }
-        }
-    }
-
-    private static async Task CopyResponseAsync(HttpContext context, HttpResponseMessage incoming, ExchangeCapture? capture)
-    {
-        var aborted = context.RequestAborted;
-        var buffer = ArrayPool<byte>.Shared.Rent(CopyBufferSize);
-        try
-        {
-            await using var source = await incoming.Content.ReadAsStreamAsync(aborted);
-            while (true)
-            {
-                int read;
-                try
+                if (request.Method == "CONNECT" && tunnel is null)
                 {
-                    read = await source.ReadAsync(buffer, aborted);
-                }
-                catch (Exception exception) when (exception is IOException or HttpRequestException && !aborted.IsCancellationRequested)
-                {
-                    context.Abort();
-                    Fail(capture, "The server closed the connection before the response finished.");
+                    if (upstream is not null)
+                    {
+                        await upstream.DisposeAsync();
+                        upstream = null;
+                    }
+
+                    await _connect.HandleAsync(client, request, this, cancellationToken);
                     return;
                 }
 
-                if (read == 0)
+                var capture = outbox.IsRecording
+                    ? new ExchangeCapture(outbox, CaptureKind.Http, request.Method,
+                        DisplayUrl(request.Target, tunnel))
+                    {
+                        RequestHeaders = request.Wire.CaptureHeaders(),
+                        IsInspected = tunnel is not null,
+                        ClientTls = tunnel?.ClientTls
+                    }
+                    : null;
+
+                Uri address;
+                string target;
+                string? host;
+                try
                 {
-                    break;
+                    (address, target, host) = request.Resolve(tunnel);
+                }
+                catch (HttpWireException exception)
+                {
+                    await HttpErrorResponse.WriteAsync(client.Stream, capture, 400, exception.Message, cancellationToken);
+                    return;
                 }
 
-                capture?.ResponseBody.Record(buffer.AsSpan(0, read));
-                await context.Response.Body.WriteAsync(buffer.AsMemory(0, read), aborted);
-            }
+                if (endpoints.TargetsProxy(address))
+                {
+                    await HttpErrorResponse.WriteAsync(
+                        client.Stream, capture, 508, "The request targets the proxy itself.", cancellationToken);
+                    return;
+                }
 
-            await context.Response.CompleteAsync();
-        }
-        catch (Exception exception) when (exception is IOException or OperationCanceledException)
-        {
-            Fail(capture, "The client closed the connection before the response finished.");
-            return;
+                capture?.Publish(CaptureState.InProgress);
+                try
+                {
+                    if (upstream is not null && !upstream.CanReuseFor(address))
+                    {
+                        await upstream.DisposeAsync();
+                        upstream = null;
+                    }
+
+                    if (upstream is null)
+                    {
+                        // The connection stays open across exchanges and is disposed in the enclosing finally.
+#pragma warning disable CA2000
+                        upstream = await UpstreamConnector.OpenAsync(address, tunnel, capture, cancellationToken);
+#pragma warning restore CA2000
+                    }
+                    else if (capture is not null)
+                    {
+                        capture.ConnectionReused = true;
+                        capture.UpstreamTls = upstream.Tls;
+                    }
+                }
+                catch (SocketException exception)
+                {
+                    await HttpErrorResponse.WriteAsync(client.Stream, capture, 502,
+                        FailureDescriptions.DescribeConnection(exception.SocketErrorCode), cancellationToken);
+                    return;
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    await HttpErrorResponse.WriteAsync(
+                        client.Stream, capture, 504, "Connecting to the server timed out.", cancellationToken);
+                    return;
+                }
+                catch (Exception exception) when (exception is AuthenticationException or IOException)
+                {
+                    var failure = exception is HttpWireException
+                        ? exception.Message
+                        : "The TLS handshake with the server failed.";
+                    await HttpErrorResponse.WriteAsync(client.Stream, capture, 502, failure, cancellationToken);
+                    return;
+                }
+
+                if (endpoints.TargetsProxy(upstream.Transport.Socket))
+                {
+                    await HttpErrorResponse.WriteAsync(
+                        client.Stream, capture, 508, "The request targets the proxy itself.", cancellationToken);
+                    return;
+                }
+
+                var replaceLine = tunnel is null
+                    ? Encoding.ASCII.GetBytes($"{request.Method} {target} {request.Version}\r\n")
+                    : null;
+                if (!await ExchangeAsync(client, upstream.Transport, request, replaceLine, host, capture, cancellationToken))
+                {
+                    return;
+                }
+            }
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-
-        if (capture is not null)
-        {
-            capture.ResponseBody.Complete();
-            capture.MarkDownloaded();
-            capture.Publish(CaptureState.Completed);
+            if (upstream is not null)
+            {
+                await upstream.DisposeAsync();
+            }
         }
     }
 
-    private async Task ForwardCoreAsync(HttpContext context, Uri address, InspectedTunnel? tunnel, ExchangeCapture? capture)
+    private static string DisplayUrl(string target, InspectedTunnel? tunnel)
     {
-        var request = context.Request;
-        var response = context.Response;
-        var aborted = context.RequestAborted;
-
-        if (tunnel is null && address.IsLoopback && address.Port == endpoints.ProxyPort)
+        if (tunnel is not null)
         {
-            await RespondWithErrorAsync(
-                context, capture, StatusCodes.Status508LoopDetected, "The request targets the proxy itself.");
-            return;
+            return $"https://{tunnel.Authority}{target}";
         }
 
-        using var outgoing = new HttpRequestMessage(new HttpMethod(request.Method), address)
-        {
-            Version = HttpVersion.Version11,
-            VersionPolicy = HttpVersionPolicy.RequestVersionOrLower
-        };
-        var connection = new UpstreamConnection();
-        outgoing.Options.Set(UpstreamConnection.Key, connection);
+        return Uri.TryCreate(target, UriKind.Absolute, out var address) ? address.AbsoluteUri : target;
+    }
 
-        var hasBody = context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true;
-        using var recordedBody = hasBody && capture is not null
-            ? new RecordingReadStream(request.Body, capture.RequestBody)
-            : null;
-        if (hasBody)
-        {
-            if (capture is not null)
-            {
-                capture.HasRequestBody = true;
-            }
-
-            outgoing.Content = new StreamContent(recordedBody ?? request.Body, CopyBufferSize);
-        }
-
-        var excludedRequestHeaders = GetExcludedHeaders(request.Headers.Connection);
-        excludedRequestHeaders.Add("Host");
-        excludedRequestHeaders.Add("Expect");
-        foreach (var header in request.Headers)
-        {
-            if (!excludedRequestHeaders.Contains(header.Key) &&
-                !outgoing.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray()))
-            {
-                outgoing.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
-            }
-        }
-
-        if (tunnel is not null && !StringValues.IsNullOrEmpty(request.Headers.Host))
-        {
-            // The handler addresses the tunnel's host and port; keep the Host the client asked for.
-            outgoing.Headers.Host = request.Headers.Host.ToString();
-        }
-
-        var upgrade = context.Features.Get<IHttpUpgradeFeature>();
-        var upgrading = upgrade?.IsUpgradableRequest == true;
-        if (upgrading)
-        {
-            outgoing.Headers.Connection.Add("Upgrade");
-            outgoing.Headers.TryAddWithoutValidation("Upgrade", request.Headers.Upgrade.ToArray());
-        }
-
-        HttpResponseMessage incoming;
+    private async Task<HttpRequestHead?> ReadRequestAsync(HttpConnection client, CancellationToken cancellationToken)
+    {
         try
         {
-            incoming = await (tunnel?.Invoker ?? upstream).SendAsync(outgoing, aborted);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+            var wire = await HttpWireHead.ReadAsync(client.Input, timeout.Token);
+            return wire is null ? null : HttpRequestHead.Parse(wire);
         }
-        catch (OperationCanceledException) when (aborted.IsCancellationRequested)
+        catch (HttpWireException exception)
         {
-            Fail(capture, "The client closed the connection before the server responded.");
-            return;
-        }
-        catch (OperationCanceledException)
-        {
-            await RespondWithErrorAsync(
-                context, capture, StatusCodes.Status504GatewayTimeout, "Connecting to the server timed out.");
-            return;
-        }
-        catch (HttpRequestException exception)
-        {
-            RecordConnection(capture, connection, tunnel);
-            await RespondWithErrorAsync(
-                context, capture, StatusCodes.Status502BadGateway,
-                connection.TlsFailure ?? FailureDescriptions.Describe(exception));
-            return;
-        }
-
-        using (incoming)
-        {
-            capture?.MarkFirstByte();
-            RecordConnection(capture, connection, tunnel);
-
-            var switching = upgrading && incoming.StatusCode == HttpStatusCode.SwitchingProtocols;
-            var excludedResponseHeaders = GetExcludedHeaders(incoming.Headers.Connection);
-            response.StatusCode = (int)incoming.StatusCode;
-            foreach (var header in incoming.Headers.Concat(incoming.Content.Headers))
+            if (outbox.IsRecording)
             {
-                if (!excludedResponseHeaders.Contains(header.Key))
+                var capture = new ExchangeCapture(outbox, CaptureKind.Http, "—", "(request rejected before forwarding)")
                 {
-                    response.Headers[header.Key] = new StringValues(header.Value.ToArray());
+                    StatusCode = 400
+                };
+                HttpErrorResponse.Fail(capture,
+                    $"Overture could not read this request, so it answered 400 without forwarding it. The HTTP parser reported: {exception.Message}");
+            }
+
+            await HttpErrorResponse.WriteAsync(client.Stream, null, 400, "The HTTP request was malformed.", cancellationToken);
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task<HttpResponseHead> ReadResponseAsync(
+        HttpConnection upstream, HttpConnection client, CancellationToken cancellationToken)
+    {
+        for (var interim = 0; interim < 16; interim++)
+        {
+            var wire = await HttpWireHead.ReadAsync(upstream.Input, cancellationToken)
+                ?? throw new HttpWireException("The server closed the connection before sending a response.");
+            var response = HttpResponseHead.Parse(wire);
+            if (response.StatusCode is 101 or >= 200)
+            {
+                return response;
+            }
+
+            await wire.WriteAsync(client.Stream, null, null, request: false, cancellationToken);
+        }
+
+        throw new HttpWireException("The server sent too many informational responses.");
+    }
+
+    private static async Task WatchResponseClientAsync(Socket socket, CancellationTokenSource exchange)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            var quietTicks = 0;
+            while (await timer.WaitForNextTickAsync(exchange.Token))
+            {
+                // A FIN can be a half-close; give any outstanding response time to drain.
+                quietTicks = socket.Poll(0, SelectMode.SelectRead) && socket.Available == 0 ? quietTicks + 1 : 0;
+                if (quietTicks == 4)
+                {
+                    await exchange.CancelAsync();
+                    return;
                 }
             }
+        }
+        catch (OperationCanceledException) when (exchange.IsCancellationRequested)
+        {
+        }
+        catch (SocketException)
+        {
+            await exchange.CancelAsync();
+        }
+    }
 
-            if (switching && incoming.Headers.TryGetValues("Upgrade", out var protocols))
-            {
-                response.Headers.Upgrade = new StringValues(protocols.ToArray());
-            }
-
+    private async Task<bool> ExchangeAsync(
+        HttpConnection client, HttpConnection upstream, HttpRequestHead request, byte[]? startLine, string? host,
+        ExchangeCapture? capture, CancellationToken cancellationToken)
+    {
+        using var exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task? upload = null;
+        Task<HttpResponseHead>? reading = null;
+        var watch = WatchResponseClientAsync(client.Socket, exchange);
+        var responseStarted = false;
+        try
+        {
+            await request.Wire.WriteAsync(upstream.Stream, startLine, host, request: true, exchange.Token);
+            long? length = request.Wire.IsChunked ? null : request.Wire.ContentLength ?? 0L;
+            var hasUpload = length != 0;
             if (capture is not null)
             {
-                capture.StatusCode = response.StatusCode;
-                capture.ResponseHeaders = ExchangeCapture.CopyHeaders(incoming.Headers.Concat(incoming.Content.Headers));
-                capture.HasResponseBody = !switching;
-                if (switching)
+                capture.HasRequestBody = hasUpload;
+            }
+
+            // Reading while the upload is active handles 100 Continue and early final responses without a deadlock.
+            upload = hasUpload
+                ? HttpWireBody.CopyAsync(request.Wire, client.Input, upstream.Stream, length, capture?.RequestBody, exchange.Token)
+                : Task.CompletedTask;
+            reading = ReadResponseAsync(upstream, client, exchange.Token);
+            if (await Task.WhenAny(upload, reading) == upload)
+            {
+                try
                 {
-                    capture.Note = UpgradedNote;
+                    await upload;
                 }
+                catch (IOException exception) when (exception is HttpWireException or EndOfStreamException)
+                {
+                    await exchange.CancelAsync();
+                    await ((Task)reading).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    await HttpErrorResponse.WriteAsync(client.Stream, capture, 400, exception.Message, cancellationToken);
+                    return false;
+                }
+            }
+
+            var response = await reading;
+            var switching = response.StatusCode == 101;
+            if (switching && (!request.Wire.RequestsUpgrade || !response.Wire.RequestsUpgrade || !upload.IsCompletedSuccessfully))
+            {
+                throw new HttpWireException("The upstream server attempted an unexpected protocol switch.");
+            }
+
+            var responseLength = response.BodyLength(request.Method);
+            if (capture is not null)
+            {
+                capture.MarkFirstByte();
+                capture.StatusCode = response.StatusCode;
+                capture.ResponseHeaders = response.Wire.CaptureHeaders();
+                capture.HasResponseBody = !switching;
+                capture.Note = switching ? UpgradedNote : null;
                 capture.Publish(CaptureState.InProgress);
             }
 
+            responseStarted = true;
+            await response.Wire.WriteAsync(client.Stream, null, null, request: false, exchange.Token);
             if (switching)
             {
-                await RelayUpgradeAsync(context, incoming, upgrade!, capture);
-                return;
+                await ByteRelay.RunAsync(client, upstream, capture, allowHalfClose: false, exchange.Token);
+                return false;
             }
 
-            try
+            await HttpWireBody.CopyAsync(
+                response.Wire, upstream.Input, client.Stream, responseLength, capture?.ResponseBody, exchange.Token);
+
+            if (capture is not null)
             {
-                await response.StartAsync(aborted);
-            }
-            catch (InvalidOperationException)
-            {
-                // Kestrel rejects some upstream headers, such as values with control characters.
-                await RespondWithErrorAsync(
-                    context, capture, StatusCodes.Status502BadGateway,
-                    "The server's response headers could not be forwarded.");
-                return;
-            }
-            catch (Exception exception) when (exception is IOException or OperationCanceledException)
-            {
-                Fail(capture, "The client closed the connection before the response was sent.");
-                return;
+                capture.MarkDownloaded();
+                capture.Publish(CaptureState.Completed);
             }
 
-            await CopyResponseAsync(context, incoming, capture);
+            return upload.IsCompletedSuccessfully && !request.Wire.ClosesConnection(request.Version) &&
+                !response.Wire.ClosesConnection(response.Version) && (responseLength is not null || response.Wire.IsChunked);
         }
+        catch (OperationCanceledException) when (exchange.IsCancellationRequested)
+        {
+            HttpErrorResponse.Fail(capture, "The client closed the connection before the response finished.");
+        }
+        catch (IOException exception)
+        {
+            if (responseStarted)
+            {
+                var failure = exception is HttpWireException or EndOfStreamException
+                    ? "The server closed the connection or sent an invalid response body."
+                    : "The connection closed before the response finished.";
+                HttpErrorResponse.Fail(capture, failure);
+            }
+            else
+            {
+                await HttpErrorResponse.WriteAsync(client.Stream, capture, 502,
+                    exception is HttpWireException ? exception.Message : "The server closed the connection before responding.", cancellationToken);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            ProxyLog.ForwardingFailed(logger, exception.GetType().FullName);
+            const string failure = "The proxy failed to forward the request.";
+            if (responseStarted)
+            {
+                HttpErrorResponse.Fail(capture, failure);
+            }
+            else
+            {
+                await HttpErrorResponse.WriteAsync(client.Stream, capture, 502, failure, cancellationToken);
+            }
+        }
+        finally
+        {
+            await exchange.CancelAsync();
+            if (upload is not null && reading is not null)
+            {
+                await Task.WhenAll(upload, reading).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+
+            await watch;
+        }
+
+        return false;
     }
 }

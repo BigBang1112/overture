@@ -1,36 +1,110 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using Overture.Contracts;
 
 namespace Overture.Proxy;
 
 internal static class UpstreamConnector
 {
-    /// <summary>Opens upstream TCP connections the same way SocketsHttpHandler does, and times them.</summary>
-    public static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
+
+    public static async Task<(Socket Socket, TimeSpan Elapsed)> ConnectSocketAsync(
+        string host, int port, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
         Socket? socket = null;
-        NetworkStream stream;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ConnectTimeout);
         try
         {
-            socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
-            {
-                NoDelay = true
-            };
-            await socket.ConnectAsync(context.DnsEndPoint, cancellationToken);
-            stream = new NetworkStream(socket, ownsSocket: true);
+            socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            await socket.ConnectAsync(new DnsEndPoint(host, port), timeout.Token);
+            var connected = socket;
             socket = null;
+            return (connected, Stopwatch.GetElapsedTime(started));
         }
         finally
         {
             socket?.Dispose();
         }
+    }
 
-        if (context.InitialRequestMessage.Options.TryGetValue(UpstreamConnection.Key, out var connection))
+    public static async Task<UpstreamConnection> OpenAsync(
+        Uri address, InspectedTunnel? tunnel, ExchangeCapture? capture, CancellationToken cancellationToken)
+    {
+        var initial = tunnel?.TakeSocket();
+        var (socket, elapsed) = initial is null
+            ? await ConnectSocketAsync(address.IdnHost, address.Port, cancellationToken)
+            : (initial, tunnel!.InitialConnectTime);
+        if (capture is not null)
         {
-            connection.ConnectTime = Stopwatch.GetElapsedTime(started);
+            capture.ConnectTime = elapsed;
         }
 
-        return stream;
+        Socket? ownedSocket = socket;
+        NetworkStream? network = null;
+        SslStream? tls = null;
+        try
+        {
+            // These streams transfer to SslStream or UpstreamConnection only after successful construction.
+#pragma warning disable CA2000
+            network = new NetworkStream(socket, ownsSocket: false);
+#pragma warning restore CA2000
+            CapturedTls? tlsInfo = null;
+            if (tunnel is not null)
+            {
+#pragma warning disable CA2000
+                tls = new SslStream(network, leaveInnerStreamOpen: false);
+#pragma warning restore CA2000
+                network = null;
+                var started = Stopwatch.GetTimestamp();
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(ConnectTimeout);
+                string? rejected = null;
+                try
+                {
+                    await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                    {
+                        TargetHost = tunnel.Host,
+                        ApplicationProtocols = [SslApplicationProtocol.Http11],
+                        RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
+                            UpstreamTrust.Validate(tunnel.Host, certificate, chain, errors, out rejected)
+                    }, timeout.Token);
+                }
+                catch (AuthenticationException) when (rejected is not null)
+                {
+                    throw new HttpWireException(rejected);
+                }
+
+                tlsInfo = new CapturedTls(tls.SslProtocol.ToString(), tls.NegotiatedCipherSuite.ToString());
+                if (capture is not null)
+                {
+                    capture.TlsTime = Stopwatch.GetElapsedTime(started);
+                    capture.UpstreamTls = tlsInfo;
+                }
+            }
+
+            var connection = new UpstreamConnection(address.IdnHost, address.Port, socket, (Stream?)tls ?? network!, tlsInfo);
+            ownedSocket = null;
+            network = null;
+            tls = null;
+            return connection;
+        }
+        finally
+        {
+            ownedSocket?.Dispose();
+            if (tls is not null)
+            {
+                await tls.DisposeAsync();
+            }
+
+            if (network is not null)
+            {
+                await network.DisposeAsync();
+            }
+        }
     }
 }

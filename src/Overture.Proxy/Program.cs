@@ -23,13 +23,7 @@ builder.Logging.AddJsonConsole(options =>
 builder.Logging.AddFilter<ConsoleLoggerProvider>("Microsoft", LogLevel.None);
 builder.Logging.AddFilter<ConsoleLoggerProvider>("System", LogLevel.None);
 
-// Kestrel reports requests it rejects only through its logs, and says what was wrong only when its Information
-// level is on. Those reports become captures, not diagnostics.
 var outbox = new CaptureOutbox();
-builder.Services.AddSingleton<ILoggerProvider, RejectedRequestCapture>();
-builder.Logging.AddFilter<RejectedRequestCapture>(null, LogLevel.None);
-builder.Logging.AddFilter<RejectedRequestCapture>("Microsoft.AspNetCore.Server.Kestrel", LogLevel.Information);
-builder.Logging.AddFilter<RejectedRequestCapture>("Microsoft.AspNetCore.Server.Kestrel.BadRequests", LogLevel.Debug);
 builder.Services.Configure<ConsoleLoggerOptions>(options =>
 {
     options.LogToStandardErrorThreshold = LogLevel.Trace;
@@ -40,36 +34,13 @@ builder.Services.Configure<ConsoleLoggerOptions>(options =>
 
 var portIsValid = ProxyPort.TryParseArguments(args, out var requestedPort);
 var endpoints = new ProxyEndpoints();
-builder.Services.AddSingleton(outbox);
-builder.Services.AddSingleton(endpoints);
 builder.Services.AddSingleton<InspectionPolicy>();
-builder.Services.AddSingleton<ConnectTunnel>();
 
-ListenOptions? proxyListener = null;
 ListenOptions? sampleListener = null;
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.AddServerHeader = false;
 
-    // A forward proxy takes the destination from an absolute-form request target. Some clients send a Host header
-    // that differs from it, which Kestrel would otherwise reject with 400 before the request is forwarded.
-    options.AllowHostHeaderOverride = true;
-
-    // Header values pass through byte for byte; by default non-ASCII values would fail to forward.
-    options.RequestHeaderEncodingSelector = HeaderEncoding.ForKestrel;
-    options.ResponseHeaderEncodingSelector = HeaderEncoding.ForKestrel;
-
-    // A proxy passes uploads and slow streams through, so Kestrel's origin-server limits do not apply.
-    options.Limits.MaxRequestBodySize = null;
-    options.Limits.MinRequestBodyDataRate = null;
-    options.Limits.MinResponseDataRate = null;
-
-    options.Listen(IPAddress.Loopback, requestedPort, endpoint =>
-    {
-        proxyListener = endpoint;
-        endpoint.Protocols = HttpProtocols.Http1;
-        endpoint.Use(endpoint.ApplicationServices.GetRequiredService<ConnectTunnel>().Wrap);
-    });
     options.Listen(IPAddress.Loopback, 0, endpoint =>
     {
         sampleListener = endpoint;
@@ -77,29 +48,10 @@ builder.WebHost.ConfigureKestrel(options =>
     });
 });
 
-using var handler = new SocketsHttpHandler
-{
-    UseProxy = false,
-    UseCookies = false,
-    AllowAutoRedirect = false,
-    AutomaticDecompression = DecompressionMethods.None,
-    ActivityHeadersPropagator = null,
-    ConnectTimeout = TimeSpan.FromSeconds(10),
-    RequestHeaderEncodingSelector = HeaderEncoding.ForHandler,
-    ResponseHeaderEncodingSelector = HeaderEncoding.ForHandler,
-    ConnectCallback = UpstreamConnector.ConnectAsync
-};
-using var upstream = new HttpMessageInvoker(handler, disposeHandler: false);
-builder.Services.AddSingleton(upstream);
-builder.Services.AddSingleton<HttpForwarder>();
-
 await using var app = builder.Build();
 var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Overture.Proxy");
-var forwarder = app.Services.GetRequiredService<HttpForwarder>();
 var inspection = app.Services.GetRequiredService<InspectionPolicy>();
-app.Run(context => context.Connection.LocalPort == endpoints.SamplePort && endpoints.SamplePort != 0
-    ? SampleServer.HandleAsync(context)
-    : forwarder.ForwardAsync(context));
+app.Run(SampleServer.HandleAsync);
 
 using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
 using var parentInput = Console.OpenStandardInput();
@@ -111,8 +63,10 @@ if (!portIsValid)
     return 2;
 }
 
+using var proxyListener = new TcpListener(IPAddress.Loopback, requestedPort);
 try
 {
+    proxyListener.Start();
     await app.StartAsync(shutdown.Token);
 }
 catch (Exception exception) when (exception is IOException or SocketException or AddressInUseException)
@@ -123,10 +77,13 @@ catch (Exception exception) when (exception is IOException or SocketException or
     return 1;
 }
 
+endpoints.ProxyPort = ((IPEndPoint)proxyListener.LocalEndpoint).Port;
+endpoints.SamplePort = sampleListener!.IPEndPoint!.Port;
+var forwarder = new HttpForwarder(outbox, endpoints, inspection, logger);
+var server = new ProxySocketServer(proxyListener, forwarder, logger);
+var serving = server.RunAsync(shutdown.Token);
 try
 {
-    endpoints.ProxyPort = proxyListener!.IPEndPoint!.Port;
-    endpoints.SamplePort = sampleListener!.IPEndPoint!.Port;
     ProxyLog.Listening(logger, endpoints.ProxyPort, endpoints.SamplePort);
     await ProxyFraming.WriteEventAsync(
         eventOutput, new ProxyListening(endpoints.ProxyPort, endpoints.SamplePort), shutdown.Token);
@@ -136,11 +93,15 @@ try
     // Closing stdin stops the child even if the desktop process exits unexpectedly.
     var commands = ReadCommandsAsync(shutdown.Token);
     var reporting = ReportEventsAsync(shutdown.Token);
-    var completed = await Task.WhenAny(commands, reporting);
-    if (completed == commands)
+    var completed = await Task.WhenAny(commands, reporting, serving);
+    if (completed != reporting)
     {
-        await commands;
-        ProxyLog.Stopping(logger, "the desktop closed its channel");
+        if (completed == commands)
+        {
+            await commands;
+            ProxyLog.Stopping(logger, "the desktop closed its channel");
+        }
+
         await shutdown.CancelAsync();
     }
 
@@ -160,7 +121,18 @@ catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
 finally
 {
     await shutdown.CancelAsync();
-    await app.StopAsync();
+    try
+    {
+        await serving;
+    }
+    catch (SocketException exception)
+    {
+        ProxyLog.ListenFailed(logger, endpoints.ProxyPort, exception.GetType().FullName);
+    }
+    finally
+    {
+        await app.StopAsync();
+    }
 }
 
 return 0;

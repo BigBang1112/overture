@@ -2,11 +2,10 @@ using System.IO.Pipelines;
 
 namespace Overture.Proxy;
 
-/// <summary>A stream over a connection's pipes, for running TLS on a Kestrel transport. It counts the bytes it moves.</summary>
-internal sealed class DuplexPipeStream(IDuplexPipe pipe) : Stream
+/// <summary>Lets TLS consume bytes the HTTP reader already buffered while parsing CONNECT.</summary>
+internal sealed class BufferedConnectionStream(PipeReader input, Stream output) : Stream
 {
-    private readonly Stream _input = pipe.Input.AsStream(leaveOpen: true);
-    private readonly Stream _output = pipe.Output.AsStream(leaveOpen: true);
+    private readonly Stream _input = input.AsStream(leaveOpen: true);
     private long _bytesRead;
     private long _bytesWritten;
 
@@ -49,13 +48,13 @@ internal sealed class DuplexPipeStream(IDuplexPipe pipe) : Stream
 
     public override void Write(byte[] buffer, int offset, int count)
     {
-        _output.Write(buffer, offset, count);
+        output.Write(buffer, offset, count);
         Interlocked.Add(ref _bytesWritten, count);
     }
 
     public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        await _output.WriteAsync(buffer, cancellationToken);
+        await output.WriteAsync(buffer, cancellationToken);
         Interlocked.Add(ref _bytesWritten, buffer.Length);
     }
 
@@ -66,12 +65,12 @@ internal sealed class DuplexPipeStream(IDuplexPipe pipe) : Stream
 
     public override void Flush()
     {
-        _output.Flush();
+        output.Flush();
     }
 
     public override Task FlushAsync(CancellationToken cancellationToken)
     {
-        return _output.FlushAsync(cancellationToken);
+        return output.FlushAsync(cancellationToken);
     }
 
     public override long Seek(long offset, SeekOrigin origin)
@@ -88,9 +87,8 @@ internal sealed class DuplexPipeStream(IDuplexPipe pipe) : Stream
     {
         if (disposing)
         {
-            // The connection owns the pipes; only release the adapters.
+            // The connection owns both transports; only release the reader adapter.
             _input.Dispose();
-            _output.Dispose();
         }
 
         base.Dispose(disposing);

@@ -1,22 +1,55 @@
+using System.Net.Sockets;
 using Overture.Contracts;
 
 namespace Overture.Proxy;
 
-/// <summary>
-/// Connection setup measured for one forwarded request. For plain HTTP, SocketsHttpHandler opens a connection on
-/// behalf of the request that needed it, but may serve that request on another connection that freed up first, so
-/// the timing is a close approximation. Inspected tunnels use one upstream connection at a time, so there it is exact.
-/// </summary>
-internal sealed class UpstreamConnection
+internal sealed class UpstreamConnection(string host, int port, Socket socket, Stream stream, CapturedTls? tls)
+    : IAsyncDisposable
 {
-    public static readonly HttpRequestOptionsKey<UpstreamConnection> Key = new("Overture.UpstreamConnection");
+    public HttpConnection Transport { get; } = new(socket, stream);
+    public CapturedTls? Tls { get; } = tls;
 
-    public TimeSpan? ConnectTime { get; set; }
+    public bool CanReuseFor(Uri address)
+    {
+        var upstream = Transport.Socket;
+        if (port != address.Port || !string.Equals(host, address.IdnHost, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
 
-    public TimeSpan? TlsTime { get; set; }
+        if (upstream.Poll(0, SelectMode.SelectRead) && (upstream.Available == 0 || Tls is null))
+        {
+            // An idle HTTP origin cannot send a response until another request is sent.
+            // An idle TLS connection can still have post-handshake records.
+            return false;
+        }
 
-    public CapturedTls? Tls { get; set; }
+        if (!Transport.Input.TryRead(out var result))
+        {
+            return true;
+        }
 
-    /// <summary>Why the server's certificate was rejected, if it was.</summary>
-    public string? TlsFailure { get; set; }
+        var reusable = result.Buffer.IsEmpty && !result.IsCanceled && !result.IsCompleted;
+        Transport.Input.AdvanceTo(result.Buffer.Start);
+        return reusable;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await Transport.DisposeAsync();
+        }
+        finally
+        {
+            try
+            {
+                await Transport.Stream.DisposeAsync();
+            }
+            finally
+            {
+                Transport.Socket.Dispose();
+            }
+        }
+    }
 }

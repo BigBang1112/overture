@@ -1,6 +1,9 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using Overture.Contracts;
-using Overture.Proxy;
 using Overture.Tests.Support;
+using TUnit.Assertions.Enums;
 
 namespace Overture.Tests.Integration;
 
@@ -8,6 +11,79 @@ namespace Overture.Tests.Integration;
 [IntegrationTest]
 public sealed class ClientCompatibilityTests
 {
+    [Test]
+    public async Task RawHeadersAndChunkFramingSurviveInBothDirections(CancellationToken cancellationToken)
+    {
+        using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var client = await RawHttp.ConnectAsync(proxy.Listening.Port, timeout.Token);
+
+        var authority = listener.LocalEndpoint.ToString();
+        const string target = "/uncanonical%2fpath?value=%7e";
+        const string chunks = "03;flag=yes\r\nA\0B\r\n0\r\nx-Trailer:\t yes\r\n\r\n";
+        var headers = $"hOsT:\t{authority} \t\nx-Custom:\tPivoňka \r\n" +
+            "X-Custom: duplicate\r\nTransfer-Encoding:\tChunked\r\nTrailer: x-Trailer\r\nConnection: close\r\n";
+
+        await client.SendAsync(
+            $"POST HTTP://{authority}{target} HTTP/1.1\r\n{headers}Proxy-Authorization: local-only\r\n\r\n{chunks}",
+            timeout.Token);
+
+        using var origin = await listener.AcceptTcpClientAsync(timeout.Token);
+        await using var stream = origin.GetStream();
+        var expected = Encoding.UTF8.GetBytes($"POST {target} HTTP/1.1\r\n{headers}\r\n{chunks}");
+        var received = new byte[expected.Length];
+        await stream.ReadExactlyAsync(received, timeout.Token);
+        await Assert.That(received).IsEquivalentTo(expected, CollectionOrdering.Matching);
+
+        var response = "HTTP/1.1 200 Custom phrase\r\nx-Reply:\tPivoňka \r\n" +
+            $"Transfer-Encoding: chunked\r\nTrailer: x-Trailer\r\nConnection: close\r\n\r\n{chunks}";
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(response), timeout.Token);
+        await Assert.That(await client.ReadToEndAsync(timeout.Token)).IsEqualTo(response);
+
+        var capture = await proxy.WaitForCaptureAsync(item => item.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(Encoding.UTF8.GetString(capture.RequestBody!.Preview)).IsEqualTo("A\0B");
+        await Assert.That(Encoding.UTF8.GetString(capture.ResponseBody!.Preview)).IsEqualTo("A\0B");
+    }
+
+    [Test]
+    public async Task ExpectContinueFlowsBeforeTheClientUploads(CancellationToken cancellationToken)
+    {
+        using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var connection = await RawHttp.ConnectAsync(proxy.Listening.Port, timeout.Token);
+
+        await connection.SendAsync(
+            $"POST {origin.Http("/echo")} HTTP/1.1\r\nHost: {origin.HttpBase.Authority}\r\n" +
+            "Expect: 100-continue\r\nContent-Length: 4\r\nConnection: close\r\n\r\n", timeout.Token);
+        await Assert.That(await connection.ReadHeadAsync(timeout.Token)).StartsWith("HTTP/1.1 100 ");
+
+        await connection.SendAsync("test", timeout.Token);
+        await Assert.That(await connection.ReadToEndAsync(timeout.Token)).StartsWith("HTTP/1.1 200 ");
+        var capture = await proxy.WaitForCaptureAsync(item => item.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(Encoding.UTF8.GetString(capture.RequestBody!.Preview)).IsEqualTo("test");
+    }
+
+    [Test]
+    public async Task SeparateClientsDoNotShareAnUpstreamConnection(CancellationToken cancellationToken)
+    {
+        using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var first = proxy.CreateClient();
+        using var second = proxy.CreateClient();
+
+        await first.GetStringAsync(origin.Http("/json?client=first"), timeout.Token);
+        await proxy.WaitForCaptureAsync(item => item.State == CaptureState.Completed, timeout.Token);
+        await second.GetStringAsync(origin.Http("/json?client=second"), timeout.Token);
+        var capture = await proxy.WaitForCaptureAsync(item => item.State == CaptureState.Completed, timeout.Token);
+
+        await Assert.That(capture.Timings.ConnectionReused).IsFalse();
+        await Assert.That(capture.Timings.ConnectMilliseconds).IsNotNull();
+    }
+
     [Test]
     public async Task PipelinedCurlStyleRequestsAreAllForwarded(CancellationToken cancellationToken)
     {
@@ -64,8 +140,8 @@ public sealed class ClientCompatibilityTests
         }
 
         var capture = await proxy.WaitForCaptureAsync(item => item.State == CaptureState.Failed, timeout.Token);
-        await Assert.That(capture.Method).IsEqualTo(RejectedRequestCapture.Method);
-        await Assert.That(capture.Url).IsEqualTo(RejectedRequestCapture.Url);
+        await Assert.That(capture.Method).IsEqualTo("—");
+        await Assert.That(capture.Url).IsEqualTo("(request rejected before forwarding)");
         await Assert.That(capture.StatusCode).IsEqualTo(400);
         await Assert.That(capture.Failure).StartsWith("Overture could not read this request, so it answered 400");
         await Assert.That(capture.Failure).Contains("Bad Header");
@@ -75,7 +151,7 @@ public sealed class ClientCompatibilityTests
     }
 
     [Test]
-    public async Task UppercaseSchemesAreLowercasedWithoutTouchingBodies(CancellationToken cancellationToken)
+    public async Task UppercaseSchemesRouteWithoutChangingBodyBytes(CancellationToken cancellationToken)
     {
         using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
@@ -101,7 +177,7 @@ public sealed class ClientCompatibilityTests
             item => item.Url.EndsWith("/echo?chunked", StringComparison.Ordinal) && item.State == CaptureState.Completed,
             timeout.Token);
         await Assert.That(capture.Url).IsEqualTo(origin.Http("/echo?chunked").AbsoluteUri);
-        await Assert.That(capture.Note).IsEqualTo(HttpForwarder.SchemeCaseNote);
+        await Assert.That(capture.Note).IsNull();
     }
 
     [Test]

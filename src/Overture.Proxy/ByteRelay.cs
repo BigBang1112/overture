@@ -1,0 +1,47 @@
+using System.Runtime.CompilerServices;
+using System.Net.Sockets;
+
+namespace Overture.Proxy;
+
+internal static class ByteRelay
+{
+    public static async Task RunAsync(
+        HttpConnection client, HttpConnection upstream, ExchangeCapture? capture, bool allowHalfClose,
+        CancellationToken cancellationToken)
+    {
+        var sent = new StrongBox<long>();
+        var received = new StrongBox<long>();
+        using var relay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var upload = HttpPipe.CopyAsync(client.Input, upstream.Stream, null, null, sent, relay.Token);
+        var download = HttpPipe.CopyAsync(upstream.Input, client.Stream, null, null, received, relay.Token);
+
+        try
+        {
+            var first = await Task.WhenAny(upload, download);
+            if (allowHalfClose && first == upload && upload.IsCompletedSuccessfully)
+            {
+                try
+                {
+                    upstream.Socket.Shutdown(SocketShutdown.Send);
+                    await download;
+                }
+                catch (Exception exception) when (exception is IOException or SocketException or OperationCanceledException)
+                {
+                    // The peer might close while the remaining bytes drain.
+                }
+            }
+        }
+        finally
+        {
+            await relay.CancelAsync();
+            await Task.WhenAll(upload, download).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (capture is not null)
+            {
+                capture.BytesSent = sent.Value;
+                capture.BytesReceived = received.Value;
+                capture.MarkDownloaded();
+                capture.Publish(Overture.Contracts.CaptureState.Completed);
+            }
+        }
+    }
+}

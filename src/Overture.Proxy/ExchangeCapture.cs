@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Microsoft.Extensions.Primitives;
 using Overture.Contracts;
 
 namespace Overture.Proxy;
@@ -58,34 +57,6 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
     public TimeSpan? Download { get; private set; }
 
     public TimeSpan Elapsed => Stopwatch.GetElapsedTime(_startedTimestamp);
-
-    public static IReadOnlyList<CapturedHeader> CopyHeaders(IEnumerable<KeyValuePair<string, StringValues>> headers)
-    {
-        var copied = new List<CapturedHeader>();
-        foreach (var (name, values) in headers)
-        {
-            foreach (var value in values)
-            {
-                copied.Add(new CapturedHeader(name, HeaderEncoding.ForDisplay(value ?? string.Empty)));
-            }
-        }
-
-        return copied;
-    }
-
-    public static IReadOnlyList<CapturedHeader> CopyHeaders(IEnumerable<KeyValuePair<string, IEnumerable<string>>> headers)
-    {
-        var copied = new List<CapturedHeader>();
-        foreach (var (name, values) in headers)
-        {
-            foreach (var value in values)
-            {
-                copied.Add(new CapturedHeader(name, HeaderEncoding.ForDisplay(value)));
-            }
-        }
-
-        return copied;
-    }
 
     public void MarkFirstByte()
     {
