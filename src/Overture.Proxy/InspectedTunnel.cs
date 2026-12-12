@@ -43,6 +43,8 @@ internal sealed class InspectedTunnel : IDisposable
             ActivityHeadersPropagator = null,
             // Requests on one client connection arrive one at a time, so one upstream connection mirrors it.
             MaxConnectionsPerServer = 1,
+            RequestHeaderEncodingSelector = HeaderEncoding.ForHandler,
+            ResponseHeaderEncodingSelector = HeaderEncoding.ForHandler,
             ConnectCallback = ConnectAsync
         };
         Invoker = new HttpMessageInvoker(_handler, disposeHandler: false);

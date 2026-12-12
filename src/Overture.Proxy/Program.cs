@@ -20,8 +20,16 @@ builder.Logging.AddJsonConsole(options =>
     options.TimestampFormat = "O";
     options.UseUtcTimestamp = true;
 });
-builder.Logging.AddFilter("Microsoft", LogLevel.None);
-builder.Logging.AddFilter("System", LogLevel.None);
+builder.Logging.AddFilter<ConsoleLoggerProvider>("Microsoft", LogLevel.None);
+builder.Logging.AddFilter<ConsoleLoggerProvider>("System", LogLevel.None);
+
+// Kestrel reports requests it rejects only through its logs, and says what was wrong only when its Information
+// level is on. Those reports become captures, not diagnostics.
+var outbox = new CaptureOutbox();
+builder.Services.AddSingleton<ILoggerProvider, RejectedRequestCapture>();
+builder.Logging.AddFilter<RejectedRequestCapture>(null, LogLevel.None);
+builder.Logging.AddFilter<RejectedRequestCapture>("Microsoft.AspNetCore.Server.Kestrel", LogLevel.Information);
+builder.Logging.AddFilter<RejectedRequestCapture>("Microsoft.AspNetCore.Server.Kestrel.BadRequests", LogLevel.Debug);
 builder.Services.Configure<ConsoleLoggerOptions>(options =>
 {
     options.LogToStandardErrorThreshold = LogLevel.Trace;
@@ -31,7 +39,6 @@ builder.Services.Configure<ConsoleLoggerOptions>(options =>
 });
 
 var portIsValid = ProxyPort.TryParseArguments(args, out var requestedPort);
-var outbox = new CaptureOutbox();
 var endpoints = new ProxyEndpoints();
 builder.Services.AddSingleton(outbox);
 builder.Services.AddSingleton(endpoints);
@@ -43,6 +50,14 @@ ListenOptions? sampleListener = null;
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.AddServerHeader = false;
+
+    // A forward proxy takes the destination from an absolute-form request target. Some clients send a Host header
+    // that differs from it, which Kestrel would otherwise reject with 400 before the request is forwarded.
+    options.AllowHostHeaderOverride = true;
+
+    // Header values pass through byte for byte; by default non-ASCII values would fail to forward.
+    options.RequestHeaderEncodingSelector = HeaderEncoding.ForKestrel;
+    options.ResponseHeaderEncodingSelector = HeaderEncoding.ForKestrel;
 
     // A proxy passes uploads and slow streams through, so Kestrel's origin-server limits do not apply.
     options.Limits.MaxRequestBodySize = null;
@@ -70,6 +85,8 @@ using var handler = new SocketsHttpHandler
     AutomaticDecompression = DecompressionMethods.None,
     ActivityHeadersPropagator = null,
     ConnectTimeout = TimeSpan.FromSeconds(10),
+    RequestHeaderEncodingSelector = HeaderEncoding.ForHandler,
+    ResponseHeaderEncodingSelector = HeaderEncoding.ForHandler,
     ConnectCallback = UpstreamConnector.ConnectAsync
 };
 using var upstream = new HttpMessageInvoker(handler, disposeHandler: false);

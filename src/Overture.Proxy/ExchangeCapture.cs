@@ -66,7 +66,7 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
         {
             foreach (var value in values)
             {
-                copied.Add(new CapturedHeader(name, value ?? string.Empty));
+                copied.Add(new CapturedHeader(name, HeaderEncoding.ForDisplay(value ?? string.Empty)));
             }
         }
 
@@ -80,7 +80,7 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
         {
             foreach (var value in values)
             {
-                copied.Add(new CapturedHeader(name, value));
+                copied.Add(new CapturedHeader(name, HeaderEncoding.ForDisplay(value)));
             }
         }
 

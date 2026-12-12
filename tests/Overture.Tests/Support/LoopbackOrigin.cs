@@ -17,6 +17,8 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
     public const string SampleQuery = "?source=test%2Fclient";
     public const int LargeBodySize = 200 * 1024;
     public const string StreamedChunk = "first chunk\n";
+    public const string EchoedHeader = "X-Name";
+    public const string EchoedResponseHeader = "X-Name-Echo";
 
     private readonly WebApplication _app;
 
@@ -44,6 +46,8 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options =>
         {
+            // Lets /header send non-ASCII response header values.
+            options.ResponseHeaderEncodingSelector = _ => Encoding.UTF8;
             options.Listen(IPAddress.Loopback, 0);
             options.Listen(IPAddress.Loopback, 0, endpoint => endpoint.UseHttps(certificate));
         });
@@ -106,6 +110,13 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
                     }, context.RequestAborted);
                 }
 
+                return;
+
+            case "/header":
+                var value = request.Headers[EchoedHeader].ToString();
+                response.Headers[EchoedResponseHeader] = value;
+                response.ContentType = "text/plain; charset=utf-8";
+                await response.WriteAsync(value, context.RequestAborted);
                 return;
 
             case "/json":

@@ -79,7 +79,7 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspe
             var colon = line.IndexOf(':', StringComparison.Ordinal);
             if (colon > 0)
             {
-                headers.Add(new CapturedHeader(line[..colon].Trim(), line[(colon + 1)..].Trim()));
+                headers.Add(new CapturedHeader(line[..colon].Trim(), HeaderEncoding.ForDisplay(line[(colon + 1)..].Trim())));
             }
         }
 
@@ -178,9 +178,16 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspe
     private async Task HandleAsync(ConnectionContext connection, ConnectionDelegate next)
     {
         bool isConnect;
+        var hasUppercaseScheme = false;
         try
         {
-            isConnect = await PeekConnectAsync(connection.Transport.Input, connection.ConnectionClosed);
+            var input = connection.Transport.Input;
+            isConnect = await PeekAsync(input, buffer => MatchesConnect(buffer), connection.ConnectionClosed);
+            if (!isConnect)
+            {
+                hasUppercaseScheme = await PeekAsync(
+                    input, buffer => SchemeCaseNormalizer.HasNonLowercaseScheme(buffer), connection.ConnectionClosed);
+            }
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException or ConnectionResetException)
         {
@@ -191,6 +198,10 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspe
         {
             await TunnelAsync(connection, next);
         }
+        else if (hasUppercaseScheme)
+        {
+            await SchemeCaseConnection.RunAsync(connection, next);
+        }
         else
         {
             await next(connection);
@@ -198,13 +209,15 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspe
     }
 
     /// <summary>Reads until the first bytes decide whether this is a CONNECT, then leaves them unconsumed.</summary>
-    private static async Task<bool> PeekConnectAsync(PipeReader input, CancellationToken cancellationToken)
+    /// <summary>Reads until <paramref name="match"/> decides, then rewinds so the next reader starts at the beginning.</summary>
+    private static async Task<bool> PeekAsync(
+        PipeReader input, Func<ReadOnlySequence<byte>, bool?> match, CancellationToken cancellationToken)
     {
         while (true)
         {
             var result = await input.ReadAsync(cancellationToken);
             var buffer = result.Buffer;
-            var matches = MatchesConnect(buffer);
+            var matches = match(buffer);
             if (matches is not null || result.IsCompleted)
             {
                 // Rewind so the HTTP layer reads the request from the start.

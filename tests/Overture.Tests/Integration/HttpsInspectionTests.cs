@@ -272,4 +272,36 @@ public sealed class HttpsInspectionTests
         await Assert.That(changed.Error).StartsWith("Overture could not read or write its certificate files.");
         await Assert.That(proxy.Diagnostics.Any(line => line.Contains("Certificate authority storage failed", StringComparison.Ordinal))).IsTrue();
     }
+
+    [Test]
+    public async Task NonAsciiHeaderValuesSurviveInspection(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var overtureRoot = await proxy.EnableInspectionAsync(timeout.Token);
+        const string value = "Pivoňka žluťoučký";
+
+        // HttpClient sends only ASCII header values unless told otherwise; old libcurl sends whatever it is given.
+        using var handler = new SocketsHttpHandler
+        {
+            Proxy = new WebProxy(proxy.ProxyAddress),
+            SslOptions = { RemoteCertificateValidationCallback = proxy.CreateValidator(overtureRoot) },
+            RequestHeaderEncodingSelector = (_, _) => Encoding.UTF8,
+            ResponseHeaderEncodingSelector = (_, _) => Encoding.UTF8
+        };
+        using (var client = new HttpClient(handler))
+        using (var request = new HttpRequestMessage(HttpMethod.Get, origin.Https("/header")))
+        {
+            request.Headers.TryAddWithoutValidation(LoopbackOrigin.EchoedHeader, value);
+            using var response = await client.SendAsync(request, timeout.Token);
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(response.Headers.GetValues(LoopbackOrigin.EchoedResponseHeader).Single()).IsEqualTo(value);
+            await Assert.That(await response.Content.ReadAsStringAsync(timeout.Token)).IsEqualTo(value);
+        }
+
+        var capture = await proxy.WaitForCaptureAsync(
+            item => item.Url == origin.Https("/header").AbsoluteUri && item.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(capture.RequestHeaders).Contains(new CapturedHeader(LoopbackOrigin.EchoedHeader, value));
+    }
 }

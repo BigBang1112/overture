@@ -17,6 +17,10 @@ internal sealed class HttpForwarder(
     public const string UpgradedNote =
         "The connection switched protocols. Overture relays the upgraded traffic without inspecting it.";
 
+    public const string SchemeCaseNote =
+        "The client wrote the URL scheme in uppercase, such as HTTP://, which the HTTP parser does not accept. " +
+        "Schemes are case-insensitive, so Overture lowercased it to read the request.";
+
     private const int CopyBufferSize = 16 * 1024;
     private static readonly string[] HopByHopHeaders =
     [
@@ -35,9 +39,9 @@ internal sealed class HttpForwarder(
     {
         var request = context.Request;
         var target = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? string.Empty;
-        var tunnel = context.Features.Get<IConnectionItemsFeature>()?.Items.TryGetValue(InspectedTunnel.ItemKey, out var item) == true
-            ? item as InspectedTunnel
-            : null;
+        var items = context.Features.Get<IConnectionItemsFeature>()?.Items;
+        var tunnel = items?.TryGetValue(InspectedTunnel.ItemKey, out var item) == true ? item as InspectedTunnel : null;
+        var normalized = items?.ContainsKey(SchemeCaseNormalizer.ItemKey) == true;
 
         var capture = outbox.IsRecording
             ? new ExchangeCapture(
@@ -45,7 +49,8 @@ internal sealed class HttpForwarder(
             {
                 RequestHeaders = ExchangeCapture.CopyHeaders(request.Headers),
                 IsInspected = tunnel is not null,
-                ClientTls = tunnel?.ClientTls
+                ClientTls = tunnel?.ClientTls,
+                Note = normalized ? SchemeCaseNote : null
             }
             : null;
 
@@ -402,7 +407,10 @@ internal sealed class HttpForwarder(
                 capture.StatusCode = response.StatusCode;
                 capture.ResponseHeaders = ExchangeCapture.CopyHeaders(incoming.Headers.Concat(incoming.Content.Headers));
                 capture.HasResponseBody = !switching;
-                capture.Note = switching ? UpgradedNote : null;
+                if (switching)
+                {
+                    capture.Note = UpgradedNote;
+                }
                 capture.Publish(CaptureState.InProgress);
             }
 

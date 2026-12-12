@@ -20,7 +20,7 @@ internal sealed class RawHttp : IDisposable
 
     public async Task SendAsync(string text, CancellationToken cancellationToken)
     {
-        await _stream!.WriteAsync(Encoding.ASCII.GetBytes(text), cancellationToken);
+        await _stream!.WriteAsync(Encoding.UTF8.GetBytes(text), cancellationToken);
         await _stream.FlushAsync(cancellationToken);
     }
 
