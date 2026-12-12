@@ -32,6 +32,20 @@ public sealed class RequestListTests
         }
     }
 
+    [Test]
+    public async Task MethodColumnFitsEveryStandardMethodAndTrimsLongerOnes(CancellationToken cancellationToken)
+    {
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        try
+        {
+            await session.Dispatch(VerifyMethodColumnAsync, cancellationToken);
+        }
+        finally
+        {
+            await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
     private static void Settle(Window window)
     {
         for (var pass = 0; pass < 3; pass++)
@@ -48,9 +62,7 @@ public sealed class RequestListTests
 
     private async Task<bool> VerifyAsync()
     {
-        var logger = NullLogger.Instance;
-        var settings = new SettingsStore(logger, Path.Combine(TestEnvironment.Root, "request-list", "settings.json"));
-        var captures = new CaptureViewModel(new InspectionViewModel(settings, new FakeCertificateTrust(), logger));
+        var captures = CreateCaptures();
         var list = new RequestListView { DataContext = captures };
         var window = new Window { Width = 700, Height = 420, Content = list };
         window.Show();
@@ -122,6 +134,61 @@ public sealed class RequestListTests
         }
 
         return true;
+    }
+
+    private static async Task<bool> VerifyMethodColumnAsync()
+    {
+        string[] standard = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"];
+        string[] longer = ["PROPFIND", "VERYLONGCUSTOMMETHOD"];
+        var captures = CreateCaptures();
+        var list = new RequestListView { DataContext = captures };
+        var window = new Window { Width = 700, Height = 900, Content = list };
+        window.Show();
+        try
+        {
+            var id = 0;
+            foreach (var method in standard.Concat(longer))
+            {
+                id++;
+                captures.Apply(new CapturedExchange
+                {
+                    Id = id,
+                    Kind = CaptureKind.Http,
+                    State = CaptureState.InProgress,
+                    StartedAt = DateTimeOffset.UnixEpoch,
+                    Method = method,
+                    Url = "http://example.test/"
+                });
+            }
+
+            Settle(window);
+            var methodCells = DesktopTests.Find<ListBox>(list, "RequestList").GetRealizedContainers()
+                .Select(row => row.GetVisualDescendants().OfType<TextBlock>().First())
+                .ToDictionary(cell => cell.Text!, StringComparer.Ordinal);
+            foreach (var method in standard)
+            {
+                await Assert.That(methodCells[method].TextLayout.TextLines[0].HasCollapsed).IsFalse().Because(method);
+            }
+
+            foreach (var method in longer)
+            {
+                await Assert.That(methodCells[method].TextLayout.TextLines[0].HasCollapsed).IsTrue().Because(method);
+                await Assert.That(ToolTip.GetTip(methodCells[method])).IsEqualTo(method);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        return true;
+    }
+
+    private static CaptureViewModel CreateCaptures()
+    {
+        var logger = NullLogger.Instance;
+        var settings = new SettingsStore(logger, Path.Combine(TestEnvironment.Root, "request-list", "settings.json"));
+        return new CaptureViewModel(new InspectionViewModel(settings, new FakeCertificateTrust(), logger));
     }
 
     private void Add(CaptureViewModel captures, int count)

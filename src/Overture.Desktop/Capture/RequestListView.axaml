@@ -10,7 +10,8 @@
       </Style>
     </ContainerQuery>
   </UserControl.Styles>
-  <Border Classes="workspace-panel" ClipToBounds="True" Container.Name="requests" Container.Sizing="Width">
+  <Border Classes="workspace-panel" ClipToBounds="True" Container.Name="requests" Container.Sizing="Width"
+          Grid.IsSharedSizeScope="True">
     <Grid RowDefinitions="Auto,Auto,*,Auto">
       <StackPanel Margin="12,11,12,10" Spacing="8">
         <Grid ColumnDefinitions="*,Auto">
@@ -26,8 +27,20 @@
 
       <Border Grid.Row="1" Padding="12,7" Background="{DynamicResource CaptureBackground}"
               BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,1">
-        <Grid ColumnDefinitions="56,*,60,Auto" ColumnSpacing="8">
-          <TextBlock Text="Method" FontWeight="SemiBold" />
+        <Grid ColumnSpacing="8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" SharedSizeGroup="Method" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="60" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Panel>
+            <TextBlock Text="Method" FontWeight="SemiBold" />
+            <!-- Sizes the column for the longest standard methods, OPTIONS and CONNECT, in the row font. Longer
+                 methods are trimmed so they don't widen the column for every row. -->
+            <TextBlock x:Name="MethodColumnSizer" Text="OPTIONS" FontFamily="{StaticResource CaptureMonospace}"
+                       Opacity="0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+          </Panel>
           <TextBlock Grid.Column="1" Text="URL" FontWeight="SemiBold" />
           <TextBlock Grid.Column="2" Text="Status" FontWeight="SemiBold" TextAlignment="Right" />
           <TextBlock Grid.Column="3" Classes="request-time" Width="62" Text="Time"
@@ -41,9 +54,15 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="capture:RequestViewModel">
             <Border Padding="10,8,12,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">
-              <Grid ColumnDefinitions="56,*,60,Auto" ColumnSpacing="8"
-                    TextElement.FontFamily="{StaticResource CaptureMonospace}">
-                <TextBlock Text="{Binding Method}" TextTrimming="CharacterEllipsis" />
+              <Grid ColumnSpacing="8" TextElement.FontFamily="{StaticResource CaptureMonospace}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" SharedSizeGroup="Method" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="60" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Method}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MethodTip}"
+                           MaxWidth="{Binding $parent[capture:RequestListView].MethodWidth}" />
                 <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
                 <TextBlock Grid.Column="2" Text="{Binding StatusText}" TextAlignment="Right"
                            Classes="request-status" Classes.error="{Binding IsError}" />

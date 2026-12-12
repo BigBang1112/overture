@@ -14,6 +14,9 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
 
     public string Method => Capture.Method;
 
+    /// <summary>The method again for methods longer than the standard ones, which the list trims.</summary>
+    public string? MethodTip => Method.Length > "OPTIONS".Length ? Method : null;
+
     public string Url => Capture.Url;
 
     public string StatusText => Capture switch

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -14,6 +15,10 @@ namespace Overture.Desktop.Capture;
 /// </summary>
 public sealed partial class RequestListView : UserControl
 {
+    /// <summary>The width of the Method column, taken from the header so rows never widen it.</summary>
+    public static readonly StyledProperty<double> MethodWidthProperty =
+        AvaloniaProperty.Register<RequestListView, double>(nameof(MethodWidth), double.PositiveInfinity);
+
     /// <summary>How long after the pointer moves over the list the rows hold still, so a click lands where aimed.</summary>
     private static readonly TimeSpan AimingPause = TimeSpan.FromSeconds(1);
 
@@ -34,6 +39,7 @@ public sealed partial class RequestListView : UserControl
             ScrollToLatestIfFollowing();
         };
 
+        MethodColumnSizer.SizeChanged += (_, e) => MethodWidth = e.NewSize.Width;
         RequestList.TemplateApplied += (_, e) =>
         {
             _viewer = e.NameScope.Find<ScrollViewer>("PART_ScrollViewer");
@@ -51,6 +57,12 @@ public sealed partial class RequestListView : UserControl
         FilterBox.KeyDown += OnFilterKeyDown;
         ClearRequestsButton.Click += (_, _) => ClearRequests();
         JumpToLatestButton.Click += (_, _) => FollowLatest();
+    }
+
+    public double MethodWidth
+    {
+        get => GetValue(MethodWidthProperty);
+        private set => SetValue(MethodWidthProperty, value);
     }
 
     /// <summary>Raised when the user opens a request with Enter or a double click.</summary>
