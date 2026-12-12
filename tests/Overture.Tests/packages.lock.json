@@ -367,7 +367,8 @@
           "AvaloniaHex": "[0.1.13, 0.1.13]",
           "Microsoft.Extensions.Logging": "[11.0.0, )",
           "Overture.Contracts": "[1.0.0, )",
-          "Overture.Proxy": "[1.0.0, )"
+          "Overture.Proxy": "[1.0.0, )",
+          "Overture.Scripting": "[1.0.0, )"
         }
       },
       "overture.proxy": {

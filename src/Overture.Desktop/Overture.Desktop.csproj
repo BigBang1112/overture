@@ -7,6 +7,36 @@
     <DisableTransitiveFrameworkReferences>true</DisableTransitiveFrameworkReferences>
   </PropertyGroup>
 
+  <!--
+    A publish for one platform is trimmed. The rules worker shares the desktop's runtime and compiles user scripts
+    against whole assemblies, so those, the worker, and Roslyn are kept entire; everything else keeps only what is used.
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishTrimmed>true</PublishTrimmed>
+    <!--
+      Trimming leaves the runtime's assemblies as plain IL, so they are compiled ahead again, with the app, Roslyn,
+      and the worker: the window shows sooner and the first rules compile is faster.
+    -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!--
+      The SDK checks that the worker is self-contained by reading it without a platform, where it never is; built
+      for real it takes the desktop's platform and is self-contained like the desktop.
+    -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <!--
+      Roslyn and CoreLib reflect over types the trimmer can't follow, but only over compiled scripts and the whole
+      assemblies kept below, or in Windows GAC and COM code Overture never calls. Their warnings stay visible.
+    -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026;IL2104</WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <TrimmerRootAssembly Include="System.Private.CoreLib;System.Linq;System.Private.Uri" />
+    <TrimmerRootAssembly Include="Overture.Scripting;Overture.Contracts" />
+    <TrimmerRootAssembly Include="Microsoft.CodeAnalysis;Microsoft.CodeAnalysis.CSharp" />
+    <TrimmerRootAssembly Include="Microsoft.CodeAnalysis.Scripting;Microsoft.CodeAnalysis.CSharp.Scripting" />
+  </ItemGroup>
+
   <!-- Packages bring debugging symbols for their native libraries, Skia's alone over 80 MB; users never need them. -->
   <Target Name="LeavePackageSymbolsOutOfPublish" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>
@@ -33,7 +63,37 @@
     <PackageReference Include="Avalonia.AvaloniaEdit" />
     <PackageReference Include="AvaloniaEdit.TextMate" />
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
-    <ProjectReference Include="../Overture.Proxy/Overture.Proxy.csproj" />
     <InternalsVisibleTo Include="Overture.Tests" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The rules worker: the editor compiles scripts with it, and the proxy starts it from the desktop's folder. -->
+    <ProjectReference Include="../Overture.Scripting/Overture.Scripting.csproj" />
+    <!-- A build for development runs the proxy next to the desktop on the same runtime. -->
+    <ProjectReference Include="../Overture.Proxy/Overture.Proxy.csproj" Condition="'$(RuntimeIdentifier)' == ''" />
+  </ItemGroup>
+
+  <!--
+    A publish for one platform compiles the proxy ahead of time into one native file next to the desktop. It needs
+    nothing from the shared runtime, so the trimmer only has to keep what the desktop and the rules worker use.
+  -->
+  <Target Name="PublishNativeProxy" BeforeTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(RuntimeIdentifier)' != ''">
+    <PropertyGroup>
+      <NativeProxyDirectory>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)native-proxy/</NativeProxyDirectory>
+    </PropertyGroup>
+    <PropertyGroup>
+      <NativeProxyProperties>Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);PublishAot=true</NativeProxyProperties>
+    </PropertyGroup>
+    <!-- Restore runs on its own, with a property that makes MSBuild read the project afresh for the publish. -->
+    <MSBuild Projects="../Overture.Proxy/Overture.Proxy.csproj" Targets="Restore"
+             Properties="$(NativeProxyProperties);_NativeProxyRestore=true" />
+    <MSBuild Projects="../Overture.Proxy/Overture.Proxy.csproj" Targets="Publish"
+             Properties="$(NativeProxyProperties);PublishDir=$(NativeProxyDirectory)" />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(NativeProxyDirectory)Overture.Proxy$(_NativeExecutableExtension)"
+                             RelativePath="Overture.Proxy$(_NativeExecutableExtension)"
+                             CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>
