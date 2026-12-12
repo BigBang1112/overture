@@ -34,6 +34,10 @@ internal sealed class InspectorViewModel
         ResponseXmlNotice = tunneled
             ? "Tunneled traffic is encrypted, so there is no XML to show."
             : DescribeXml(response.Xml, capture.ResponseBody, "response");
+        var unavailable = tunneled ? "Tunneled traffic is encrypted and wasn't captured."
+            : capture.DetailsOmitted ? "The body was omitted from this capture." : null;
+        RequestHex = new HexBodyPreview(capture.RequestBody, unavailable);
+        ResponseHex = new HexBodyPreview(capture.ResponseBody, unavailable);
         Fields = BuildFields(capture, request, response);
     }
 
@@ -76,6 +80,10 @@ internal sealed class InspectorViewModel
     public string RequestXmlNotice { get; }
 
     public string ResponseXmlNotice { get; }
+
+    public HexBodyPreview RequestHex { get; }
+
+    public HexBodyPreview ResponseHex { get; }
 
     public static InspectorViewModel Create(CapturedExchange capture)
     {

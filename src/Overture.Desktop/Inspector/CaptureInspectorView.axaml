@@ -22,6 +22,11 @@
       <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
       <Setter Property="VerticalContentAlignment" Value="Top" />
     </Style>
+    <Style Selector="TextBox.payload.hex-dump">
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+    </Style>
   </UserControl.Styles>
 
   <Border Classes="workspace-panel" ClipToBounds="True">
@@ -130,6 +135,25 @@
                   </StackPanel>
                 </StackPanel>
               </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="InspectorHexTab" Header="Hex" Content="{Binding}">
+              <TabItem.ContentTemplate>
+                <DataTemplate x:DataType="inspector:InspectorViewModel">
+                  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="12">
+                      <TextBlock Classes="muted" Text="Captured body bytes, before content decoding." TextWrapping="Wrap" />
+                      <StackPanel Spacing="6">
+                        <TextBlock Classes="section-title" Text="Request" />
+                        <inspector:HexBodyView x:Name="RequestHexPreview" DataContext="{Binding RequestHex}" />
+                      </StackPanel>
+                      <StackPanel Spacing="6">
+                        <TextBlock Classes="section-title" Text="Response" />
+                        <inspector:HexBodyView x:Name="ResponseHexPreview" DataContext="{Binding ResponseHex}" />
+                      </StackPanel>
+                    </StackPanel>
+                  </ScrollViewer>
+                </DataTemplate>
+              </TabItem.ContentTemplate>
             </TabItem>
           </TabControl>
         </Grid>

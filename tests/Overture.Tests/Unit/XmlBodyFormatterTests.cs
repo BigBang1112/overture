@@ -41,7 +41,8 @@ public sealed class XmlBodyFormatterTests
 
         // Assert
         await Assert.That(preview.Xml!.Formatted).Contains("<item>payload</item>");
-        await Assert.That(preview.Xml.TrailingData).IsEqualTo("00 FF 41");
+        await Assert.That(preview.Xml.TrailingData).Contains("00 FF 41");
+        await Assert.That(preview.Xml.TrailingData).EndsWith("|..A|");
         await Assert.That(preview.Xml.TrailingDataIsHex).IsTrue();
         await Assert.That(preview.Text).Contains(document);
         await Assert.That(preview.Text).Contains("00 FF 41");

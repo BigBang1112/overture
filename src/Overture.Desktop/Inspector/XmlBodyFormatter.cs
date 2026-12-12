@@ -16,9 +16,11 @@ internal static class XmlBodyFormatter
     public static XmlBodyPreview? Inspect(ReadOnlySpan<byte> bytes, Encoding fallback, bool declaredXml, bool hasCharset)
     {
         var encoding = DetectEncoding(bytes, fallback, hasCharset);
+        var preambleLength = 0;
         if (bytes.StartsWith(encoding.Preamble))
         {
-            bytes = bytes[encoding.Preamble.Length..];
+            preambleLength = encoding.Preamble.Length;
+            bytes = bytes[preambleLength..];
         }
 
         if (!declaredXml)
@@ -51,7 +53,7 @@ internal static class XmlBodyFormatter
                     return new XmlBodyPreview(text, Format(rootDocument), trailingText);
                 }
 
-                var hex = FormatHex(trailing);
+                var hex = HexDump.Format(trailing, HexDump.CompactRowWidth, preambleLength + prefix.Length);
                 return new XmlBodyPreview(root + "\n\n[Trailing data (hex)]\n" + hex, Format(rootDocument), hex, TrailingDataIsHex: true);
             }
         }
@@ -62,7 +64,9 @@ internal static class XmlBodyFormatter
             return null;
         }
 
-        var raw = IsLosslessText(bytes, text, encoding) ? text : "[Body (hex)]\n" + FormatHex(bytes);
+        var raw = IsLosslessText(bytes, text, encoding)
+            ? text
+            : "[Body (hex)]\n" + HexDump.Format(bytes, HexDump.CompactRowWidth, preambleLength);
         return new XmlBodyPreview(raw, null);
     }
 
@@ -204,21 +208,4 @@ internal static class XmlBodyFormatter
             bytes.SequenceEqual(encoding.GetBytes(text));
     }
 
-    private static string FormatHex(ReadOnlySpan<byte> bytes)
-    {
-        const string digits = "0123456789ABCDEF";
-        var hex = new StringBuilder(bytes.Length * 3);
-        for (var index = 0; index < bytes.Length; index++)
-        {
-            if (index > 0)
-            {
-                hex.Append(index % 16 == 0 ? '\n' : ' ');
-            }
-
-            var value = bytes[index];
-            hex.Append(digits[value >> 4]).Append(digits[value & 15]);
-        }
-
-        return hex.ToString();
-    }
 }

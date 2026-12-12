@@ -174,12 +174,26 @@ public sealed class HttpCaptureTests
                 var formatted = DesktopTests.Find<TextBox>(pane, "FormattedXml");
                 var trailing = DesktopTests.Find<TextBox>(pane, "TrailingXmlData");
                 await Assert.That(formatted.Text).Contains("<item>sample</item>");
-                await Assert.That(trailing.Text).IsEqualTo("00 FF");
+                await Assert.That(trailing.Text).StartsWith("00000020  00 FF");
+                await Assert.That(trailing.Text).EndsWith("|..|");
                 await Assert.That(formatted.IsReadOnly && trailing.IsReadOnly).IsTrue();
             }
 
             await Assert.That(captures.Inspector!.RequestRaw).Contains("00 FF");
             await Assert.That(captures.Inspector!.ResponseRaw).Contains("00 FF");
+
+            inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorHexTab");
+            window.UpdateLayout();
+            foreach (var name in new[] { "RequestHexPreview", "ResponseHexPreview" })
+            {
+                var pane = DesktopTests.Find<Control>(inspectorTabs, name);
+                var dump = DesktopTests.Find<TextBox>(pane, "BodyHexDump");
+                await Assert.That(dump.IsEffectivelyVisible && dump.IsReadOnly).IsTrue();
+                await Assert.That(dump.Text).StartsWith("00000000  3C 72 6F 6F 74 3E");
+                await Assert.That(dump.Text).Contains("|<root><i");
+                await Assert.That(dump.Text).Contains("00000020  00 FF");
+                await Assert.That(dump.Text).EndsWith("|..|");
+            }
         }
         finally
         {
