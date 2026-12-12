@@ -39,6 +39,12 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
 
     public string Title { get; }
 
+    /// <summary>Whether the response has arrived, so it can be copied.</summary>
+    public bool HasResponse => _capture.StatusCode is not null;
+
+    /// <summary>Whether the request can be copied as a curl command; a tunnel has no HTTP request to repeat.</summary>
+    public bool CanCopyAsCurl => _capture.Kind != CaptureKind.Tunnel;
+
     public IReadOnlyList<InspectorField> Fields { get; private set; } = [];
 
     /// <summary>What the request and response rules did, in that order, for the rules that ran.</summary>
@@ -182,12 +188,12 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 
-    private static string RequestLine(CapturedExchange capture)
+    internal static string RequestLine(CapturedExchange capture)
     {
         return $"{capture.Method} {capture.Url} HTTP/1.1";
     }
 
-    private static string StatusLine(CapturedExchange capture)
+    internal static string StatusLine(CapturedExchange capture)
     {
         var code = capture.StatusCode ?? 0;
         var reason = capture.Kind == CaptureKind.Tunnel && code == 200

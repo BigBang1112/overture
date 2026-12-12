@@ -126,6 +126,40 @@ public sealed class BodyFormatterTests
         await Assert.That(ReferenceEquals(display, text)).IsTrue();
     }
 
+    [Test]
+    public async Task Decode_GzippedTextWithLongLine_ReturnsWholeTextWithoutBreakingLines()
+    {
+        // Arrange
+        var text = new string('x', BodyFormatter.DisplayLineLength * 2);
+        var compressed = Gzip(Encoding.UTF8.GetBytes(text));
+        var body = new CapturedBody(compressed.Length, IsComplete: true);
+        CapturedHeader[] headers = [new("Content-Type", "text/plain"), new("Content-Encoding", "gzip")];
+
+        // Act
+        var decoded = BodyFormatter.Decode(body, compressed, headers, BodyFormatter.AutomaticTextLimit);
+
+        // Assert
+        await Assert.That(decoded.Text).IsEqualTo(text);
+        await Assert.That(decoded.MediaType).IsEqualTo("text/plain");
+        await Assert.That(decoded.Note).IsNull();
+    }
+
+    [Test]
+    public async Task Decode_BinaryBody_ReturnsNoTextAndSaysWhy()
+    {
+        // Arrange
+        byte[] bytes = [0x89, 0x50, 0x4E, 0x47, 0, 0, 0];
+        var body = new CapturedBody(bytes.Length, IsComplete: true);
+        CapturedHeader[] headers = [new("Content-Type", "image/png")];
+
+        // Act
+        var decoded = BodyFormatter.Decode(body, bytes, headers, BodyFormatter.AutomaticTextLimit);
+
+        // Assert
+        await Assert.That(decoded.Text).IsNull();
+        await Assert.That(decoded.Note).IsEqualTo("The body is binary (image/png, 7 B).");
+    }
+
     private static byte[] Gzip(byte[] data)
     {
         using var output = new MemoryStream();

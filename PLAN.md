@@ -49,10 +49,10 @@ Use the [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) over [stdio
 
 - **Endpoint:** The helper connects to the desktop, which holds captures, sharing, and permissions; the proxy stays a private child process. Use a `CurrentUserOnly` named pipe (a Unix domain socket on macOS and Linux) with `ProxyFraming` and a version handshake. Allow one desktop instance per user. If the desktop isn't running, tools say so; the helper doesn't launch it. Same-user access is the trust boundary: permissions limit agents, not malware running as the user.
 - **Sharing:** In Settings, choose what agents can see: nothing (default), captures the user shares, or all captures. Users can share several selected captures at once. Each share has a detail level: summary (default), with headers, or with headers and a text body capped at 16 KB. Always redact values of credential headers, cookies, and query or JSON fields with secret-like names, keeping their names. The preview says that redaction covers known fields, not every secret.
-- **Redaction:** Use one redactor for MCP and the redacted summary in the **Copy** menu. Preview the output, and test that both paths omit the same fields.
+- **Redaction:** Use one redactor for MCP and the redacted summary in the **Copy** menu, with extra secret names from Settings. Preview the output, and test that both paths omit the same fields.
 - **Read tools:**
   - `list_captures` filters by host, status class, method, and newer-than ID, with a limit and paging.
-  - `get_capture` explains when a capture was evicted.
+  - `get_capture` explains when a capture was cleared.
   - `get_capture_status` reports the address, listening, recording, HTTPS inspection, sharing level, and agent control.
   - Optionally, `wait_for_capture` waits up to 60 seconds for the next matching capture.
   - Mark read tools read-only, and return structured output with a text fallback. Label captured content as untrusted data, since bodies may contain text written to instruct an agent.

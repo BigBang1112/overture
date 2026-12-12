@@ -9,12 +9,14 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts;
+using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
 using Overture.Desktop.Rules;
 using Overture.Desktop.Settings;
+using Overture.Desktop.Sharing;
 
 namespace Overture.Desktop.Views;
 
@@ -24,6 +26,7 @@ public sealed partial class MainWindow : Window
     private readonly InspectionViewModel _inspection;
     private readonly RulesViewModel _rules;
     private readonly SettingsStore _settings;
+    private readonly SharingSettingsViewModel _sharing;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly CaptureStorage _storage = CaptureStorage.ForThisProcess();
     private readonly ILogger _logger;
@@ -52,6 +55,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         _inspection = new InspectionViewModel(
             _settings, trust ?? new SystemCertificateTrust(_logger), _logger, () => OpenCertificateFolderAsync().Forget(_logger));
+        _sharing = new SharingSettingsViewModel(_settings);
         _captures = new CaptureViewModel(_inspection, new CaptureCommands(
             new UiCommand(() => CopyProxyAddressAsync().Forget(_logger)),
             new UiCommand(() => TestCaptureAsync().Forget(_logger)),
@@ -59,7 +63,16 @@ public sealed partial class MainWindow : Window
             new UiCommand(ShowSettings),
             new UiCommand(ApplyPort),
             new UiCommand(() => OpenWindowsProxySettingsAsync().Forget(_logger)),
-            new UiCommand(() => OpenLogFolderAsync().Forget(_logger))));
+            new UiCommand(() => OpenLogFolderAsync().Forget(_logger)),
+            new CopyCommands(
+                new UiCommand(() => CopyCaptureAsync((capture, _) => Task.FromResult(CaptureCopy.Url(capture))).Forget(_logger)),
+                new UiCommand(() => CopyCaptureAsync(CaptureCopy.RawRequestAsync).Forget(_logger)),
+                new UiCommand(() => CopyCaptureAsync(CaptureCopy.RawResponseAsync).Forget(_logger)),
+                new UiCommand(() => CopyCaptureAsync(CaptureCopy.CurlAsync).Forget(_logger)),
+                new UiCommand(() => CopyRedactedSummaryAsync().Forget(_logger)))))
+        {
+            Sharing = _sharing
+        };
         DataContext = _captures;
         _rules = new RulesViewModel(_settings, new RulesStore(_logger), _logger);
         RulesWorkspace.DataContext = _rules;
@@ -293,6 +306,42 @@ public sealed partial class MainWindow : Window
 
         await clipboard.SetTextAsync(address);
         _captures.Notice = $"Copied {address}.";
+    }
+
+    /// <summary>Copies text made from the selected request and says what was copied.</summary>
+    private async Task CopyCaptureAsync(Func<CapturedExchange, CancellationToken, Task<CopyText>> build)
+    {
+        if (_captures.SelectedRequest?.Capture is not { } capture || Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        var copy = await build(capture, _shutdown.Token);
+        if (copy.Text is { } text)
+        {
+            await clipboard.SetTextAsync(text);
+        }
+
+        _captures.Notice = copy.Notice;
+    }
+
+    /// <summary>Redacts the selected request, shows the summary for review, and copies it unless the user cancels.</summary>
+    internal async Task CopyRedactedSummaryAsync()
+    {
+        if (_captures.SelectedRequest?.Capture is not { } capture || Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        var (summary, redacted) = await CaptureCopy.SummaryAsync(capture, _sharing.CreateRedactor(), _shutdown.Token);
+        var text = await new RedactedSummaryDialog(summary, redacted.Report).ShowDialog<string?>(this);
+        if (text is null)
+        {
+            return;
+        }
+
+        await clipboard.SetTextAsync(text);
+        _captures.Notice = "Copied the redacted summary.";
     }
 
     private async Task OpenWindowsProxySettingsAsync()

@@ -17,7 +17,26 @@
 
   <Border Classes="workspace-panel" ClipToBounds="True">
     <Grid RowDefinitions="Auto,*">
-      <TextBlock Classes="pane-title" Text="Inspector" Margin="12,11,12,8" />
+      <Grid ColumnDefinitions="*,Auto" Margin="12,11,12,8">
+        <TextBlock Classes="pane-title" Text="Inspector" VerticalAlignment="Center" />
+        <Button Grid.Column="1" x:Name="CopyCaptureButton" Content="Copy" IsEnabled="{Binding HasInspector}"
+                ToolTip.Tip="Copy this request as raw HTTP or cURL, or as a redacted summary to share"
+                AutomationProperties.HelpText="Opens the Copy menu for the selected request.">
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuItem Header="Copy URL" Command="{Binding Commands.Copy.Url}" IsEnabled="{Binding HasInspector}" />
+              <MenuItem Header="Copy raw request" Command="{Binding Commands.Copy.RawRequest}" IsEnabled="{Binding HasInspector}" />
+              <MenuItem Header="Copy raw response" Command="{Binding Commands.Copy.RawResponse}"
+                        IsEnabled="{Binding Inspector.HasResponse, FallbackValue=False}" />
+              <MenuItem Header="Copy as cURL" Command="{Binding Commands.Copy.Curl}"
+                        IsEnabled="{Binding Inspector.CanCopyAsCurl, FallbackValue=False}" />
+              <Separator />
+              <MenuItem Header="Copy redacted summary…" Command="{Binding Commands.Copy.RedactedSummary}"
+                        IsEnabled="{Binding HasInspector}" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+      </Grid>
       <TextBlock Grid.Row="1" IsVisible="{Binding !HasInspector}" Classes="muted"
                  HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                  Margin="20" TextWrapping="Wrap" Text="Select a request to see it and its response." />

@@ -8,6 +8,7 @@ using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Inspection;
 using Overture.Desktop.Inspector;
+using Overture.Desktop.Sharing;
 
 namespace Overture.Desktop.Capture;
 
@@ -97,6 +98,9 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     public InspectionViewModel Inspection { get; }
     public CaptureCommands? Commands { get; }
+
+    /// <summary>The extra names redaction replaces, edited in Settings.</summary>
+    public SharingSettingsViewModel? Sharing { get; init; }
 
     public string? Notice
     {

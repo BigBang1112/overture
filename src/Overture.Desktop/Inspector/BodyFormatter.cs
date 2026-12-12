@@ -124,6 +124,84 @@ internal static class BodyFormatter
         return new BodyPreview(displayText, json is null ? null : BreakLongLines(json, out _), Join(notes), looksLikeJson);
     }
 
+    /// <summary>Reads a body from disk and decodes it to text for copying.</summary>
+    /// <param name="limit">The largest body, before or after decoding, to turn into text.</param>
+    public static async Task<DecodedBody> DecodeAsync(
+        CapturedBody? body, IReadOnlyList<CapturedHeader> headers, long limit, CancellationToken cancellationToken)
+    {
+        if (body is null)
+        {
+            return DecodedBody.None;
+        }
+
+        if (body.Length > limit)
+        {
+            return new DecodedBody(null, MediaTypeOf(headers), $"The body is {FormatSize(body.Length)}, too large to copy as text.");
+        }
+
+        try
+        {
+            var bytes = await ReadAsync(body, cancellationToken);
+            return await Task.Run(() => Decode(body, bytes, headers, limit), cancellationToken);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new DecodedBody(null, MediaTypeOf(headers), "Overture couldn't read this body from disk.");
+        }
+    }
+
+    /// <summary>Decodes body bytes, as sent on the wire, to text for copying.</summary>
+    public static DecodedBody Decode(CapturedBody? body, byte[] bytes, IReadOnlyList<CapturedHeader> headers, long limit)
+    {
+        if (body is null)
+        {
+            return DecodedBody.None;
+        }
+
+        MediaTypeHeaderValue.TryParse(FindHeader(headers, "Content-Type"), out var contentType);
+        var mediaType = contentType?.MediaType?.ToLowerInvariant();
+        string? note = null;
+        if (body.StorageFailed)
+        {
+            note = "Part of the body is missing because Overture couldn't write all of it to disk.";
+        }
+        else if (!body.IsComplete)
+        {
+            note = $"The body was still transferring; this is the {FormatSize(bytes.Length)} received so far.";
+        }
+
+        if (bytes.Length == 0)
+        {
+            return new DecodedBody(string.Empty, mediaType, note);
+        }
+
+        var contentEncoding = FindHeader(headers, "Content-Encoding")?.Trim().ToLowerInvariant();
+        if (contentEncoding is { Length: > 0 } and not "identity")
+        {
+            var decoded = Decompress(bytes, contentEncoding, limit, out var outcome);
+            switch (outcome)
+            {
+                case DecodeOutcome.Unsupported:
+                    return new DecodedBody(null, mediaType, $"The body uses {contentEncoding} encoding, which Overture can't decode.");
+                case DecodeOutcome.TooLarge:
+                    return new DecodedBody(
+                        null, mediaType, $"The body decodes from {contentEncoding} to more than {FormatSize(limit)}, too large to copy as text.");
+                case DecodeOutcome.Partial:
+                    note ??= $"Only part of the body could be decoded from {contentEncoding}.";
+                    break;
+            }
+
+            bytes = decoded!;
+        }
+
+        if (!IsText(mediaType, bytes))
+        {
+            return new DecodedBody(null, mediaType, $"The body is binary ({mediaType ?? "unknown type"}, {FormatSize(bytes.Length)}).");
+        }
+
+        return new DecodedBody(GetEncoding(contentType?.CharSet).GetString(bytes), mediaType, note);
+    }
+
     /// <summary>
     /// Breaks lines longer than <see cref="DisplayLineLength"/> into pieces for display. Returns the same string
     /// when no line is that long.
@@ -178,6 +256,13 @@ internal static class BodyFormatter
         }
 
         return null;
+    }
+
+    private static string? MediaTypeOf(IReadOnlyList<CapturedHeader> headers)
+    {
+        return MediaTypeHeaderValue.TryParse(FindHeader(headers, "Content-Type"), out var contentType)
+            ? contentType.MediaType?.ToLowerInvariant()
+            : null;
     }
 
     private static string? Join(List<string> notes)

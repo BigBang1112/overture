@@ -15,4 +15,7 @@ internal sealed record DesktopSettings
 
     /// <summary>Whether the proxy runs the saved rules script.</summary>
     public bool RulesEnabled { get; init; }
+
+    /// <summary>Names redacted in shared captures, besides the built-in ones.</summary>
+    public IReadOnlyList<string> RedactedNames { get; init; } = [];
 }

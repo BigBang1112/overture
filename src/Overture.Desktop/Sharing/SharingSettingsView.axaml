@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sharing="using:Overture.Desktop.Sharing"
+             x:Class="Overture.Desktop.Sharing.SharingSettingsView"
+             x:DataType="sharing:SharingSettingsViewModel">
+  <Border Classes="workspace-panel" Padding="16">
+    <StackPanel Spacing="8">
+      <TextBlock Classes="pane-title" Text="Redaction" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="The redacted summary in the Copy menu replaces the values of credential headers, cookies, URL user info, query, form, and JSON fields with secret-like names, and values shaped like known tokens and keys. Add other names your services use for secrets." />
+      <TextBox x:Name="RedactedNamesBox" Text="{Binding RedactedNamesText}" AcceptsReturn="True" MinHeight="64"
+               PlaceholderText="One per line, such as X-Tenant or customer_id"
+               FontFamily="{StaticResource CaptureMonospace}"
+               AutomationProperties.Name="More names to redact" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Names match without regard to case, hyphens, or underscores. The built-in names always apply." />
+      <Button x:Name="SaveRedactedNamesButton" Content="Save names" Command="{Binding SaveCommand}" />
+      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                 IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    </StackPanel>
+  </Border>
+</UserControl>

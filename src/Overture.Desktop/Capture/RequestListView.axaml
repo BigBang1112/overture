@@ -51,6 +51,19 @@
       <ListBox Grid.Row="2" x:Name="RequestList" Classes="request-list" ItemsSource="{Binding Requests}"
                SelectedItem="{Binding SelectedRequest}" Background="Transparent"
                AutomationProperties.Name="HTTP requests" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ContextFlyout>
+          <MenuFlyout>
+            <MenuItem Header="Copy URL" Command="{Binding Commands.Copy.Url}" IsEnabled="{Binding HasInspector}" />
+            <MenuItem Header="Copy raw request" Command="{Binding Commands.Copy.RawRequest}" IsEnabled="{Binding HasInspector}" />
+            <MenuItem Header="Copy raw response" Command="{Binding Commands.Copy.RawResponse}"
+                      IsEnabled="{Binding Inspector.HasResponse, FallbackValue=False}" />
+            <MenuItem Header="Copy as cURL" Command="{Binding Commands.Copy.Curl}"
+                      IsEnabled="{Binding Inspector.CanCopyAsCurl, FallbackValue=False}" />
+            <Separator />
+            <MenuItem Header="Copy redacted summary…" Command="{Binding Commands.Copy.RedactedSummary}"
+                      IsEnabled="{Binding HasInspector}" />
+          </MenuFlyout>
+        </ListBox.ContextFlyout>
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="capture:RequestViewModel">
             <Border Padding="10,8,12,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">

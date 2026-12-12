@@ -3,6 +3,7 @@
              xmlns:capture="using:Overture.Desktop.Capture"
              xmlns:inspection="using:Overture.Desktop.Inspection"
              xmlns:settings="using:Overture.Desktop.Settings"
+             xmlns:sharing="using:Overture.Desktop.Sharing"
              x:Class="Overture.Desktop.Settings.ProxySettingsView"
              x:DataType="capture:CaptureViewModel">
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -26,6 +27,8 @@
       <settings:LegacyWindowsProxyView x:Name="LegacyWindowsProxySettings" />
 
       <inspection:InspectionSettingsView DataContext="{Binding Inspection}" />
+
+      <sharing:SharingSettingsView DataContext="{Binding Sharing}" />
 
       <Border Classes="workspace-panel" Padding="16">
         <StackPanel Spacing="8">

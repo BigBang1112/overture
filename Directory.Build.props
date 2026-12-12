@@ -12,6 +12,9 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- A build for one platform restores other packages, such as the NativeAOT compiler, so it keeps its own lock
+         file out of the committed ones that development builds restore against in locked mode. -->
+    <NuGetLockFilePath Condition="'$(RuntimeIdentifier)' != ''">obj/packages.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
     <!-- Overture's text is English; this leaves out the translated messages of Roslyn and other packages. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- A build for one platform bundles the runtime, so Overture runs where .NET isn't installed. -->
