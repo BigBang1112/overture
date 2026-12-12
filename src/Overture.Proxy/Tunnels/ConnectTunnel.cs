@@ -25,7 +25,7 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspe
         HttpConnection client, HttpRequestHead request, HttpForwarder forwarder, CancellationToken cancellationToken)
     {
         var capture = outbox.IsRecording
-            ? new ExchangeCapture(outbox, CaptureKind.Tunnel, "CONNECT", request.Target)
+            ? new ExchangeCapture(outbox, CaptureKind.Tunnel, "CONNECT", request.Target, client.ClientProcess)
             {
                 RequestHeaders = request.Wire.CaptureHeaders()
             }
@@ -161,7 +161,7 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspe
             await tls.AuthenticateAsServerAsync(SelectServerOptions, (authority, address.IdnHost), timeout.Token);
 
             // A client can finish its part of a TLS 1.3 handshake, then reject our certificate before sending HTTP.
-            await using var decrypted = new HttpConnection(client.Socket, tls);
+            await using var decrypted = new HttpConnection(client.Socket, tls, client.ClientProcess);
             var first = await decrypted.Input.ReadAsync(timeout.Token);
             var empty = first.Buffer.IsEmpty;
             decrypted.Input.AdvanceTo(first.Buffer.Start);

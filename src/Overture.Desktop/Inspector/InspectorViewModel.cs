@@ -272,7 +272,8 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     {
         var fields = new List<InspectorField>
         {
-            new("Status", DescribeStatus(capture))
+            new("Status", DescribeStatus(capture)),
+            new("Process", capture.ClientProcess?.Name is { Length: > 0 } name ? name : "Unknown")
         };
 
         if (capture.Failure is { } failure)

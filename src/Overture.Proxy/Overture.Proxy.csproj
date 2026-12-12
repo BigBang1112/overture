@@ -2,6 +2,7 @@
   <PropertyGroup>
     <!-- One local user's traffic doesn't need a heap and GC thread per core; this roughly halves private memory. -->
     <ServerGarbageCollection>false</ServerGarbageCollection>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Keeps the proxy ready to compile ahead of time: code that needs reflection or runtime code fails the build. -->
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>

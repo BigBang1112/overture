@@ -9,6 +9,9 @@ namespace Overture.Desktop.Capture;
 /// <summary>One row in the request list, updated in place as new snapshots of its exchange arrive.</summary>
 internal sealed class RequestViewModel(CapturedExchange capture) : INotifyPropertyChanged
 {
+    private const string ProcessFilterPrefix = "process:";
+    private const string UnknownProcess = "Unknown";
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public CapturedExchange Capture { get; private set; } = capture;
@@ -19,6 +22,12 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
     public string? MethodTip => Method.Length > "OPTIONS".Length ? Method : null;
 
     public string Url => Capture.Url;
+    public string ProcessText => Capture.ClientProcess switch
+    {
+        { Name: { Length: > 0 } name } => name,
+        _ => UnknownProcess
+    };
+
 
     public string StatusText => Capture switch
     {
@@ -64,10 +73,33 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
 
     public bool Matches(string filter)
     {
+        if (filter.StartsWith(ProcessFilterPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var value = filter.AsSpan(ProcessFilterPrefix.Length).Trim();
+            return value.IsEmpty || MatchesProcess(value);
+        }
+
         return filter.Length == 0 ||
             Method.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
             Url.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
             StatusText.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+            MatchesProcess(filter.AsSpan()) ||
             Capture.Failure?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    private bool MatchesProcess(ReadOnlySpan<char> filter)
+    {
+        if (int.TryParse(filter, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+        {
+            return Capture.ClientProcess?.Id == id;
+        }
+
+        var name = Capture.ClientProcess switch
+        {
+            null => UnknownProcess,
+            { Name: { } processName } => processName,
+            _ => string.Empty
+        };
+        return name.AsSpan().Contains(filter, StringComparison.OrdinalIgnoreCase);
     }
 }

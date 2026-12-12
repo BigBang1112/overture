@@ -65,6 +65,9 @@ public sealed class HttpsInspectionTests
         await Assert.That(tunnel.TunnelReason).IsNull();
         await Assert.That(tunnel.Note).IsEqualTo(ConnectTunnel.InspectedNote);
         await Assert.That(tunnel.ClientTls).IsEqualTo(first.ClientTls);
+        await Assert.That(tunnel.ClientProcess?.Id).IsEqualTo(OperatingSystem.IsWindows() ? Environment.ProcessId : (int?)null);
+        await Assert.That(first.ClientProcess).IsEqualTo(tunnel.ClientProcess);
+        await Assert.That(second.ClientProcess).IsEqualTo(tunnel.ClientProcess);
     }
 
     [Test]

@@ -44,7 +44,7 @@ internal sealed class ProxySocketServer(TcpListener listener, HttpForwarder http
             {
                 socket.NoDelay = true;
                 await using var stream = new NetworkStream(socket, ownsSocket: false);
-                await using var connection = new HttpConnection(socket, stream);
+                await using var connection = new HttpConnection(socket, stream, ClientProcessLookup.Resolve(socket));
                 await http.ServeAsync(connection, null, cancellationToken);
             }
             catch (Exception exception) when (exception is IOException or SocketException or OperationCanceledException)

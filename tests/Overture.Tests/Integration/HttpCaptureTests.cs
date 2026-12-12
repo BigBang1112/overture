@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -81,17 +82,34 @@ public sealed class HttpCaptureTests
             await WaitUntilAsync(() => captures.Requests.Any(item => item.Capture.State == CaptureState.Completed), cancellationToken);
 
             var list = DesktopTests.Find<ListBox>(window, "RequestList");
-            list.SelectedItem = captures.Requests.Single(item => item.Url == target.AbsoluteUri);
+            var requestRow = captures.Requests.Single(item => item.Url == target.AbsoluteUri);
+            list.SelectedItem = requestRow;
             var inspector = captures.Inspector ?? throw new InvalidOperationException("Selecting a row did not open the inspector.");
             await WaitUntilAsync(() => inspector.Loading.IsCompleted, cancellationToken);
             await Assert.That(inspector.ResponseHeaders.Any(header => header is { Name: "X-Origin", Value: "loopback" })).IsTrue();
             await Assert.That(inspector.ResponseRaw).Contains(LoopbackOrigin.SampleBody.TrimEnd());
+            using var inspectorProcess = OperatingSystem.IsWindows() ? Process.GetCurrentProcess() : null;
+            await Assert.That(inspector.Fields).Contains(new InspectorField(
+                "Process", inspectorProcess?.ProcessName ?? "Unknown"));
 
             var filter = DesktopTests.Find<TextBox>(window, "FilterBox");
             filter.Text = "no-such-capture";
             await Assert.That(captures.Requests.Count).IsEqualTo(0);
             filter.Text = "sample";
             await Assert.That(captures.Requests.Count).IsEqualTo(1);
+            if (OperatingSystem.IsWindows())
+            {
+                using var process = Process.GetCurrentProcess();
+                await Assert.That(requestRow.Capture.ClientProcess).IsEqualTo(new CapturedClientProcess(process.Id, process.ProcessName));
+                filter.Text = FormattableString.Invariant($"process:{process.Id}");
+            }
+            else
+            {
+                await Assert.That(requestRow.ProcessText).IsEqualTo("Unknown");
+                filter.Text = "process:unknown";
+            }
+
+            await Assert.That(captures.Requests.Single()).IsEqualTo(requestRow);
             filter.Text = string.Empty;
 
             var sampleUrl = TestCapture.SampleUrl(captures.SamplePort!.Value).AbsoluteUri;

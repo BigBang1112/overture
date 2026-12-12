@@ -8,6 +8,9 @@
       <Style Selector="TextBlock.request-time">
         <Setter Property="IsVisible" Value="False" />
       </Style>
+      <Style Selector="TextBlock.request-process">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
     </ContainerQuery>
   </UserControl.Styles>
   <Border Classes="workspace-panel" ClipToBounds="True" Container.Name="requests" Container.Sizing="Width"
@@ -21,8 +24,10 @@
                   AutomationProperties.HelpText="Removes all requests from the list. Recording continues." />
         </Grid>
         <TextBox x:Name="FilterBox" Classes="clearButton" Text="{Binding FilterText}"
-                 PlaceholderText="Filter by method, URL, or status…"
-                 AutomationProperties.Name="Filter requests" />
+                 PlaceholderText="Filter by method, URL, status, or process…"
+                 ToolTip.Tip="Use process:name or process:PID to search only by process."
+                 AutomationProperties.Name="Filter requests"
+                 AutomationProperties.HelpText="Use process colon followed by a name or PID to search only by process." />
       </StackPanel>
 
       <Border Grid.Row="1" Padding="12,7" Background="{DynamicResource CaptureBackground}"
@@ -31,20 +36,23 @@
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" SharedSizeGroup="Method" />
             <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="96" />
             <ColumnDefinition Width="60" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <Panel>
+          <Panel VerticalAlignment="Center">
             <TextBlock Text="Method" FontWeight="SemiBold" />
             <!-- Sizes the column for the longest standard methods, OPTIONS and CONNECT, in the row font. Longer
                  methods are trimmed so they don't widen the column for every row. -->
             <TextBlock x:Name="MethodColumnSizer" Text="OPTIONS" FontFamily="{StaticResource CaptureMonospace}"
                        Opacity="0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
           </Panel>
-          <TextBlock Grid.Column="1" Text="URL" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="2" Text="Status" FontWeight="SemiBold" TextAlignment="Right" />
-          <TextBlock Grid.Column="3" Classes="request-time" Width="62" Text="Time"
-                     FontWeight="SemiBold" TextAlignment="Right" />
+          <TextBlock Grid.Column="1" Text="URL" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="2" Classes="request-process" Text="Process" FontWeight="SemiBold"
+                     VerticalAlignment="Center" />
+          <TextBlock Grid.Column="3" Text="Status" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="4" Classes="request-time" Width="62" Text="Time"
+                     FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" />
         </Grid>
       </Border>
 
@@ -74,6 +82,7 @@
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" SharedSizeGroup="Method" />
                   <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="96" />
                   <ColumnDefinition Width="60" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
@@ -85,10 +94,12 @@
                              ToolTip.Tip="{Binding SharedTip}" AutomationProperties.Name="{Binding SharedTip}" />
                   <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
                 </Grid>
-                <TextBlock Grid.Column="2" Text="{Binding StatusText}" TextAlignment="Right"
-                           Classes="request-status" Classes.error="{Binding IsError}" />
-                <TextBlock Grid.Column="3" Classes="request-time" Width="62" Text="{Binding DurationText}" TextAlignment="Right"
-                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Classes="request-process muted" Text="{Binding ProcessText}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProcessText}" />
+                <TextBlock Grid.Column="3" Text="{Binding StatusText}" TextAlignment="Right"
+                           VerticalAlignment="Center" Classes="request-status" Classes.error="{Binding IsError}" />
+                <TextBlock Grid.Column="4" Classes="request-time" Width="62" Text="{Binding DurationText}" TextAlignment="Right"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               </Grid>
             </Border>
           </DataTemplate>

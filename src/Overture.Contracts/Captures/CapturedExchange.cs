@@ -22,6 +22,9 @@ public sealed record CapturedExchange : ProxyEvent
     /// <summary>The absolute URL for HTTP exchanges, or the host and port for tunnels.</summary>
     public required string Url { get; init; }
 
+    /// <summary>The socket owner, when the platform could identify it.</summary>
+    public CapturedClientProcess? ClientProcess { get; init; }
+
     public int? StatusCode { get; init; }
 
     public IReadOnlyList<CapturedHeader> RequestHeaders { get; init; } = [];

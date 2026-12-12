@@ -63,6 +63,27 @@ public sealed class CaptureViewModelTests
     }
 
     [Test]
+    [Arguments("firefox", "1")]
+    [Arguments("PROCESS: FIREFOX", "1")]
+    [Arguments("process:200", "2")]
+    [Arguments("process:20", "")]
+    [Arguments("process:unknown", "3")]
+    public async Task FilterText_ProcessFilter_ReturnsOnlyMatchingRows(string filter, string expected)
+    {
+        // Arrange
+        var view = CreateView();
+        view.Apply(CreateCapture(1) with { ClientProcess = new CapturedClientProcess(1234, "Firefox"), StatusCode = 200 });
+        view.Apply(CreateCapture(2) with { ClientProcess = new CapturedClientProcess(200, null) });
+        view.Apply(CreateCapture(3) with { Url = "http://example.test/unknown" });
+
+        // Act
+        view.FilterText = filter;
+
+        // Assert
+        await Assert.That(Ids(view)).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task Apply_NewCaptures_ListsOldestFirst()
     {
         // Arrange

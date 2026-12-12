@@ -5,7 +5,8 @@ using Overture.Contracts.Rules;
 namespace Overture.Proxy.Capture;
 
 /// <summary>Accumulates what the proxy learns about one exchange and publishes snapshots of it.</summary>
-internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, string method, string url)
+internal sealed class ExchangeCapture(
+    CaptureOutbox outbox, CaptureKind kind, string method, string url, CapturedClientProcess? clientProcess)
 {
     private readonly long _id = outbox.NextId();
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
@@ -87,6 +88,7 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
             StartedAt = _startedAt,
             Method = method,
             Url = url,
+            ClientProcess = clientProcess,
             StatusCode = StatusCode,
             RequestHeaders = RequestHeaders,
             ResponseHeaders = ResponseHeaders,

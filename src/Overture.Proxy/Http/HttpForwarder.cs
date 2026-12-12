@@ -41,7 +41,7 @@ internal sealed class HttpForwarder(
 
                 var capture = outbox.IsRecording
                     ? new ExchangeCapture(outbox, CaptureKind.Http, request.Method,
-                        DisplayUrl(request.Target, tunnel))
+                        DisplayUrl(request.Target, tunnel), client.ClientProcess)
                     {
                         RequestHeaders = request.Wire.CaptureHeaders(),
                         IsInspected = tunnel is not null,
@@ -263,7 +263,8 @@ internal sealed class HttpForwarder(
         {
             if (outbox.IsRecording)
             {
-                var capture = new ExchangeCapture(outbox, CaptureKind.Http, "—", "(request rejected before forwarding)")
+                var capture = new ExchangeCapture(
+                    outbox, CaptureKind.Http, "—", "(request rejected before forwarding)", client.ClientProcess)
                 {
                     StatusCode = 400
                 };
