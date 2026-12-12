@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:capture="using:Overture.Desktop.Capture"
+             x:Class="Overture.Desktop.Settings.LegacyWindowsProxyView"
+             x:DataType="capture:CaptureViewModel">
+  <Border Classes="workspace-panel" Padding="16">
+    <StackPanel Spacing="8">
+      <TextBlock Classes="pane-title" Text="Windows proxy setup" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="For apps that use the Windows proxy, enter these values under Manual proxy setup, then restart the app." />
+      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+        <TextBlock Text="Proxy IP address" />
+        <SelectableTextBlock x:Name="LegacyProxyHost" Grid.Column="1" Text="{Binding ProxyHost}"
+                             FontFamily="{StaticResource CaptureMonospace}" />
+        <TextBlock Grid.Row="1" Text="Port" />
+        <SelectableTextBlock x:Name="LegacyProxyPort" Grid.Row="1" Grid.Column="1" Text="{Binding Port}"
+                             FontFamily="{StaticResource CaptureMonospace}" />
+      </Grid>
+      <Button Content="Open Windows proxy settings" Command="{Binding Commands.OpenWindowsProxySettings}"
+              IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="This also affects other apps that use the Windows proxy. Keep Overture running, and restore your previous proxy settings when you’re done." />
+    </StackPanel>
+  </Border>
+</UserControl>

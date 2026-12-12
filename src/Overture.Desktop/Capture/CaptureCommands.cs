@@ -8,4 +8,5 @@ internal sealed record CaptureCommands(
     ICommand ToggleRecording,
     ICommand OpenSettings,
     ICommand ApplyPort,
+    ICommand OpenWindowsProxySettings,
     ICommand OpenLogFolder);

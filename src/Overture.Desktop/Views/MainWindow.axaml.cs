@@ -52,6 +52,7 @@ public sealed partial class MainWindow : Window
             new UiCommand(ToggleRecording),
             new UiCommand(ShowSettings),
             new UiCommand(ApplyPort),
+            new UiCommand(() => OpenWindowsProxySettingsAsync().Forget(_logger)),
             new UiCommand(() => OpenLogFolderAsync().Forget(_logger))));
         DataContext = _captures;
     }
@@ -226,6 +227,15 @@ public sealed partial class MainWindow : Window
 
         await clipboard.SetTextAsync(address);
         _captures.Notice = $"Copied {address}.";
+    }
+
+    private async Task OpenWindowsProxySettingsAsync()
+    {
+        if (OperatingSystem.IsWindows() &&
+            !await Launcher.LaunchUriAsync(new Uri("ms-settings:network-proxy")))
+        {
+            _captures.Notice = "Could not open Windows proxy settings. In Windows Settings, go to Network & internet → Proxy.";
+        }
     }
 
     private async Task OpenLogFolderAsync()

@@ -6,6 +6,7 @@ using Avalonia.Headless;
 using Overture.Contracts;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
+using Overture.Desktop.Settings;
 using Overture.Desktop.Views;
 using Overture.Tests.Support;
 
@@ -80,6 +81,16 @@ public sealed class DesktopPortTests
             ApplyPort(newPort);
             await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
             await Assert.That(captures.ProxyAddress).IsEqualTo($"http://127.0.0.1:{newPort}/");
+            var legacySettings = DesktopTests.Find<LegacyWindowsProxyView>(window, "LegacyWindowsProxySettings");
+            await Assert.That(legacySettings.IsEffectivelyVisible).IsEqualTo(OperatingSystem.IsWindows());
+            if (OperatingSystem.IsWindows())
+            {
+                var legacyHost = DesktopTests.Find<SelectableTextBlock>(legacySettings, "LegacyProxyHost");
+                var legacyPort = DesktopTests.Find<SelectableTextBlock>(legacySettings, "LegacyProxyPort");
+                await Assert.That(legacyHost.Text).IsEqualTo("127.0.0.1");
+                await Assert.That(legacyPort.Text).IsEqualTo(newPort.ToString(CultureInfo.CurrentCulture));
+            }
+
             await Assert.That(captures.Notice).IsNull();
             await window.TestCaptureAsync();
             await WaitUntilAsync(() => captures.Sessions.Count == 2 && captures.Sessions.All(item => item.Capture.State == CaptureState.Completed), cancellationToken);

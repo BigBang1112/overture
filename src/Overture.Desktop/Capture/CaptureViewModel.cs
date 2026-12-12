@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Net;
 using System.Runtime.CompilerServices;
 using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Events;
@@ -34,6 +35,8 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     /// <summary>The sessions that match the filter, newest first.</summary>
     public ReadOnlyObservableCollection<SessionViewModel> Sessions { get; }
+
+    public string ProxyHost { get; } = IPAddress.Loopback.ToString();
 
     public string? ProxyAddress
     {
@@ -149,7 +152,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         switch (message)
         {
             case ProxyListening { Port: > 0 and <= 65535, SamplePort: > 0 and <= 65535 } listening:
-                ProxyAddress = new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", listening.Port).Uri.AbsoluteUri;
+                ProxyAddress = new UriBuilder(Uri.UriSchemeHttp, ProxyHost, listening.Port).Uri.AbsoluteUri;
                 SamplePort = listening.SamplePort;
                 Port = listening.Port;
                 ListeningText = "Listening";

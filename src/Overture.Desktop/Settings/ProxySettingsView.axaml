@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:capture="using:Overture.Desktop.Capture"
              xmlns:inspection="using:Overture.Desktop.Inspection"
+             xmlns:settings="using:Overture.Desktop.Settings"
              x:Class="Overture.Desktop.Settings.ProxySettingsView"
              x:DataType="capture:CaptureViewModel">
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -21,6 +22,8 @@
                      IsVisible="{Binding PortError, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </StackPanel>
       </Border>
+
+      <settings:LegacyWindowsProxyView x:Name="LegacyWindowsProxySettings" />
 
       <inspection:InspectionSettingsView DataContext="{Binding Inspection}" />
 
