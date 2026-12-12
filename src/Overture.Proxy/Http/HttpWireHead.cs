@@ -102,8 +102,9 @@ internal sealed class HttpWireHead
     }
 
     /// <summary>Returns a copy of this head with a rule's header edits applied in order.</summary>
+    /// <param name="contentLength">The length of a body that replaces the original, which sets Content-Length.</param>
     /// <exception cref="HttpWireException">An edit is not allowed. All edits are checked before any is applied.</exception>
-    public HttpWireHead WithEdits(IReadOnlyList<HeaderEdit> edits)
+    public HttpWireHead WithEdits(IReadOnlyList<HeaderEdit> edits, long? contentLength = null)
     {
         var headers = new List<HttpWireHeader>(_headers);
         foreach (var edit in edits)
@@ -130,6 +131,26 @@ internal sealed class HttpWireHead
                     break;
                 default:
                     throw new HttpWireException($"Unknown header edit {edit.Kind}.");
+            }
+        }
+
+        if (contentLength is { } length)
+        {
+            if (IsChunked)
+            {
+                throw new HttpWireException("Rules can only replace bodies that have a Content-Length.");
+            }
+
+            var index = headers.FindIndex(header => string.Equals(header.Name, "Content-Length", StringComparison.OrdinalIgnoreCase));
+            var field = HttpWireHeader.Parse(Encoding.ASCII.GetBytes(
+                string.Create(CultureInfo.InvariantCulture, $"Content-Length: {length}\r\n")));
+            if (index < 0)
+            {
+                headers.Add(field);
+            }
+            else
+            {
+                headers[index] = field;
             }
         }
 

@@ -29,11 +29,11 @@ internal sealed class WorkerHost(Stream input, Stream output) : IDisposable
                     _loads.Writer.TryWrite(load);
                     break;
 
-                case RunRequestRule call:
-                    // A slow or stuck rule must not hold up other requests; the proxy restarts the worker if one hangs.
+                case RunRequestRule or RunResponseRule:
+                    // A slow or stuck rule must not hold up other messages; the proxy restarts the worker if one hangs.
                     var current = _script;
                     _running.RemoveAll(task => task.IsCompleted);
-                    _running.Add(Task.Run(() => ReplyAsync(current, call, cancellationToken), cancellationToken));
+                    _running.Add(Task.Run(() => ReplyAsync(current, command, cancellationToken), cancellationToken));
                     break;
             }
         }
@@ -77,9 +77,16 @@ internal sealed class WorkerHost(Stream input, Stream output) : IDisposable
         }
     }
 
-    private async Task ReplyAsync(RuleScript? script, RunRequestRule call, CancellationToken cancellationToken)
+    private async Task ReplyAsync(RuleScript? script, WorkerCommand command, CancellationToken cancellationToken)
     {
-        var reply = script?.RunRequest(call) ?? new RuleCompleted(call.CallId, 0, [], "No rules script is loaded.");
+        var reply = (script, command) switch
+        {
+            ({ } loaded, RunRequestRule call) => loaded.RunRequest(call),
+            ({ } loaded, RunResponseRule call) => loaded.RunResponse(call),
+            (_, RunRequestRule call) => new RuleCompleted(call.CallId, 0, [], null, "No rules script is loaded."),
+            (_, RunResponseRule call) => new RuleCompleted(call.CallId, 0, [], null, "No rules script is loaded."),
+            _ => throw new ArgumentOutOfRangeException(nameof(command))
+        };
         try
         {
             await WriteAsync(reply, cancellationToken);

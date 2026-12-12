@@ -38,6 +38,18 @@ internal sealed class RuleHost(Action<RulesChanged> report, ILogger logger) : IA
         }
     }
 
+    /// <summary>Whether responses need to go through <see cref="RunResponseRuleAsync"/>.</summary>
+    public bool HasResponseRule
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _active?.HasResponseRule == true;
+            }
+        }
+    }
+
     /// <summary>Queues a script to load, or <see langword="null"/> to stop rules; the result is reported.</summary>
     public void Configure(string? script)
     {
@@ -60,54 +72,20 @@ internal sealed class RuleHost(Action<RulesChanged> report, ILogger logger) : IA
     }
 
     /// <summary>
-    /// Runs <c>OnRequest</c> for one request. Returns <see langword="null"/> when no request rule is loaded;
-    /// otherwise the run, whose edits the caller still has to validate.
+    /// Runs <c>OnRequest</c>. Returns <see langword="null"/> when no request rule is loaded; otherwise the run, whose
+    /// edits the caller still has to validate.
     /// </summary>
-    public async Task<CapturedRuleRun?> RunRequestRuleAsync(RuleRequest request, CancellationToken cancellationToken)
+    public Task<RuleResult?> RunRequestRuleAsync(RuleRequest request, CancellationToken cancellationToken)
     {
-        RuleWorker? worker;
-        ActiveScript? active;
-        lock (_gate)
-        {
-            worker = _worker;
-            active = _active;
-        }
+        return RunAsync(
+            "OnRequest", "request", active => active.HasRequestRule, id => new RunRequestRule(id, request), cancellationToken);
+    }
 
-        if (active is not { HasRequestRule: true })
-        {
-            return null;
-        }
-
-        if (worker is null)
-        {
-            return new CapturedRuleRun(active.Version, RuleOutcome.Failed, [],
-                "The rules worker is restarting, so the original request was forwarded.");
-        }
-
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(RuleTimeout);
-        try
-        {
-            var completed = await worker.RunRequestAsync(request, timeout.Token);
-            return completed.Error is null
-                ? new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.Applied, completed.Edits, null)
-                : new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.Failed, completed.Edits,
-                    completed.Error + " The original request was forwarded.");
-        }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-        {
-            Restart(worker, "a rule did not finish in time");
-            var seconds = RuleTimeout.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture);
-            return new CapturedRuleRun(active.Version, RuleOutcome.TimedOut, [],
-                $"OnRequest did not finish within {seconds} seconds, so the original request was forwarded and the " +
-                "rules worker was restarted.");
-        }
-        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
-        {
-            Restart(worker, "the worker stopped unexpectedly");
-            return new CapturedRuleRun(active.Version, RuleOutcome.Failed, [],
-                "The rules worker stopped unexpectedly, so the original request was forwarded.");
-        }
+    /// <summary>Runs <c>OnResponse</c>, like <see cref="RunRequestRuleAsync"/>.</summary>
+    public Task<RuleResult?> RunResponseRuleAsync(RuleResponse response, CancellationToken cancellationToken)
+    {
+        return RunAsync(
+            "OnResponse", "response", active => active.HasResponseRule, id => new RunResponseRule(id, response), cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -130,6 +108,63 @@ internal sealed class RuleHost(Action<RulesChanged> report, ILogger logger) : IA
     private static string Describe(ScriptDiagnostic diagnostic)
     {
         return diagnostic.Line == 0 ? diagnostic.Message : $"Line {diagnostic.Line}: {diagnostic.Message}";
+    }
+
+    private async Task<RuleResult?> RunAsync(
+        string hook,
+        string message,
+        Func<ActiveScript, bool> defines,
+        Func<long, WorkerCommand> createCall,
+        CancellationToken cancellationToken)
+    {
+        RuleWorker? worker;
+        ActiveScript? active;
+        lock (_gate)
+        {
+            worker = _worker;
+            active = _active;
+        }
+
+        if (active is null || !defines(active))
+        {
+            return null;
+        }
+
+        if (worker is null)
+        {
+            return Failed(active, RuleOutcome.Failed,
+                $"The rules worker is restarting, so the original {message} was forwarded.");
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(RuleTimeout);
+        try
+        {
+            var completed = await worker.RunAsync(createCall, timeout.Token);
+            return completed.Error is null
+                ? new RuleResult(new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.Applied, completed.Edits, null), completed.Body)
+                : new RuleResult(new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.Failed, completed.Edits,
+                    $"{completed.Error} The original {message} was forwarded."), null);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            Restart(worker, "a rule did not finish in time");
+            var seconds = RuleTimeout.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture);
+            return Failed(active, RuleOutcome.TimedOut,
+                $"{hook} did not finish within {seconds} seconds, so the original {message} was forwarded and the " +
+                "rules worker was restarted.");
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            Restart(worker, "the worker stopped unexpectedly");
+            return Failed(active, RuleOutcome.Failed,
+                $"The rules worker stopped unexpectedly, so the original {message} was forwarded.");
+        }
+    }
+
+    private static RuleResult Failed(ActiveScript active, RuleOutcome outcome, string error)
+    {
+        return new RuleResult(new CapturedRuleRun(active.Version, outcome, [], error), null);
     }
 
     private void Restart(RuleWorker failed, string reason)
@@ -236,7 +271,7 @@ internal sealed class RuleHost(Action<RulesChanged> report, ILogger logger) : IA
         {
             lock (_gate)
             {
-                _active = new ActiveScript(version, script, loaded.HasRequestRule);
+                _active = new ActiveScript(version, script, loaded.HasRequestRule, loaded.HasResponseRule);
             }
 
             Report(version, loaded.Diagnostics, null);

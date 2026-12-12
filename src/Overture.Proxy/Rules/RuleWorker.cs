@@ -51,9 +51,10 @@ internal sealed class RuleWorker : IAsyncDisposable
         return await load.Task.WaitAsync(cancellationToken);
     }
 
-    /// <summary>Runs <c>OnRequest</c>. A reply that arrives after cancellation is discarded.</summary>
+    /// <summary>Runs a rule. A reply that arrives after cancellation is discarded.</summary>
+    /// <param name="createCall">Creates the command for the call id it is given.</param>
     /// <exception cref="IOException">The worker exited or its channel failed.</exception>
-    public async Task<RuleCompleted> RunRequestAsync(RuleRequest request, CancellationToken cancellationToken)
+    public async Task<RuleCompleted> RunAsync(Func<long, WorkerCommand> createCall, CancellationToken cancellationToken)
     {
         var id = Interlocked.Increment(ref _nextCallId);
         var call = new TaskCompletionSource<RuleCompleted>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -61,7 +62,7 @@ internal sealed class RuleWorker : IAsyncDisposable
         try
         {
             ThrowIfExited();
-            await WriteAsync(new RunRequestRule(id, request), cancellationToken);
+            await WriteAsync(createCall(id), cancellationToken);
             return await call.Task.WaitAsync(cancellationToken);
         }
         finally

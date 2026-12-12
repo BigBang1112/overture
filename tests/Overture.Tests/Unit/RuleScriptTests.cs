@@ -10,7 +10,10 @@ namespace Overture.Tests.Unit;
 public sealed class RuleScriptTests
 {
     private static readonly RuleRequest Request = new(
-        "GET", "http://example.test/path", [new CapturedHeader("Accept", "*/*"), new CapturedHeader("X-Name", "one")]);
+        "GET", "http://example.test/path", [new CapturedHeader("Accept", "*/*"), new CapturedHeader("X-Name", "one")], null);
+
+    private static readonly RuleResponse GzipResponse = new(
+        "GET", "http://example.test/path", 200, [new CapturedHeader("Content-Encoding", "gzip")], [0x1f, 0x8b]);
 
     [Test]
     public async Task LoadAsync_CompileError_FailsWithLocatedDiagnostic(CancellationToken cancellationToken)
@@ -103,6 +106,103 @@ public sealed class RuleScriptTests
             new HeaderEdit(HeaderEditKind.Set, "X-Name", "seen GET example.test one"),
             new HeaderEdit(HeaderEditKind.Remove, "Accept", null)
         });
+    }
+
+    [Test]
+    public async Task LoadAsync_ResponseHookWithWrongSignature_NamesOnlyThatHook(CancellationToken cancellationToken)
+    {
+        // Arrange
+        var load = new LoadScript(1, "void OnRequest(Request request) { }\nvoid OnResponse(Request request) { }");
+
+        // Act
+        var (_, reply) = await RuleScript.LoadAsync(load, cancellationToken);
+
+        // Assert
+        await Assert.That(reply.Succeeded).IsFalse();
+        await Assert.That(reply.Diagnostics.Single().Message).Contains("void OnResponse(Response response)");
+    }
+
+    [Test]
+    public async Task RunResponse_HookRewritesBodyText_ReturnsReplacementBody(CancellationToken cancellationToken)
+    {
+        // Arrange
+        const string source = """
+            void OnResponse(Response response)
+            {
+                response.BodyText = $"{response.StatusCode} {response.Method} {response.BodyText}!";
+            }
+            """;
+        var (script, loaded) = await RuleScript.LoadAsync(new LoadScript(2, source), cancellationToken);
+        await Assert.That(loaded.Diagnostics).IsEmpty();
+        var response = new RuleResponse("POST", "http://example.test/", 201, [], "body"u8.ToArray());
+
+        // Act
+        var completed = script!.RunResponse(new RunResponseRule(5, response));
+
+        // Assert
+        await Assert.That(loaded.HasRequestRule).IsFalse();
+        await Assert.That(loaded.HasResponseRule).IsTrue();
+        await Assert.That(completed.Error).IsNull();
+        await Assert.That(completed.Body).IsEquivalentTo("201 POST body!"u8.ToArray());
+    }
+
+    [Test]
+    public async Task RunRequest_BodyChangedBackInPlace_ReturnsNoReplacement(CancellationToken cancellationToken)
+    {
+        // Arrange
+        const string source = """
+            void OnRequest(Request request)
+            {
+                request.Body![0] = (byte)'X';
+                request.Body[0] = (byte)'a';
+            }
+            """;
+        var (script, _) = await RuleScript.LoadAsync(new LoadScript(1, source), cancellationToken);
+        var request = Request with { Body = "abc"u8.ToArray() };
+
+        // Act
+        var completed = script!.RunRequest(new RunRequestRule(1, request));
+
+        // Assert
+        await Assert.That(completed.Error).IsNull();
+        await Assert.That(completed.Body).IsNull();
+    }
+
+    [Test]
+    [Arguments("response.BodyText = \"x\";", "does not offer this body")]
+    [Arguments("response.Body = new byte[300 * 1024];", "up to 256 KB")]
+    public async Task RunResponse_BodyNotOfferedOrTooLarge_ReturnsError(
+        string statement, string expected, CancellationToken cancellationToken)
+    {
+        // Arrange
+        var source = $"void OnResponse(Response response) {{ {statement} }}";
+        var (script, _) = await RuleScript.LoadAsync(new LoadScript(1, source), cancellationToken);
+        var response = new RuleResponse("GET", "http://example.test/", 200, [], null);
+        if (statement.Contains("300", StringComparison.Ordinal))
+        {
+            response = response with { Body = [] };
+        }
+
+        // Act
+        var completed = script!.RunResponse(new RunResponseRule(1, response));
+
+        // Assert
+        await Assert.That(completed.Error).Contains(expected);
+        await Assert.That(completed.Body).IsNull();
+    }
+
+    [Test]
+    public async Task RunResponse_BodyTextOfCompressedBody_ReturnsError(CancellationToken cancellationToken)
+    {
+        // Arrange
+        var (script, _) = await RuleScript.LoadAsync(
+            new LoadScript(1, "void OnResponse(Response response) { _ = response.BodyText; }"), cancellationToken);
+
+        // Act
+        var completed = script!.RunResponse(new RunResponseRule(1, GzipResponse));
+
+        // Assert
+        await Assert.That(completed.Error).Contains("encoded with gzip");
     }
 
     [Test]

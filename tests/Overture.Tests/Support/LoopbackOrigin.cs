@@ -19,6 +19,7 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
     public const string StreamedChunk = "first chunk\n";
     public const string EchoedHeader = "X-Name";
     public const string EchoedResponseHeader = "X-Name-Echo";
+    public const string FixedBody = "fixed length body";
 
     private readonly WebApplication _app;
 
@@ -122,6 +123,13 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
                 response.Headers[EchoedResponseHeader] = value;
                 response.ContentType = "text/plain; charset=utf-8";
                 await response.WriteAsync(value, context.RequestAborted);
+                return;
+
+            case "/fixed":
+                // Unlike WriteAsync alone, which Kestrel sends chunked, this has a Content-Length.
+                response.ContentType = "text/plain; charset=utf-8";
+                response.ContentLength = Encoding.UTF8.GetByteCount(FixedBody);
+                await response.WriteAsync(FixedBody, context.RequestAborted);
                 return;
 
             case "/json":

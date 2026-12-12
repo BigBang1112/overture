@@ -53,6 +53,8 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
 
     public CapturedRuleRun? RequestRule { get; set; }
 
+    public CapturedRuleRun? ResponseRule { get; set; }
+
     public bool ConnectionReused { get; set; }
 
     public TimeSpan? TimeToFirstByte { get; private set; }
@@ -104,6 +106,7 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
             ClientTls = ClientTls,
             UpstreamTls = UpstreamTls,
             RequestRule = RequestRule,
+            ResponseRule = ResponseRule,
             Note = Note,
             BytesSent = BytesSent,
             BytesReceived = BytesReceived

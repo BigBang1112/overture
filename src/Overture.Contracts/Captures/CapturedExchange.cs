@@ -52,6 +52,9 @@ public sealed record CapturedExchange : ProxyEvent
     /// <summary>What the request rule did, when rules ran for this exchange.</summary>
     public CapturedRuleRun? RequestRule { get; init; }
 
+    /// <summary>What the response rule did, when rules ran for this exchange.</summary>
+    public CapturedRuleRun? ResponseRule { get; init; }
+
     /// <summary>Anything else the inspector should say about this capture.</summary>
     public string? Note { get; init; }
 

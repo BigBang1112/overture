@@ -52,6 +52,36 @@ public sealed class HttpWireHeadEditTests
     }
 
     [Test]
+    [Arguments("POST / HTTP/1.1\r\nContent-Length: 3\r\nX-After: 1\r\n\r\n")]
+    [Arguments("GET / HTTP/1.1\r\nX-After: 1\r\n\r\n")]
+    public async Task WithEdits_ReplacementBodyLength_SetsSingleContentLength(string text, CancellationToken cancellationToken)
+    {
+        // Arrange
+        var head = await ReadAsync(text, cancellationToken);
+
+        // Act
+        var edited = head.WithEdits([], contentLength: 12);
+
+        // Assert
+        await Assert.That(edited.ContentLength).IsEqualTo(12);
+        await Assert.That(edited.Values("Content-Length").Single()).IsEqualTo("12");
+        await Assert.That(edited.Values("X-After").Single()).IsEqualTo("1");
+    }
+
+    [Test]
+    public async Task WithEdits_ReplacementBodyOfChunkedMessage_Throws(CancellationToken cancellationToken)
+    {
+        // Arrange
+        var head = await ReadAsync("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n", cancellationToken);
+
+        // Act
+        var edit = () => head.WithEdits([], contentLength: 1);
+
+        // Assert
+        await Assert.That(edit).Throws<HttpWireException>();
+    }
+
+    [Test]
     [Arguments(HeaderEditKind.Set, "Host", "other.test")]
     [Arguments(HeaderEditKind.Add, "transfer-encoding", "chunked")]
     [Arguments(HeaderEditKind.Remove, "Connection", null)]

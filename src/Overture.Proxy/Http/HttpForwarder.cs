@@ -1,3 +1,4 @@
+using System.IO.Pipelines;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
@@ -68,14 +69,34 @@ internal sealed class HttpForwarder(
                     return;
                 }
 
+                byte[]? requestBody = null;
                 if (rules.HasRequestRule)
                 {
-                    var (edited, run) = await RunRequestRuleAsync(request, address, cancellationToken);
-                    request = edited;
-                    if (capture is not null && run is not null)
+                    try
                     {
-                        capture.RequestRule = run;
-                        capture.RequestHeaders = request.Wire.CaptureHeaders();
+                        requestBody = OffersRequestBody(request.Wire)
+                            ? await BufferBodyAsync(client.Input, request.Wire.ContentLength ?? 0, cancellationToken)
+                            : null;
+                    }
+                    catch (IOException exception) when (exception is HttpWireException or EndOfStreamException)
+                    {
+                        await HttpErrorResponse.WriteAsync(client.Stream, capture, 400,
+                            "The request body ended before its declared length.", cancellationToken);
+                        return;
+                    }
+
+                    var result = await rules.RunRequestRuleAsync(
+                        new RuleRequest(request.Method, address.AbsoluteUri, request.Wire.CaptureHeaders(), requestBody),
+                        cancellationToken);
+                    if (result is not null)
+                    {
+                        (var wire, requestBody, var run) = ApplyRule(request.Wire, requestBody, result, "request");
+                        request = request with { Wire = wire };
+                        if (capture is not null)
+                        {
+                            capture.RequestRule = run;
+                            capture.RequestHeaders = wire.CaptureHeaders();
+                        }
                     }
                 }
 
@@ -132,7 +153,9 @@ internal sealed class HttpForwarder(
                 var replaceLine = tunnel is null
                     ? Encoding.ASCII.GetBytes($"{request.Method} {target} {request.Version}\r\n")
                     : null;
-                if (!await ExchangeAsync(client, upstream.Transport, request, replaceLine, host, capture, cancellationToken))
+                if (!await ExchangeAsync(
+                    client, upstream.Transport, request, requestBody, address.AbsoluteUri, replaceLine, host, capture,
+                    cancellationToken))
                 {
                     return;
                 }
@@ -157,27 +180,72 @@ internal sealed class HttpForwarder(
         return Uri.TryCreate(target, UriKind.Absolute, out var address) ? address.AbsoluteUri : target;
     }
 
-    /// <summary>Runs the request rule and applies its edits, or keeps the original request if they can't all apply.</summary>
-    private async Task<(HttpRequestHead Request, CapturedRuleRun? Run)> RunRequestRuleAsync(
-        HttpRequestHead request, Uri address, CancellationToken cancellationToken)
+    /// <summary>Whether rules get the request body: one with a Content-Length within the limit, or none at all.</summary>
+    private static bool OffersRequestBody(HttpWireHead wire)
     {
-        var run = await rules.RunRequestRuleAsync(
-            new RuleRequest(request.Method, address.AbsoluteUri, request.Wire.CaptureHeaders()), cancellationToken);
-        if (run is not { Outcome: RuleOutcome.Applied, Edits.Count: > 0 })
+        // A client that expects 100 Continue waits before sending the body, so buffering it would stall the request.
+        return !wire.IsChunked && wire.ContentLength is null or <= RuleLimits.MaxBodyLength && !wire.Values("Expect").Any();
+    }
+
+    /// <summary>Whether rules get the response body, by the same measure as request bodies.</summary>
+    private static bool OffersResponseBody(string method, HttpResponseHead response, long? length)
+    {
+        return method != "HEAD" && response.StatusCode is not (204 or 304) && !response.Wire.IsChunked &&
+            length is <= RuleLimits.MaxBodyLength;
+    }
+
+    private static async Task<byte[]> BufferBodyAsync(PipeReader input, long length, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream((int)length);
+        await HttpPipe.CopyAsync(input, buffer, length, null, null, cancellationToken);
+        return buffer.ToArray();
+    }
+
+    private static async Task WriteBodyAsync(
+        Stream output, byte[] body, BodyRecorder? recording, CancellationToken cancellationToken)
+    {
+        if (body.Length > 0)
         {
-            return (request, run);
+            await output.WriteAsync(body, cancellationToken);
+            await output.FlushAsync(cancellationToken);
+            recording?.Record(body);
+        }
+
+        recording?.Complete();
+    }
+
+    /// <summary>Applies a rule's edits and body, or keeps the original message if they can't all apply.</summary>
+    /// <param name="body">The buffered original body, or <see langword="null"/> if rules were not offered it.</param>
+    private static (HttpWireHead Wire, byte[]? Body, CapturedRuleRun Run) ApplyRule(
+        HttpWireHead wire, byte[]? body, RuleResult result, string message)
+    {
+        var run = result.Run with { BodyOffered = body is not null };
+        if (run.Outcome != RuleOutcome.Applied || (run.Edits.Count == 0 && result.Body is null))
+        {
+            return (wire, body, run);
         }
 
         try
         {
-            return (request with { Wire = request.Wire.WithEdits(run.Edits) }, run);
+            if (result.Body is not null && body is null)
+            {
+                throw new HttpWireException("The rule replaced a body that Overture did not offer to it.");
+            }
+
+            if (result.Body?.Length > RuleLimits.MaxBodyLength)
+            {
+                throw new HttpWireException($"The replacement body exceeds {RuleLimits.MaxBodyLength / 1024} KB.");
+            }
+
+            var edited = wire.WithEdits(run.Edits, result.Body?.Length);
+            return (edited, result.Body ?? body, run with { ReplacedBodyLength = result.Body?.Length });
         }
         catch (HttpWireException exception)
         {
-            return (request, run with
+            return (wire, body, run with
             {
                 Outcome = RuleOutcome.InvalidEdit,
-                Error = exception.Message + " None of the rule's edits were applied, and the original request was forwarded."
+                Error = $"{exception.Message} None of the rule's changes were applied, and the original {message} was forwarded."
             });
         }
     }
@@ -257,9 +325,10 @@ internal sealed class HttpForwarder(
         }
     }
 
+    /// <param name="requestBody">The request body, when rules buffered it; otherwise it streams from the client.</param>
     private async Task<bool> ExchangeAsync(
-        HttpConnection client, HttpConnection upstream, HttpRequestHead request, byte[]? startLine, string? host,
-        ExchangeCapture? capture, CancellationToken cancellationToken)
+        HttpConnection client, HttpConnection upstream, HttpRequestHead request, byte[]? requestBody, string url,
+        byte[]? startLine, string? host, ExchangeCapture? capture, CancellationToken cancellationToken)
     {
         using var exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         Task? upload = null;
@@ -277,9 +346,11 @@ internal sealed class HttpForwarder(
             }
 
             // Reading while the upload is active handles 100 Continue and early final responses without a deadlock.
-            upload = hasUpload
-                ? HttpWireBody.CopyAsync(request.Wire, client.Input, upstream.Stream, length, capture?.RequestBody, exchange.Token)
-                : Task.CompletedTask;
+            upload = requestBody is not null
+                ? WriteBodyAsync(upstream.Stream, requestBody, capture?.RequestBody, exchange.Token)
+                : hasUpload
+                    ? HttpWireBody.CopyAsync(request.Wire, client.Input, upstream.Stream, length, capture?.RequestBody, exchange.Token)
+                    : Task.CompletedTask;
             reading = ReadResponseAsync(upstream, client, exchange.Token);
             if (await Task.WhenAny(upload, reading) == upload)
             {
@@ -303,10 +374,31 @@ internal sealed class HttpForwarder(
                 throw new HttpWireException("The upstream server attempted an unexpected protocol switch.");
             }
 
+            capture?.MarkFirstByte();
             var responseLength = response.BodyLength(request.Method);
+            byte[]? responseBody = null;
+            if (!switching && rules.HasResponseRule)
+            {
+                responseBody = OffersResponseBody(request.Method, response, responseLength)
+                    ? await BufferBodyAsync(upstream.Input, responseLength!.Value, exchange.Token)
+                    : null;
+                var result = await rules.RunResponseRuleAsync(
+                    new RuleResponse(request.Method, url, response.StatusCode, response.Wire.CaptureHeaders(), responseBody),
+                    exchange.Token);
+                if (result is not null)
+                {
+                    (var wire, responseBody, var run) = ApplyRule(response.Wire, responseBody, result, "response");
+                    response = response with { Wire = wire };
+                    responseLength = response.BodyLength(request.Method);
+                    if (capture is not null)
+                    {
+                        capture.ResponseRule = run;
+                    }
+                }
+            }
+
             if (capture is not null)
             {
-                capture.MarkFirstByte();
                 capture.StatusCode = response.StatusCode;
                 capture.ResponseHeaders = response.Wire.CaptureHeaders();
                 capture.HasResponseBody = !switching;
@@ -322,8 +414,15 @@ internal sealed class HttpForwarder(
                 return false;
             }
 
-            await HttpWireBody.CopyAsync(
-                response.Wire, upstream.Input, client.Stream, responseLength, capture?.ResponseBody, exchange.Token);
+            if (responseBody is not null)
+            {
+                await WriteBodyAsync(client.Stream, responseBody, capture?.ResponseBody, exchange.Token);
+            }
+            else
+            {
+                await HttpWireBody.CopyAsync(
+                    response.Wire, upstream.Input, client.Stream, responseLength, capture?.ResponseBody, exchange.Token);
+            }
 
             if (capture is not null)
             {

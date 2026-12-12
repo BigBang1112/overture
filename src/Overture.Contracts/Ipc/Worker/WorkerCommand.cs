@@ -6,4 +6,5 @@ namespace Overture.Contracts.Ipc.Worker;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(LoadScript), "load")]
 [JsonDerivedType(typeof(RunRequestRule), "request")]
+[JsonDerivedType(typeof(RunResponseRule), "response")]
 public abstract record WorkerCommand;

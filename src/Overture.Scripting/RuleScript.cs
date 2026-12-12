@@ -12,12 +12,10 @@ namespace Overture.Scripting;
 internal sealed class RuleScript
 {
     public const string RequestHook = "OnRequest";
+    public const string ResponseHook = "OnResponse";
 
     /// <summary>The C# version of rules scripts; the editor must use the same one.</summary>
     public const LanguageVersion Language = LanguageVersion.CSharp15;
-
-    private const string HookSignature = "void OnRequest(Request request)";
-    private const string HookTrailer = "\n#line hidden\n(System.Action<Overture.Scripting.Api.Request>)" + RequestHook;
 
     private static readonly ScriptOptions Options = ScriptOptions.Default
         .WithLanguageVersion(Language)
@@ -26,11 +24,13 @@ internal sealed class RuleScript
         .WithOptimizationLevel(OptimizationLevel.Release);
 
     private readonly Action<Request>? _onRequest;
+    private readonly Action<Response>? _onResponse;
 
-    private RuleScript(int version, Action<Request>? onRequest)
+    private RuleScript(int version, Action<Request>? onRequest, Action<Response>? onResponse)
     {
         Version = version;
         _onRequest = onRequest;
+        _onResponse = onResponse;
     }
 
     public int Version { get; }
@@ -51,18 +51,34 @@ internal sealed class RuleScript
             return Failed(load.Version, diagnostics);
         }
 
-        var definesHook = script.GetCompilation().ScriptClass?.GetMembers(RequestHook).Any() == true;
+        var scriptClass = script.GetCompilation().ScriptClass;
+        var hasRequestHook = scriptClass?.GetMembers(RequestHook).Any() == true;
+        var hasResponseHook = scriptClass?.GetMembers(ResponseHook).Any() == true;
         var runnable = script;
-        if (definesHook)
+        if (hasRequestHook || hasResponseHook)
         {
-            // Ending the script with a conversion of the method group checks the hook's signature and returns it,
-            // without the user having to register it. It is one submission, so the hook's Request type and the
-            // delegate's are the same symbol even when several scripts compile at once.
-            runnable = CSharpScript.Create<object>(load.Source + HookTrailer, Options);
+            // Ending the script with conversions of the method groups checks the hooks' signatures and returns them,
+            // without the user having to register them. It is one submission, so the hooks' parameter types and the
+            // delegates' are the same symbols even when several scripts compile at once.
+            var trailer = "\n#line hidden\nnew System.Delegate[] { " +
+                (hasRequestHook ? $"(System.Action<Overture.Scripting.Api.Request>){RequestHook}" : "null") + ", " +
+                (hasResponseHook ? $"(System.Action<Overture.Scripting.Api.Response>){ResponseHook}" : "null") + " }";
+            runnable = CSharpScript.Create<object>(load.Source + trailer, Options);
             if (runnable.Compile(cancellationToken).Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
             {
+                var expected = new List<string>();
+                if (hasRequestHook)
+                {
+                    expected.Add($"{RequestHook} as `void {RequestHook}(Request request)`");
+                }
+
+                if (hasResponseHook)
+                {
+                    expected.Add($"{ResponseHook} as `void {ResponseHook}(Response response)`");
+                }
+
                 diagnostics.Add(new ScriptDiagnostic(ScriptDiagnosticSeverity.Error, "OVR0001", 0, 0,
-                    $"Declare {RequestHook} as `{HookSignature}`, without overloads."));
+                    $"Declare {string.Join(" and ", expected)}, without overloads."));
                 return Failed(load.Version, diagnostics);
             }
         }
@@ -70,8 +86,11 @@ internal sealed class RuleScript
         try
         {
             var state = await runnable.RunAsync(cancellationToken: cancellationToken);
-            var hook = definesHook ? (Action<Request>)state.ReturnValue : null;
-            return (new RuleScript(load.Version, hook), new ScriptLoaded(load.Version, true, hook is not null, diagnostics));
+            var hooks = state.ReturnValue as Delegate?[];
+            var onRequest = hooks?[0] as Action<Request>;
+            var onResponse = hooks?[1] as Action<Response>;
+            return (new RuleScript(load.Version, onRequest, onResponse),
+                new ScriptLoaded(load.Version, true, onRequest is not null, onResponse is not null, diagnostics));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -84,16 +103,13 @@ internal sealed class RuleScript
     /// <summary>Runs <c>OnRequest</c>; an exception it throws becomes the reply's error.</summary>
     public RuleCompleted RunRequest(RunRequestRule call)
     {
-        var request = new Request(call.Request);
-        try
-        {
-            _onRequest?.Invoke(request);
-            return new RuleCompleted(call.CallId, Version, request.Headers.Edits, null);
-        }
-        catch (Exception exception)
-        {
-            return new RuleCompleted(call.CallId, Version, request.Headers.Edits, $"{RequestHook} threw {Describe(exception)}");
-        }
+        return Run(call.CallId, new Request(call.Request), _onRequest, RequestHook);
+    }
+
+    /// <summary>Runs <c>OnResponse</c>; an exception it throws becomes the reply's error.</summary>
+    public RuleCompleted RunResponse(RunResponseRule call)
+    {
+        return Run(call.CallId, new Response(call.Response), _onResponse, ResponseHook);
     }
 
     private static string Describe(Exception exception)
@@ -103,7 +119,7 @@ internal sealed class RuleScript
 
     private static (RuleScript? Script, ScriptLoaded Reply) Failed(int version, IReadOnlyList<ScriptDiagnostic> diagnostics)
     {
-        return (null, new ScriptLoaded(version, false, false, diagnostics));
+        return (null, new ScriptLoaded(version, false, false, false, diagnostics));
     }
 
     private static ScriptDiagnostic ToContract(Diagnostic diagnostic)
@@ -118,5 +134,19 @@ internal sealed class RuleScript
 
         var start = diagnostic.Location.GetLineSpan().StartLinePosition;
         return new ScriptDiagnostic(severity, diagnostic.Id, start.Line + 1, start.Character + 1, diagnostic.GetMessage());
+    }
+
+    private RuleCompleted Run<TMessage>(long callId, TMessage message, Action<TMessage>? hook, string name)
+        where TMessage : Message
+    {
+        try
+        {
+            hook?.Invoke(message);
+            return new RuleCompleted(callId, Version, message.Headers.Edits, message.ReplacedBody, null);
+        }
+        catch (Exception exception)
+        {
+            return new RuleCompleted(callId, Version, message.Headers.Edits, message.ReplacedBody, $"{name} threw {Describe(exception)}");
+        }
     }
 }
