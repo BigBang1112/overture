@@ -9,10 +9,10 @@ A Fiddler alternative with its own UI, built with .NET 11 (STS) and Avalonia for
 | `Overture.Desktop` | Avalonia MVVM UI: capture controls, filterable session list, inspectors, and script editor. |
 | `Overture.Proxy` | Headless loopback proxy: a socket-based HTTP/1.1 engine with `System.IO.Pipelines` for parsing and streaming. It uses the same engine over `SslStream` for inspected CONNECT tunnels. Kestrel serves only the built-in sample origin. |
 | `Overture.Scripting` | Separate Roslyn worker for user-enabled `.csx` rules. |
-| `Overture.Cli` | `overture mcp` helper for existing agent clients. |
+| `Overture.Cli` | `overture mcp` helper for existing agent clients; connects to the running desktop over current-user-only IPC. |
 | `Overture.Contracts` | Shared session models and IPC messages; independent of UI and proxy implementation. |
 
-The desktop launches the proxy; the proxy starts the script worker only when rules are enabled. Child processes use framed stdin/stdout messages. Cap total capture memory, body previews, and event queues. Mark truncation and dropped events without blocking or truncating forwarded traffic; keep headers and bodies out of logs.
+The desktop launches the proxy and hosts the agent endpoint; the proxy starts the script worker only when rules are enabled. Child processes use framed stdin/stdout messages. Cap total capture memory, body previews, and event queues. Mark truncation and dropped events without blocking or truncating forwarded traffic; keep headers and bodies out of logs.
 
 ## Desktop appearance
 
@@ -34,18 +34,28 @@ Use WCAG AA contrast as the baseline in both themes: at least [4.5:1 for normal 
 3. **HTTPS inspection with one-time setup.** Guide users through trusting Overture’s local CA when they first configure capture. Once enabled, inspect HTTPS from configured clients without repeated prompts. If setup is skipped or a host is excluded, tunnel without decrypting. Provide CA removal instructions and validate upstream certificates normally.
 4. **C# rules.** Test one header edit, then add `OnRequest` and `OnResponse` hooks and bounded body edits. Use [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) with TextMate highlighting and Roslyn diagnostics/completion against the worker’s script API. Keep the last valid script on a failed save. Validate all edits before applying any; forward the original message on invalid edits, failure, or timeout, and discard late results. The worker is not a sandbox. Revisit Monaco if built-in diffs justify a WebView.
    - **Rule traces:** In the inspector, show which script version ran, what it changed, and whether an error or timeout caused the original message to be forwarded. Keep captured headers and bodies out of app logs.
-5. **MCP and release.** Verify that an existing agent can launch the helper, inspect a shared capture, and pause/resume recording. Add **Copy redacted summary** for users who don’t want to configure an agent.
+5. **MCP.** First add redaction, sharing, and **Copy redacted summary**, which helps users without an agent. Then add the desktop's IPC endpoint and the `overture mcp` helper as a thin layer over it. Verify with a real MCP client that an agent can launch the helper, inspect a shared capture, and pause/resume recording.
+6. **Release.** Package and smoke-test builds on Windows, macOS, and Linux, and ship `overture` next to the desktop app.
 
 **Post-quantum TLS:** Prefer [hybrid TLS 1.3 key agreement](https://datatracker.ietf.org/doc/html/rfc10024), such as `X25519MLKEM768`, wherever the platform TLS provider and peer support it. Inspected HTTPS negotiates independently on the client and upstream connections. Otherwise use supported classical TLS with unchanged certificate validation. Keep compatible certificates, leave CONNECT tunnels untouched, and do not implement custom cryptography or change system-wide TLS policy. .NET 11's `SslStream` does not report the negotiated key-exchange group, so Overture shows the protocol and cipher suite of each side and states that post-quantum key agreement can't be confirmed; hybrid groups are still used whenever the platform provider offers them by default.
 
 ## Stateless MCP
 
-Use the [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) over [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio), with current-user-only IPC to the running proxy. No built-in chat, model API key, or MCP HTTP port is required.
+Use the [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) over [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio). No built-in chat, model API key, or MCP HTTP port is required.
 
-- `list_captures` and `get_capture` return only shared summaries, without query strings, headers, or bodies by default. `get_capture_status` reports recording state.
-- Use one redacted summary for MCP and **Copy redacted summary**. Let users preview what will be shared or copied, and test that both paths omit the same fields.
-- With **Allow agent control** enabled (off by default), `set_capture_state` starts, pauses, or resumes recording, and `show_capture` selects a shared capture in Avalonia. Use the same command handlers as the UI. No request replay, script execution, or changes to proxy settings or sharing.
-- Check permissions on every call. No MCP session state; restarting the helper leaves app state and captures intact.
+- **Endpoint:** The helper connects to the desktop, which holds captures, sharing, and permissions; the proxy stays a private child process. Use a `CurrentUserOnly` named pipe (a Unix domain socket on macOS and Linux) with `ProxyFraming` and a version handshake. Allow one desktop instance per user. If the desktop isn't running, tools say so; the helper doesn't launch it. Same-user access is the trust boundary: permissions limit agents, not malware running as the user.
+- **Sharing:** In Settings, choose what agents can see: nothing (default), captures the user shares, or all captures. Users can share several selected captures at once. Each share has a detail level: summary (default), with headers, or with headers and a text body capped at 16 KB. Always redact values of credential headers, cookies, and query or JSON fields with secret-like names, keeping their names. The preview says that redaction covers known fields, not every secret.
+- **Redaction:** Use one redactor for MCP and **Copy redacted summary**, with a preview, and test that both paths omit the same fields.
+- **Read tools:**
+  - `list_captures` filters by host, status class, method, and newer-than ID, with a limit and paging.
+  - `get_capture` explains when a capture was evicted.
+  - `get_capture_status` reports the address, listening, recording, HTTPS inspection, sharing level, and agent control.
+  - Optionally, `wait_for_capture` waits up to 60 seconds for the next matching capture.
+  - Mark read tools read-only, and return structured output with a text fallback. Label captured content as untrusted data, since bodies may contain text written to instruct an agent.
+- **Control:** With **Allow agent control** on (off by default), `set_recording` pauses or resumes recording, and `show_capture` selects a shared capture. These use the same command handlers as the UI. No request replay, script execution, or changes to proxy settings or sharing.
+- **State:** Check permissions on every call, so revoking takes effect on the next one. No MCP session state; restarting the helper leaves app state and captures intact.
+- **Desktop UI:** Show recent agent activity in the app, never in logs. Add **Connect an agent** in Settings with the helper path and copyable client setup.
+- **CLI:** The same `overture` binary can offer `overture captures list --json` for agents that only run shell commands.
 
 ## Verification and follow-ups
 
