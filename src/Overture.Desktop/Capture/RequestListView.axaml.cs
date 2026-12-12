@@ -9,10 +9,10 @@ using Avalonia.Threading;
 namespace Overture.Desktop.Capture;
 
 /// <summary>
-/// The session list. It follows new sessions while scrolled to the newest one, and holds still otherwise: when the
-/// user scrolls up or selects a session, new ones are counted on a button that jumps back to the newest.
+/// The request list. It follows new requests while scrolled to the newest one, and holds still otherwise: when the
+/// user scrolls up or selects a request, new ones are counted on a button that jumps back to the newest.
 /// </summary>
-public sealed partial class SessionListView : UserControl
+public sealed partial class RequestListView : UserControl
 {
     /// <summary>How long after the pointer moves over the list the rows hold still, so a click lands where aimed.</summary>
     private static readonly TimeSpan AimingPause = TimeSpan.FromSeconds(1);
@@ -24,7 +24,7 @@ public sealed partial class SessionListView : UserControl
     private bool _scrollPending;
     private int _unseen;
 
-    public SessionListView()
+    public RequestListView()
     {
         InitializeComponent();
         _aimingTimer = new DispatcherTimer { Interval = AimingPause };
@@ -34,7 +34,7 @@ public sealed partial class SessionListView : UserControl
             ScrollToLatestIfFollowing();
         };
 
-        SessionList.TemplateApplied += (_, e) =>
+        RequestList.TemplateApplied += (_, e) =>
         {
             _viewer = e.NameScope.Find<ScrollViewer>("PART_ScrollViewer");
             if (_viewer is not null)
@@ -42,24 +42,24 @@ public sealed partial class SessionListView : UserControl
                 _viewer.ScrollChanged += OnScrollChanged;
             }
         };
-        SessionList.SelectionChanged += OnSelectionChanged;
-        SessionList.PointerMoved += (_, _) => _lastPointerMove = Environment.TickCount64;
-        SessionList.PointerExited += (_, _) => ScrollToLatestIfFollowing();
-        SessionList.DoubleTapped += (_, _) => RequestOpen();
+        RequestList.SelectionChanged += OnSelectionChanged;
+        RequestList.PointerMoved += (_, _) => _lastPointerMove = Environment.TickCount64;
+        RequestList.PointerExited += (_, _) => ScrollToLatestIfFollowing();
+        RequestList.DoubleTapped += (_, _) => RequestOpen();
         // The list handles Enter itself, so the handler sees it on the way down.
-        SessionList.AddHandler(KeyDownEvent, OnListKeyDown, RoutingStrategies.Tunnel);
+        RequestList.AddHandler(KeyDownEvent, OnListKeyDown, RoutingStrategies.Tunnel);
         FilterBox.KeyDown += OnFilterKeyDown;
-        ClearSessionsButton.Click += (_, _) => ClearSessions();
+        ClearRequestsButton.Click += (_, _) => ClearRequests();
         JumpToLatestButton.Click += (_, _) => FollowLatest();
     }
 
-    /// <summary>Raised when the user opens a session with Enter or a double click.</summary>
+    /// <summary>Raised when the user opens a request with Enter or a double click.</summary>
     public event EventHandler? OpenRequested;
 
-    /// <summary>Whether the list scrolls to new sessions as they arrive.</summary>
+    /// <summary>Whether the list scrolls to new requests as they arrive.</summary>
     internal bool IsFollowing { get; private set; } = true;
 
-    /// <summary>New sessions that arrived below the visible rows while the list was not following.</summary>
+    /// <summary>New requests that arrived below the visible rows while the list was not following.</summary>
     internal int UnseenCount => _unseen;
 
     /// <summary>Moves focus to the filter and selects its text.</summary>
@@ -74,14 +74,14 @@ public sealed partial class SessionListView : UserControl
         base.OnDataContextChanged(e);
         if (_captures is not null)
         {
-            _captures.SessionAdded -= OnSessionAdded;
+            _captures.RequestAdded -= OnRequestAdded;
             _captures.PropertyChanged -= OnCapturesChanged;
         }
 
         _captures = DataContext as CaptureViewModel;
         if (_captures is not null)
         {
-            _captures.SessionAdded += OnSessionAdded;
+            _captures.RequestAdded += OnRequestAdded;
             _captures.PropertyChanged += OnCapturesChanged;
         }
     }
@@ -92,7 +92,7 @@ public sealed partial class SessionListView : UserControl
         base.OnDetachedFromVisualTree(e);
     }
 
-    private void OnSessionAdded(object? sender, SessionViewModel session)
+    private void OnRequestAdded(object? sender, RequestViewModel request)
     {
         if (IsFollowing)
         {
@@ -112,10 +112,10 @@ public sealed partial class SessionListView : UserControl
             return;
         }
 
-        // A new filter rebuilds the list: keep the selected session in view, or else the newest when following.
-        if (_captures.SelectedSession is { } selected)
+        // A new filter rebuilds the list: keep the selected request in view, or else the newest when following.
+        if (_captures.SelectedRequest is { } selected)
         {
-            Dispatcher.UIThread.Post(() => SessionList.ScrollIntoView(selected), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => RequestList.ScrollIntoView(selected), DispatcherPriority.Background);
         }
         else if (IsFollowing)
         {
@@ -125,8 +125,8 @@ public sealed partial class SessionListView : UserControl
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        // A selected session stays where it is while the user reads it; the jump button resumes following.
-        if (SessionList.SelectedItem is not null && IsFollowing)
+        // A selected request stays where it is while the user reads it; the jump button resumes following.
+        if (RequestList.SelectedItem is not null && IsFollowing)
         {
             IsFollowing = false;
             UpdateJumpButton();
@@ -136,7 +136,7 @@ public sealed partial class SessionListView : UserControl
     private void OnScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
         // Only a change of position counts: new rows grow the list without moving it. Scrolling to the newest
-        // session resumes following, and scrolling away from it stops.
+        // request resumes following, and scrolling away from it stops.
         if (e.OffsetDelta.Y == 0)
         {
             return;
@@ -157,7 +157,7 @@ public sealed partial class SessionListView : UserControl
 
     private void OnListKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && SessionList.SelectedItem is not null)
+        if (e.Key == Key.Enter && RequestList.SelectedItem is not null)
         {
             RequestOpen();
             e.Handled = true;
@@ -175,27 +175,27 @@ public sealed partial class SessionListView : UserControl
 
     private void RequestOpen()
     {
-        if (SessionList.SelectedItem is not null)
+        if (RequestList.SelectedItem is not null)
         {
             OpenRequested?.Invoke(this, EventArgs.Empty);
         }
     }
 
-    private void ClearSessions()
+    private void ClearRequests()
     {
         _captures?.Clear();
         FollowLatest();
     }
 
-    /// <summary>Scrolls to the newest session and follows new ones again.</summary>
+    /// <summary>Scrolls to the newest request and follows new ones again.</summary>
     private void FollowLatest()
     {
         IsFollowing = true;
         _unseen = 0;
         UpdateJumpButton();
-        if (SessionList.ItemCount > 0)
+        if (RequestList.ItemCount > 0)
         {
-            SessionList.ScrollIntoView(SessionList.ItemCount - 1);
+            RequestList.ScrollIntoView(RequestList.ItemCount - 1);
         }
     }
 
@@ -219,13 +219,13 @@ public sealed partial class SessionListView : UserControl
 
     private void ScrollToLatestIfFollowing()
     {
-        if (!IsFollowing || SessionList.ItemCount == 0)
+        if (!IsFollowing || RequestList.ItemCount == 0)
         {
             return;
         }
 
         // While the pointer is moving over the list, the rows hold still so a click lands on the row it was aimed at.
-        if (SessionList.IsPointerOver && _lastPointerMove is { } moved)
+        if (RequestList.IsPointerOver && _lastPointerMove is { } moved)
         {
             var sinceMove = TimeSpan.FromMilliseconds(Environment.TickCount64 - moved);
             if (sinceMove < AimingPause)
@@ -237,7 +237,7 @@ public sealed partial class SessionListView : UserControl
             }
         }
 
-        SessionList.ScrollIntoView(SessionList.ItemCount - 1);
+        RequestList.ScrollIntoView(RequestList.ItemCount - 1);
     }
 
     private bool IsAtLatest()
@@ -247,7 +247,7 @@ public sealed partial class SessionListView : UserControl
 
     private void UpdateJumpButton()
     {
-        // New sessions that fit on screen were seen.
+        // New requests that fit on screen were seen.
         if (IsAtLatest())
         {
             _unseen = 0;
@@ -258,8 +258,8 @@ public sealed partial class SessionListView : UserControl
         if (show)
         {
             var text = _unseen == 1
-                ? "↓ 1 new session"
-                : string.Create(CultureInfo.CurrentCulture, $"↓ {_unseen} new sessions");
+                ? "↓ 1 new request"
+                : string.Create(CultureInfo.CurrentCulture, $"↓ {_unseen} new requests");
             JumpToLatestButton.Content = text;
             AutomationProperties.SetName(JumpToLatestButton, text.TrimStart('↓', ' '));
         }

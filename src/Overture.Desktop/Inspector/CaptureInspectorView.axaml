@@ -29,7 +29,7 @@
       <TextBlock Classes="pane-title" Text="Inspector" Margin="12,11,12,8" />
       <TextBlock Grid.Row="1" IsVisible="{Binding !HasInspector}" Classes="muted"
                  HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                 Margin="20" TextWrapping="Wrap" Text="Select a session to see its request and response." />
+                 Margin="20" TextWrapping="Wrap" Text="Select a request to see it and its response." />
 
       <Panel Grid.Row="1" IsVisible="{Binding HasInspector}">
         <Grid RowDefinitions="Auto,*" DataContext="{Binding Inspector}" x:DataType="inspector:InspectorViewModel">

@@ -338,7 +338,7 @@ public sealed partial class MainWindow : Window
         SetRecordingAsync(!_captures.IsRecording).Forget(_logger);
     }
 
-    /// <summary>The command key and F (Ctrl+F, or Cmd+F on macOS) filters sessions in the Capture workspace.</summary>
+    /// <summary>The command key and F (Ctrl+F, or Cmd+F on macOS) filters requests in the Capture workspace.</summary>
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
         var commandKey = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;

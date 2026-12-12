@@ -12,12 +12,12 @@ namespace Overture.Desktop.Capture;
 
 internal sealed class CaptureViewModel : INotifyPropertyChanged
 {
-    public const int SessionLimit = 500;
+    public const int RequestLimit = 500;
     public const long RetainedBytesLimit = 64 * 1024 * 1024;
 
-    private readonly List<SessionViewModel> _all = [];
-    private readonly Dictionary<long, SessionViewModel> _byId = [];
-    private readonly ObservableCollection<SessionViewModel> _visible = [];
+    private readonly List<RequestViewModel> _all = [];
+    private readonly Dictionary<long, RequestViewModel> _byId = [];
+    private readonly ObservableCollection<RequestViewModel> _visible = [];
     private long _retainedBytes;
     private long _discarded;
     private long _idOffset;
@@ -29,16 +29,16 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     {
         Inspection = inspection;
         Commands = commands;
-        Sessions = new ReadOnlyObservableCollection<SessionViewModel>(_visible);
+        Requests = new ReadOnlyObservableCollection<RequestViewModel>(_visible);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>Raised when a new capture joins <see cref="Sessions"/>, so the list can follow or count it.</summary>
-    public event EventHandler<SessionViewModel>? SessionAdded;
+    /// <summary>Raised when a new capture joins <see cref="Requests"/>, so the list can follow or count it.</summary>
+    public event EventHandler<RequestViewModel>? RequestAdded;
 
-    /// <summary>The sessions that match the filter, oldest first, so new captures never move the rows above them.</summary>
-    public ReadOnlyObservableCollection<SessionViewModel> Sessions { get; }
+    /// <summary>The requests that match the filter, oldest first, so new captures never move the rows above them.</summary>
+    public ReadOnlyObservableCollection<RequestViewModel> Requests { get; }
 
     public string ProxyHost { get; } = IPAddress.Loopback.ToString();
 
@@ -115,7 +115,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         }
     } = string.Empty;
 
-    public SessionViewModel? SelectedSession
+    public RequestViewModel? SelectedRequest
     {
         get;
         set
@@ -145,18 +145,18 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     public string EmptyText => _all.Count == 0
         ? "Set your client's HTTP proxy to the address above, or select Test capture."
-        : "No captures match the filter.";
+        : "No requests match the filter.";
 
-    public bool HasSessions => _all.Count > 0;
+    public bool HasRequests => _all.Count > 0;
 
-    /// <summary>How many sessions are listed, and how many were discarded to stay within the capture limits.</summary>
+    /// <summary>How many requests are listed, and how many were discarded to stay within the capture limits.</summary>
     public string SummaryText
     {
         get
         {
             var count = FilterText.Length == 0
-                ? string.Create(CultureInfo.CurrentCulture, $"{_all.Count} {(_all.Count == 1 ? "session" : "sessions")}")
-                : string.Create(CultureInfo.CurrentCulture, $"{_visible.Count} of {_all.Count} sessions");
+                ? string.Create(CultureInfo.CurrentCulture, $"{_all.Count} {(_all.Count == 1 ? "request" : "requests")}")
+                : string.Create(CultureInfo.CurrentCulture, $"{_visible.Count} of {_all.Count} requests");
             return _discarded == 0
                 ? count
                 : string.Create(CultureInfo.CurrentCulture, $"{count} · {_discarded} discarded");
@@ -165,13 +165,13 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     public string SummaryTip => string.Create(
         CultureInfo.CurrentCulture,
-        $"Overture keeps the newest {SessionLimit} sessions, up to {RetainedBytesLimit / (1024 * 1024)} MB, and always keeps the selected one. Older sessions are discarded, and so are captures that arrive faster than the app can show them.");
+        $"Overture keeps the newest {RequestLimit} requests, up to {RetainedBytesLimit / (1024 * 1024)} MB, and always keeps the selected one. Older requests are discarded, and so are requests that arrive faster than the app can show them.");
 
-    /// <summary>Removes every session. Snapshots of exchanges still in progress are ignored when they arrive.</summary>
+    /// <summary>Removes every request. Snapshots of exchanges still in progress are ignored when they arrive.</summary>
     public void Clear()
     {
         _clearedThrough = _lastId;
-        SelectedSession = null;
+        SelectedRequest = null;
         _all.Clear();
         _byId.Clear();
         _visible.Clear();
@@ -258,27 +258,27 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             else if (!isVisible && wasVisible)
             {
                 _visible.Remove(existing);
-                if (ReferenceEquals(existing, SelectedSession))
+                if (ReferenceEquals(existing, SelectedRequest))
                 {
-                    SelectedSession = null;
+                    SelectedRequest = null;
                 }
             }
 
-            if (ReferenceEquals(existing, SelectedSession))
+            if (ReferenceEquals(existing, SelectedRequest))
             {
                 Inspector = InspectorViewModel.Create(capture);
             }
         }
         else
         {
-            var session = new SessionViewModel(capture);
-            _all.Insert(PositionOf(_all, session), session);
-            _byId.Add(capture.Id, session);
-            _retainedBytes += session.RetainedBytes;
-            if (session.Matches(FilterText))
+            var request = new RequestViewModel(capture);
+            _all.Insert(PositionOf(_all, request), request);
+            _byId.Add(capture.Id, request);
+            _retainedBytes += request.RetainedBytes;
+            if (request.Matches(FilterText))
             {
-                _visible.Insert(PositionOf(_visible, session), session);
-                SessionAdded?.Invoke(this, session);
+                _visible.Insert(PositionOf(_visible, request), request);
+                RequestAdded?.Invoke(this, request);
             }
         }
 
@@ -286,11 +286,11 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         NotifyCounts();
     }
 
-    /// <summary>Where a session goes to keep the list in capture order; almost always the end.</summary>
-    private static int PositionOf(IList<SessionViewModel> sessions, SessionViewModel session)
+    /// <summary>Where a request goes to keep the list in capture order; almost always the end.</summary>
+    private static int PositionOf(IList<RequestViewModel> requests, RequestViewModel request)
     {
-        var index = sessions.Count;
-        while (index > 0 && sessions[index - 1].Capture.Id > session.Capture.Id)
+        var index = requests.Count;
+        while (index > 0 && requests[index - 1].Capture.Id > request.Capture.Id)
         {
             index--;
         }
@@ -298,13 +298,13 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         return index;
     }
 
-    /// <summary>Discards the oldest sessions over the limits, keeping the selected one.</summary>
+    /// <summary>Discards the oldest requests over the limits, keeping the selected one.</summary>
     private void Evict()
     {
         var evicted = 0;
-        while (_all.Count > 1 && (_all.Count > SessionLimit || _retainedBytes > RetainedBytesLimit))
+        while (_all.Count > 1 && (_all.Count > RequestLimit || _retainedBytes > RetainedBytesLimit))
         {
-            var oldest = ReferenceEquals(_all[0], SelectedSession) ? _all[1] : _all[0];
+            var oldest = ReferenceEquals(_all[0], SelectedRequest) ? _all[1] : _all[0];
             _all.Remove(oldest);
             _byId.Remove(oldest.Capture.Id);
             _visible.Remove(oldest);
@@ -320,23 +320,23 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     private void Refilter()
     {
-        var selected = SelectedSession;
+        var selected = SelectedRequest;
         _visible.Clear();
-        foreach (var session in _all)
+        foreach (var request in _all)
         {
-            if (session.Matches(FilterText))
+            if (request.Matches(FilterText))
             {
-                _visible.Add(session);
+                _visible.Add(request);
             }
         }
 
-        SelectedSession = selected is not null && _visible.Contains(selected) ? selected : null;
+        SelectedRequest = selected is not null && _visible.Contains(selected) ? selected : null;
         NotifyCounts();
     }
 
     private void NotifyCounts()
     {
-        Notify(nameof(IsEmpty), nameof(EmptyText), nameof(HasSessions), nameof(SummaryText));
+        Notify(nameof(IsEmpty), nameof(EmptyText), nameof(HasRequests), nameof(SummaryText));
     }
 
     private void CountDiscarded(long count)

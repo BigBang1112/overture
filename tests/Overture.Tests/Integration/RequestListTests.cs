@@ -14,12 +14,12 @@ namespace Overture.Tests.Integration;
 
 [IntegrationTest]
 [NotInParallel(DesktopTests.Key)]
-public sealed class SessionListTests
+public sealed class RequestListTests
 {
     private long _nextId;
 
     [Test]
-    public async Task ListFollowsNewSessionsOnlyWhileScrolledToTheNewest(CancellationToken cancellationToken)
+    public async Task ListFollowsNewRequestsOnlyWhileScrolledToTheNewest(CancellationToken cancellationToken)
     {
         var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
         try
@@ -49,24 +49,24 @@ public sealed class SessionListTests
     private async Task<bool> VerifyAsync()
     {
         var logger = NullLogger.Instance;
-        var settings = new SettingsStore(logger, Path.Combine(TestEnvironment.Root, "session-list", "settings.json"));
+        var settings = new SettingsStore(logger, Path.Combine(TestEnvironment.Root, "request-list", "settings.json"));
         var captures = new CaptureViewModel(new InspectionViewModel(settings, new FakeCertificateTrust(), logger));
-        var list = new SessionListView { DataContext = captures };
+        var list = new RequestListView { DataContext = captures };
         var window = new Window { Width = 700, Height = 420, Content = list };
         window.Show();
         try
         {
-            var sessions = DesktopTests.Find<ListBox>(list, "SessionList");
+            var listBox = DesktopTests.Find<ListBox>(list, "RequestList");
             var jump = DesktopTests.Find<Button>(list, "JumpToLatestButton");
             Add(captures, 60);
             Settle(window);
-            var viewer = sessions.GetVisualDescendants().OfType<ScrollViewer>().First();
+            var viewer = listBox.GetVisualDescendants().OfType<ScrollViewer>().First();
             await Assert.That(viewer.Extent.Height).IsGreaterThan(viewer.Viewport.Height);
             await Assert.That(IsAtNewest(viewer)).IsTrue();
             await Assert.That(list.IsFollowing).IsTrue();
-            await Assert.That(DesktopTests.Find<TextBlock>(list, "SessionSummary").Text).IsEqualTo("60 sessions");
+            await Assert.That(DesktopTests.Find<TextBlock>(list, "RequestSummary").Text).IsEqualTo("60 requests");
 
-            // Scrolled up, new sessions don't move the rows on screen; a button counts them.
+            // Scrolled up, new requests don't move the rows on screen; a button counts them.
             viewer.Offset = new Vector(0, 0);
             Settle(window);
             await Assert.That(list.IsFollowing).IsFalse();
@@ -74,9 +74,9 @@ public sealed class SessionListTests
             Settle(window);
             await Assert.That(viewer.Offset.Y).IsEqualTo(0);
             await Assert.That(jump.IsVisible).IsTrue();
-            await Assert.That(jump.Content).IsEqualTo("↓ 3 new sessions");
+            await Assert.That(jump.Content).IsEqualTo("↓ 3 new requests");
 
-            // The button jumps to the newest session and follows again.
+            // The button jumps to the newest request and follows again.
             DesktopTests.Click(list, "JumpToLatestButton");
             Settle(window);
             await Assert.That(IsAtNewest(viewer)).IsTrue();
@@ -87,7 +87,7 @@ public sealed class SessionListTests
             await Assert.That(IsAtNewest(viewer)).IsTrue();
 
             // While the pointer moves over the rows they hold still, and catch up once it leaves.
-            var rows = sessions.TranslatePoint(new Point(100, 100), window)!.Value;
+            var rows = listBox.TranslatePoint(new Point(100, 100), window)!.Value;
             window.MouseMove(rows);
             var aimedOffset = viewer.Offset.Y;
             Add(captures, 2);
@@ -98,21 +98,21 @@ public sealed class SessionListTests
             Settle(window);
             await Assert.That(IsAtNewest(viewer)).IsTrue();
 
-            // A selected session stays put while new ones arrive.
-            sessions.SelectedItem = captures.Sessions[^3];
+            // A selected request stays put while new ones arrive.
+            listBox.SelectedItem = captures.Requests[^3];
             Settle(window);
             var offset = viewer.Offset.Y;
             Add(captures, 1);
             Settle(window);
             await Assert.That(list.IsFollowing).IsFalse();
             await Assert.That(viewer.Offset.Y).IsEqualTo(offset);
-            await Assert.That(jump.Content).IsEqualTo("↓ 1 new session");
-            await Assert.That(ReferenceEquals(captures.SelectedSession, captures.Sessions[^4])).IsTrue();
+            await Assert.That(jump.Content).IsEqualTo("↓ 1 new request");
+            await Assert.That(ReferenceEquals(captures.SelectedRequest, captures.Requests[^4])).IsTrue();
 
-            // Clear empties the list and follows new sessions again.
-            DesktopTests.Click(list, "ClearSessionsButton");
+            // Clear empties the list and follows new requests again.
+            DesktopTests.Click(list, "ClearRequestsButton");
             Settle(window);
-            await Assert.That(captures.Sessions.Count).IsEqualTo(0);
+            await Assert.That(captures.Requests.Count).IsEqualTo(0);
             await Assert.That(jump.IsVisible).IsFalse();
             await Assert.That(list.IsFollowing).IsTrue();
         }

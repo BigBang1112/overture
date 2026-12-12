@@ -23,20 +23,20 @@
       <Style Selector="Grid.capture-panes > GridSplitter">
         <Setter Property="IsVisible" Value="False" />
       </Style>
-      <Style Selector="Grid.capture-panes > capture|SessionListView">
+      <Style Selector="Grid.capture-panes > capture|RequestListView">
         <Setter Property="Grid.ColumnSpan" Value="3" />
       </Style>
       <Style Selector="Grid.capture-panes > inspector|CaptureInspectorView">
         <Setter Property="Grid.Column" Value="0" />
         <Setter Property="Grid.ColumnSpan" Value="3" />
       </Style>
-      <Style Selector="capture|SessionListView TextBlock.pane-title, inspector|CaptureInspectorView TextBlock.pane-title">
+      <Style Selector="capture|RequestListView TextBlock.pane-title, inspector|CaptureInspectorView TextBlock.pane-title">
         <Setter Property="IsVisible" Value="False" />
       </Style>
       <Style Selector="SelectableTextBlock.inspector-target">
         <Setter Property="Margin" Value="12,10,12,6" />
       </Style>
-      <Style Selector="Grid.capture-panes.inspector-active > capture|SessionListView">
+      <Style Selector="Grid.capture-panes.inspector-active > capture|RequestListView">
         <Setter Property="IsVisible" Value="False" />
       </Style>
       <Style Selector="Grid.capture-panes:not(.inspector-active) > inspector|CaptureInspectorView">
@@ -50,7 +50,7 @@
       <capture:CaptureToolbarView />
       <TabStrip x:Name="CompactPaneSelector" Classes="compact-panes" SelectedIndex="0"
                 SelectionChanged="OnCompactPaneChanged" AutomationProperties.Name="Capture panes">
-        <TabStripItem Content="Sessions" />
+        <TabStripItem Content="Requests" />
         <TabStripItem Content="Inspector" />
       </TabStrip>
     </StackPanel>
@@ -61,10 +61,10 @@
         <ColumnDefinition Width="12" />
         <ColumnDefinition Width="2*" MinWidth="318" />
       </Grid.ColumnDefinitions>
-      <capture:SessionListView x:Name="SessionListPane" OpenRequested="OnSessionOpenRequested" />
+      <capture:RequestListView x:Name="RequestListPane" OpenRequested="OnListOpenRequested" />
       <GridSplitter Grid.Column="1" Classes="workspace-splitter" ResizeDirection="Columns"
                     ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch"
-                    KeyboardIncrement="16" AutomationProperties.Name="Resize sessions and inspector" />
+                    KeyboardIncrement="16" AutomationProperties.Name="Resize requests and inspector" />
       <inspector:CaptureInspectorView x:Name="CaptureInspectorPane" />
     </Grid>
   </Grid>

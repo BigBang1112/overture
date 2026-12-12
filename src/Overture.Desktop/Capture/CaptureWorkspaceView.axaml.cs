@@ -11,22 +11,22 @@ public sealed partial class CaptureWorkspaceView : UserControl
         InitializeComponent();
     }
 
-    /// <summary>Moves focus to the session filter.</summary>
+    /// <summary>Moves focus to the request filter.</summary>
     public void FocusFilter()
     {
         if (CompactPaneSelector.IsVisible && CompactPaneSelector.SelectedIndex != 0)
         {
             // The list shows after the next layout; a hidden filter can't take focus.
             CompactPaneSelector.SelectedIndex = 0;
-            Dispatcher.UIThread.Post(SessionListPane.FocusFilter, DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(RequestListPane.FocusFilter, DispatcherPriority.Loaded);
             return;
         }
 
-        SessionListPane.FocusFilter();
+        RequestListPane.FocusFilter();
     }
 
-    /// <summary>In a narrow window, opening a session shows the inspector in place of the list.</summary>
-    private void OnSessionOpenRequested(object? sender, EventArgs e)
+    /// <summary>In a narrow window, opening a request shows the inspector in place of the list.</summary>
+    private void OnListOpenRequested(object? sender, EventArgs e)
     {
         if (CompactPaneSelector.IsVisible)
         {

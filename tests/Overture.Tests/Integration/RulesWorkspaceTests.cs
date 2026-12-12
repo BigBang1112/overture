@@ -163,9 +163,9 @@ public sealed class RulesWorkspaceTests
             // The capture's inspector says what the rule changed.
             workspace.SelectedItem = DesktopTests.Find<TabItem>(window, "CaptureTab");
             window.UpdateLayout();
-            await WaitUntilAsync(() => captures.Sessions.Any(item => item.Capture.RequestRule is not null), cancellationToken);
-            DesktopTests.Find<ListBox>(window, "SessionList").SelectedItem =
-                captures.Sessions.First(item => item.Capture.RequestRule is not null);
+            await WaitUntilAsync(() => captures.Requests.Any(item => item.Capture.RequestRule is not null), cancellationToken);
+            DesktopTests.Find<ListBox>(window, "RequestList").SelectedItem =
+                captures.Requests.First(item => item.Capture.RequestRule is not null);
             var inspectorTabs = DesktopTests.Find<TabControl>(window, "Inspector");
             inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorRulesTab");
             window.UpdateLayout();

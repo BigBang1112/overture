@@ -5,8 +5,8 @@ using Overture.Desktop.Inspector;
 
 namespace Overture.Desktop.Capture;
 
-/// <summary>One row in the session list, updated in place as new snapshots of its exchange arrive.</summary>
-internal sealed class SessionViewModel(CapturedExchange capture) : INotifyPropertyChanged
+/// <summary>One row in the request list, updated in place as new snapshots of its exchange arrive.</summary>
+internal sealed class RequestViewModel(CapturedExchange capture) : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 

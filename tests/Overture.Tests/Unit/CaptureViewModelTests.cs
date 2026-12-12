@@ -18,8 +18,8 @@ public sealed class CaptureViewModelTests
         var view = CreateView();
         var initial = CreateCapture();
         view.Apply(initial);
-        var row = view.Sessions.Single();
-        view.SelectedSession = row;
+        var row = view.Requests.Single();
+        view.SelectedRequest = row;
         var response = "completed capture payload"u8.ToArray();
         var completed = initial with
         {
@@ -33,9 +33,9 @@ public sealed class CaptureViewModelTests
         view.Apply(completed);
 
         // Assert
-        await Assert.That(view.Sessions.Count).IsEqualTo(1);
-        await Assert.That(ReferenceEquals(view.Sessions.Single(), row)).IsTrue();
-        await Assert.That(ReferenceEquals(view.SelectedSession, row)).IsTrue();
+        await Assert.That(view.Requests.Count).IsEqualTo(1);
+        await Assert.That(ReferenceEquals(view.Requests.Single(), row)).IsTrue();
+        await Assert.That(ReferenceEquals(view.SelectedRequest, row)).IsTrue();
         await Assert.That(row.Capture.State).IsEqualTo(CaptureState.Completed);
         await Assert.That(view.Inspector?.ResponseRaw).Contains("completed capture payload");
     }
@@ -46,14 +46,14 @@ public sealed class CaptureViewModelTests
         // Arrange
         var view = CreateView();
         view.Apply(CreateCapture());
-        view.SelectedSession = view.Sessions.Single();
+        view.SelectedRequest = view.Requests.Single();
 
         // Act
         view.FilterText = "does-not-match";
 
         // Assert
-        await Assert.That(view.Sessions).IsEmpty();
-        await Assert.That(view.SelectedSession).IsNull();
+        await Assert.That(view.Requests).IsEmpty();
+        await Assert.That(view.SelectedRequest).IsNull();
         await Assert.That(view.Inspector).IsNull();
         await Assert.That(view.HasInspector).IsFalse();
     }
@@ -83,7 +83,7 @@ public sealed class CaptureViewModelTests
         view.Apply(CreateCapture(3));
         view.FilterText = "…";
         var changes = new List<NotifyCollectionChangedAction>();
-        ((INotifyCollectionChanged)view.Sessions).CollectionChanged += (_, e) => changes.Add(e.Action);
+        ((INotifyCollectionChanged)view.Requests).CollectionChanged += (_, e) => changes.Add(e.Action);
 
         // Act
         view.Apply(CreateCapture(2) with { State = CaptureState.Completed, StatusCode = 200 });
@@ -94,25 +94,25 @@ public sealed class CaptureViewModelTests
     }
 
     [Test]
-    public async Task Apply_SelectedSessionIsOldestOverLimit_KeepsSelectedSession()
+    public async Task Apply_SelectedRequestIsOldestOverLimit_KeepsSelectedRequest()
     {
         // Arrange
         var view = CreateView();
         view.Apply(CreateCapture(1));
-        var selected = view.Sessions.Single();
-        view.SelectedSession = selected;
+        var selected = view.Requests.Single();
+        view.SelectedRequest = selected;
 
         // Act
-        for (var id = 2; id <= CaptureViewModel.SessionLimit + 1; id++)
+        for (var id = 2; id <= CaptureViewModel.RequestLimit + 1; id++)
         {
             view.Apply(CreateCapture(id));
         }
 
         // Assert
-        await Assert.That(view.Sessions.Count).IsEqualTo(CaptureViewModel.SessionLimit);
-        await Assert.That(ReferenceEquals(view.Sessions[0], selected)).IsTrue();
-        await Assert.That(view.Sessions[1].Capture.Id).IsEqualTo(3);
-        await Assert.That(view.SummaryText).IsEqualTo($"{CaptureViewModel.SessionLimit} sessions · 1 discarded");
+        await Assert.That(view.Requests.Count).IsEqualTo(CaptureViewModel.RequestLimit);
+        await Assert.That(ReferenceEquals(view.Requests[0], selected)).IsTrue();
+        await Assert.That(view.Requests[1].Capture.Id).IsEqualTo(3);
+        await Assert.That(view.SummaryText).IsEqualTo($"{CaptureViewModel.RequestLimit} requests · 1 discarded");
     }
 
     [Test]
@@ -121,7 +121,7 @@ public sealed class CaptureViewModelTests
         // Arrange
         var view = CreateView();
         view.Apply(CreateCapture(1));
-        view.SelectedSession = view.Sessions.Single();
+        view.SelectedRequest = view.Requests.Single();
 
         // Act
         view.Clear();
@@ -130,8 +130,8 @@ public sealed class CaptureViewModelTests
 
         // Assert
         await Assert.That(Ids(view)).IsEqualTo("2");
-        await Assert.That(view.SelectedSession).IsNull();
-        await Assert.That(view.SummaryText).IsEqualTo("1 session");
+        await Assert.That(view.SelectedRequest).IsNull();
+        await Assert.That(view.SummaryText).IsEqualTo("1 request");
     }
 
     [Test]
@@ -146,12 +146,12 @@ public sealed class CaptureViewModelTests
         view.FilterText = "other";
 
         // Assert
-        await Assert.That(view.SummaryText).IsEqualTo("1 of 2 sessions");
+        await Assert.That(view.SummaryText).IsEqualTo("1 of 2 requests");
     }
 
     private static string Ids(CaptureViewModel view)
     {
-        return string.Join(',', view.Sessions.Select(session => session.Capture.Id));
+        return string.Join(',', view.Requests.Select(request => request.Capture.Id));
     }
 
     private static CaptureViewModel CreateView()

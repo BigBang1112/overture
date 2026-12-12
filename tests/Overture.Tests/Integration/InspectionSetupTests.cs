@@ -114,9 +114,9 @@ public sealed class InspectionSetupTests
 
             var url = origin.Https("/json").AbsoluteUri;
             await WaitUntilAsync(
-                () => captures.Sessions.Any(item => item.Url == url && item.Capture.State == CaptureState.Completed),
+                () => captures.Requests.Any(item => item.Url == url && item.Capture.State == CaptureState.Completed),
                 cancellationToken);
-            captures.SelectedSession = captures.Sessions.First(item => item.Url == url);
+            captures.SelectedRequest = captures.Requests.First(item => item.Url == url);
             var fields = captures.Inspector!.Fields.ToDictionary(field => field.Label, field => field.Value);
             await Assert.That(fields["HTTPS"]).IsEqualTo("Decrypted by Overture");
             await Assert.That(fields["Client TLS"]).StartsWith("TLS 1.");

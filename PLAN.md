@@ -6,11 +6,11 @@ A Fiddler alternative with its own UI, built with .NET 11 (STS) and Avalonia for
 
 | Project | Role |
 | --- | --- |
-| `Overture.Desktop` | Avalonia MVVM UI: capture controls, filterable session list, inspectors, and script editor. |
+| `Overture.Desktop` | Avalonia MVVM UI: capture controls, filterable request list, inspectors, and script editor. |
 | `Overture.Proxy` | Headless loopback proxy: a socket-based HTTP/1.1 engine with `System.IO.Pipelines` for parsing and streaming. It uses the same engine over `SslStream` for inspected CONNECT tunnels. Kestrel serves only the built-in sample origin. |
 | `Overture.Scripting` | Separate Roslyn worker for user-enabled `.csx` rules. |
 | `Overture.Cli` | `overture mcp` helper for existing agent clients; connects to the running desktop over current-user-only IPC. |
-| `Overture.Contracts` | Shared session models and IPC messages; independent of UI and proxy implementation. |
+| `Overture.Contracts` | Shared capture models and IPC messages; independent of UI and proxy implementation. |
 
 The desktop launches the proxy and hosts the agent endpoint; the proxy starts the script worker only when rules are enabled. Child processes use framed stdin/stdout messages. Cap total capture memory, body previews, and event queues. Mark truncation and dropped events without blocking or truncating forwarded traffic; keep headers and bodies out of logs.
 
@@ -20,13 +20,13 @@ Support light and dark themes from the first desktop milestone, following the sy
 
 Make Overture reminiscent of [Reuniverse](https://bigbang1112.github.io/reuniverse/): layered neutral surfaces, subtle borders, and restrained blue accents. Use monospace for technical values such as URLs and headers, and adapt the style to a desktop capture tool.
 
-Keep capture controls, sessions, and a resizable inspector together in the Capture workspace. In narrow windows, switch between the session list and inspector without losing selection. Keep proxy configuration, HTTPS trust, and diagnostics in Settings so setup does not squeeze the live view. Add the script editor as its own workspace when it is usable, rule traces as another inspector section, and agent permissions in Settings. Put the sharing action and a **Copy** menu next to the selected capture.
+Keep capture controls, the request list, and a resizable inspector together in the Capture workspace. In narrow windows, switch between the request list and inspector without losing selection. Keep proxy configuration, HTTPS trust, and diagnostics in Settings so setup does not squeeze the live view. Add the script editor as its own workspace when it is usable, rule traces as another inspector section, and agent permissions in Settings. Put the sharing action and a **Copy** menu next to the selected capture.
 
 Use WCAG AA contrast as the baseline in both themes: at least [4.5:1 for normal text and 3:1 for large text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html), and [3:1 for essential control and state indicators](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) against adjacent colors. Check muted labels and text on selected rows, not just primary text. Subtle borders are fine where they’re decorative, not where they’re needed to identify a control.
 
 ## Build order
 
-1. **One HTTP request end to end.** Send a GET through the proxy to a local test server. TUnit verifies the unchanged response and a session event over real IPC; an Avalonia smoke test shows method, URL, and status. No HTTPS, body inspector, or scripting yet.
+1. **One HTTP request end to end.** Send a GET through the proxy to a local test server. TUnit verifies the unchanged response and a capture event over real IPC; an Avalonia smoke test shows method, URL, and status. No HTTPS, body inspector, or scripting yet.
 2. **Capture and tunnel.** First verify that plain HTTP and HTTPS CONNECT work on the same loopback port without decryption or a CA. Listen on a fixed loopback port, 8866 by default, so client settings keep working across runs; let users change it, and when it is taken, say so instead of silently picking another. Then add filters, failure details, and an inspector with headers, raw text, and formatted JSON. Label truncated previews and explain why a connection was tunneled. Show listening, recording, and HTTPS inspection status separately. Offer **Copy proxy address** and **Test capture**, which sends one request to a local sample server. Pausing capture stops recording, not forwarding.
    - **Timings:** Show time to first byte and download time. Show connection and TLS timings when measurable; label reused connections instead of showing zero.
    - **Windows proxy setup:** For apps that read the Windows proxy setting, show the current loopback host and port separately and link to Windows Proxy settings. Keep the explicit proxy URL as the default and don't change Windows settings automatically.

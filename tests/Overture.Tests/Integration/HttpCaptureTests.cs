@@ -78,27 +78,27 @@ public sealed class HttpCaptureTests
                 await Assert.That(await response.Content.ReadAsStringAsync(cancellationToken)).IsEqualTo(LoopbackOrigin.SampleBody);
             }
 
-            await WaitUntilAsync(() => captures.Sessions.Any(item => item.Capture.State == CaptureState.Completed), cancellationToken);
+            await WaitUntilAsync(() => captures.Requests.Any(item => item.Capture.State == CaptureState.Completed), cancellationToken);
 
-            var list = DesktopTests.Find<ListBox>(window, "SessionList");
-            list.SelectedItem = captures.Sessions.Single(item => item.Url == target.AbsoluteUri);
+            var list = DesktopTests.Find<ListBox>(window, "RequestList");
+            list.SelectedItem = captures.Requests.Single(item => item.Url == target.AbsoluteUri);
             var inspector = captures.Inspector ?? throw new InvalidOperationException("Selecting a row did not open the inspector.");
             await Assert.That(inspector.ResponseHeaders.Any(header => header is { Name: "X-Origin", Value: "loopback" })).IsTrue();
             await Assert.That(inspector.ResponseRaw).Contains(LoopbackOrigin.SampleBody.TrimEnd());
 
             var filter = DesktopTests.Find<TextBox>(window, "FilterBox");
             filter.Text = "no-such-capture";
-            await Assert.That(captures.Sessions.Count).IsEqualTo(0);
+            await Assert.That(captures.Requests.Count).IsEqualTo(0);
             filter.Text = "sample";
-            await Assert.That(captures.Sessions.Count).IsEqualTo(1);
+            await Assert.That(captures.Requests.Count).IsEqualTo(1);
             filter.Text = string.Empty;
 
             var sampleUrl = TestCapture.SampleUrl(captures.SamplePort!.Value).AbsoluteUri;
             DesktopTests.Click(window, "TestCaptureButton");
             await WaitUntilAsync(
-                () => captures.Sessions.Any(item => item.Url == sampleUrl && item.Capture.State == CaptureState.Completed),
+                () => captures.Requests.Any(item => item.Url == sampleUrl && item.Capture.State == CaptureState.Completed),
                 cancellationToken);
-            var selected = captures.Sessions.Single(item => item.Url == sampleUrl);
+            var selected = captures.Requests.Single(item => item.Url == sampleUrl);
             list.SelectedItem = selected;
             var inspectorTabs = DesktopTests.Find<TabControl>(window, "Inspector");
             inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorJsonTab");
@@ -131,7 +131,7 @@ public sealed class HttpCaptureTests
             var compactPanes = DesktopTests.Find<TabStrip>(window, "CompactPaneSelector");
             await WaitUntilAsync(() => compactPanes.IsEffectivelyVisible && !responseJson.IsEffectivelyVisible, cancellationToken);
             await Assert.That(list.IsEffectivelyVisible).IsTrue();
-            // Enter opens the selected session in the inspector; the find key goes back to the filter.
+            // Enter opens the selected request in the inspector; the find key goes back to the filter.
             list.ContainerFromItem(selected)!.Focus();
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             window.UpdateLayout();
@@ -149,7 +149,7 @@ public sealed class HttpCaptureTests
             window.UpdateLayout();
             await WaitUntilAsync(() => !compactPanes.IsEffectivelyVisible && list.IsEffectivelyVisible, cancellationToken);
 
-            var idsBeforePause = captures.Sessions.Select(item => item.Capture.Id).ToHashSet();
+            var idsBeforePause = captures.Requests.Select(item => item.Capture.Id).ToHashSet();
             DesktopTests.Click(window, "RecordingButton");
             await WaitUntilAsync(() => !captures.IsRecording, cancellationToken);
             var pausedTarget = origin.Http("/while-paused");
@@ -159,11 +159,11 @@ public sealed class HttpCaptureTests
             await WaitUntilAsync(() => captures.IsRecording, cancellationToken);
             DesktopTests.Click(window, "TestCaptureButton");
             await WaitUntilAsync(
-                () => captures.Sessions.Any(item => item.Url == sampleUrl &&
+                () => captures.Requests.Any(item => item.Url == sampleUrl &&
                     !idsBeforePause.Contains(item.Capture.Id) && item.Capture.State == CaptureState.Completed),
                 cancellationToken);
-            await Assert.That(captures.Sessions.Any(item => item.Url == pausedTarget.AbsoluteUri)).IsFalse();
-            await Assert.That(captures.Sessions.Count).IsEqualTo(idsBeforePause.Count + 1);
+            await Assert.That(captures.Requests.Any(item => item.Url == pausedTarget.AbsoluteUri)).IsFalse();
+            await Assert.That(captures.Requests.Count).IsEqualTo(idsBeforePause.Count + 1);
 
             var xmlTarget = origin.Http("/echo-xml");
             byte[] xmlBody = [.. "<root><item>sample</item></root>"u8, 0x00, 0xFF];
@@ -173,9 +173,9 @@ public sealed class HttpCaptureTests
             await Assert.That((await xmlResponse.Content.ReadAsByteArrayAsync(cancellationToken)).SequenceEqual(xmlBody)).IsTrue();
 
             await WaitUntilAsync(
-                () => captures.Sessions.Any(item => item.Url == xmlTarget.AbsoluteUri && item.Capture.State == CaptureState.Completed),
+                () => captures.Requests.Any(item => item.Url == xmlTarget.AbsoluteUri && item.Capture.State == CaptureState.Completed),
                 cancellationToken);
-            list.SelectedItem = captures.Sessions.Single(item => item.Url == xmlTarget.AbsoluteUri);
+            list.SelectedItem = captures.Requests.Single(item => item.Url == xmlTarget.AbsoluteUri);
             inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorXmlTab");
             window.UpdateLayout();
 

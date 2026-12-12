@@ -57,7 +57,7 @@ public sealed class DesktopPortTests
             await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
             await Assert.That(captures.ProxyAddress).IsEqualTo($"http://127.0.0.1:{savedPort}/");
             await window.TestCaptureAsync();
-            await WaitUntilAsync(() => captures.Sessions.Count == 1 && captures.Sessions[0].Capture.State == CaptureState.Completed, cancellationToken);
+            await WaitUntilAsync(() => captures.Requests.Count == 1 && captures.Requests[0].Capture.State == CaptureState.Completed, cancellationToken);
 
             var workspace = DesktopTests.Find<TabControl>(window, "WorkspaceTabs");
             workspace.SelectedItem = DesktopTests.Find<TabItem>(workspace, "SettingsTab");
@@ -93,8 +93,8 @@ public sealed class DesktopPortTests
 
             await Assert.That(captures.Notice).IsNull();
             await window.TestCaptureAsync();
-            await WaitUntilAsync(() => captures.Sessions.Count == 2 && captures.Sessions.All(item => item.Capture.State == CaptureState.Completed), cancellationToken);
-            await Assert.That(captures.Sessions.Select(item => item.Capture.Id).Distinct().Count()).IsEqualTo(2);
+            await WaitUntilAsync(() => captures.Requests.Count == 2 && captures.Requests.All(item => item.Capture.State == CaptureState.Completed), cancellationToken);
+            await Assert.That(captures.Requests.Select(item => item.Capture.Id).Distinct().Count()).IsEqualTo(2);
 
             ApplyPort(0);
             await WaitUntilAsync(() => captures.PortError is not null, cancellationToken);

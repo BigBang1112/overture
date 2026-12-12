@@ -42,7 +42,7 @@
     <Setter Property="Foreground" Value="{DynamicResource RulesError}" />
   </Style>
 
-  <Style Selector="TextBlock.session-status.error">
+  <Style Selector="TextBlock.request-status.error">
     <Setter Property="Foreground" Value="{DynamicResource CaptureError}" />
   </Style>
   <Style Selector="Border.jump-latest">
@@ -69,29 +69,29 @@
     <Setter Property="BorderBrush" Value="{DynamicResource CaptureAccent}" />
   </Style>
 
-  <Style Selector="ListBox.session-list ListBoxItem">
+  <Style Selector="ListBox.request-list ListBoxItem">
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="BorderThickness" Value="2,0,0,0" />
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
-  <Style Selector="ListBox.session-list ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="ListBox.request-list ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource CaptureHover}" />
     <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
   </Style>
-  <Style Selector="ListBox.session-list ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="ListBox.request-list ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
     <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
   </Style>
-  <Style Selector="ListBox.session-list ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="ListBox.request-list ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
     <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CaptureAccent}" />
   </Style>
-  <Style Selector="ListBox.session-list ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="ListBox.request-list ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
   </Style>
-  <Style Selector="ListBox.session-list ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="ListBox.request-list ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
   </Style>
 </Styles>
