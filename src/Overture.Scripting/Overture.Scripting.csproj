@@ -6,6 +6,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
+    <!-- The desktop's editor compiles scripts the same way the worker does. -->
+    <InternalsVisibleTo Include="Overture.Desktop" />
     <InternalsVisibleTo Include="Overture.Tests" />
   </ItemGroup>
 </Project>

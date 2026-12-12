@@ -44,4 +44,7 @@ internal static partial class DesktopLog
 
     [LoggerMessage(13, LogLevel.Warning, "Proxy could not listen on loopback port {ProxyPort}")]
     public static partial void ProxyListenFailed(ILogger logger, int proxyPort);
+
+    [LoggerMessage(14, LogLevel.Warning, "Reading or writing the rules script failed with {ExceptionType}")]
+    public static partial void RulesStorageFailed(ILogger logger, string? exceptionType);
 }

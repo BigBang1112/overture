@@ -51,6 +51,9 @@
           <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="#1A1A1A" />
           <SolidColorBrush x:Key="TabItemHeaderForegroundSelectedPointerOver" Color="#1A1A1A" />
           <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="#1565C0" />
+          <!-- Script problems: 4.5:1 or more on surfaces, the editor and selected rows. -->
+          <SolidColorBrush x:Key="RulesError" Color="#A8201A" />
+          <SolidColorBrush x:Key="RulesWarning" Color="#8A5300" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="CaptureBackground" Color="#111111" />
@@ -97,6 +100,8 @@
           <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="#FFFFFF" />
           <SolidColorBrush x:Key="TabItemHeaderForegroundSelectedPointerOver" Color="#FFFFFF" />
           <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="#4CB7FF" />
+          <SolidColorBrush x:Key="RulesError" Color="#FFA39C" />
+          <SolidColorBrush x:Key="RulesWarning" Color="#FFC94D" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
 
@@ -132,6 +137,7 @@
       <Setter Property="MinHeight" Value="36" />
       <Setter Property="Padding" Value="10,0" />
     </Style>
+    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
     <StyleInclude Source="avares://Overture.Desktop/Styles/Workspace.axaml" />
     <StyleInclude Source="avares://Overture.Desktop/Styles/HexEditor.axaml" />
   </Application.Styles>

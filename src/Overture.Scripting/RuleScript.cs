@@ -1,7 +1,5 @@
+using System.Globalization;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Scripting;
-using Microsoft.CodeAnalysis.Scripting;
 using Overture.Contracts.Ipc.Worker;
 using Overture.Contracts.Rules;
 using Overture.Scripting.Api;
@@ -13,15 +11,6 @@ internal sealed class RuleScript
 {
     public const string RequestHook = "OnRequest";
     public const string ResponseHook = "OnResponse";
-
-    /// <summary>The C# version of rules scripts; the editor must use the same one.</summary>
-    public const LanguageVersion Language = LanguageVersion.CSharp15;
-
-    private static readonly ScriptOptions Options = ScriptOptions.Default
-        .WithLanguageVersion(Language)
-        .WithReferences(typeof(object).Assembly, typeof(Enumerable).Assembly, typeof(Uri).Assembly, typeof(Request).Assembly)
-        .WithImports("System", "System.Collections.Generic", "System.Linq", "System.Text", "Overture.Scripting.Api")
-        .WithOptimizationLevel(OptimizationLevel.Release);
 
     private readonly Action<Request>? _onRequest;
     private readonly Action<Response>? _onResponse;
@@ -40,7 +29,7 @@ internal sealed class RuleScript
     public static async Task<(RuleScript? Script, ScriptLoaded Reply)> LoadAsync(
         LoadScript load, CancellationToken cancellationToken)
     {
-        var script = CSharpScript.Create(load.Source, Options);
+        var script = RuleCompilation.Create(load.Source);
         var compiled = script.Compile(cancellationToken);
         var diagnostics = compiled
             .Where(diagnostic => !diagnostic.IsSuppressed && diagnostic.Severity >= DiagnosticSeverity.Warning)
@@ -63,7 +52,7 @@ internal sealed class RuleScript
             var trailer = "\n#line hidden\nnew System.Delegate[] { " +
                 (hasRequestHook ? $"(System.Action<Overture.Scripting.Api.Request>){RequestHook}" : "null") + ", " +
                 (hasResponseHook ? $"(System.Action<Overture.Scripting.Api.Response>){ResponseHook}" : "null") + " }";
-            runnable = CSharpScript.Create<object>(load.Source + trailer, Options);
+            runnable = RuleCompilation.Create(load.Source + trailer);
             if (runnable.Compile(cancellationToken).Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
             {
                 var expected = new List<string>();
@@ -129,11 +118,11 @@ internal sealed class RuleScript
             : ScriptDiagnosticSeverity.Warning;
         if (!diagnostic.Location.IsInSource)
         {
-            return new ScriptDiagnostic(severity, diagnostic.Id, 0, 0, diagnostic.GetMessage());
+            return new ScriptDiagnostic(severity, diagnostic.Id, 0, 0, diagnostic.GetMessage(CultureInfo.InvariantCulture));
         }
 
         var start = diagnostic.Location.GetLineSpan().StartLinePosition;
-        return new ScriptDiagnostic(severity, diagnostic.Id, start.Line + 1, start.Character + 1, diagnostic.GetMessage());
+        return new ScriptDiagnostic(severity, diagnostic.Id, start.Line + 1, start.Character + 1, diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     private RuleCompleted Run<TMessage>(long callId, TMessage message, Action<TMessage>? hook, string name)

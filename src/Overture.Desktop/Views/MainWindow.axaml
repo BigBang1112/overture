@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:capture="using:Overture.Desktop.Capture"
+        xmlns:rules="using:Overture.Desktop.Rules"
         xmlns:settings="using:Overture.Desktop.Settings"
         x:Class="Overture.Desktop.Views.MainWindow"
         x:DataType="capture:CaptureViewModel"
@@ -15,6 +16,9 @@
                 AutomationProperties.Name="Overture workspace">
       <TabItem x:Name="CaptureTab" Header="Capture">
         <capture:CaptureWorkspaceView />
+      </TabItem>
+      <TabItem x:Name="RulesTab" Header="Rules">
+        <rules:RulesWorkspaceView x:Name="RulesWorkspace" />
       </TabItem>
       <TabItem x:Name="SettingsTab" Header="Settings">
         <settings:ProxySettingsView />

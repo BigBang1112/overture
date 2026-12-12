@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:rules="using:Overture.Desktop.Rules"
+             xmlns:edit="https://github.com/avaloniaui/avaloniaedit"
+             x:Class="Overture.Desktop.Rules.RulesWorkspaceView"
+             x:DataType="rules:RulesViewModel">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="20,14,20,20">
+    <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,0,0,12">
+      <CheckBox x:Name="RunRulesBox" Content="Run rules" IsChecked="{Binding IsEnabled}"
+                AutomationProperties.HelpText="When on, the proxy runs the saved script for every request and response." />
+      <Button Grid.Column="1" x:Name="SaveRulesButton" Content="Save" Margin="16,0,0,0" HotKey="Ctrl+S"
+              Command="{Binding SaveCommand}" ToolTip.Tip="Save the script and, when rules are on, apply it (Ctrl+S)" />
+      <TextBlock Grid.Column="2" x:Name="RulesStatus" Text="{Binding StatusText}" Margin="16,0,0,0"
+                 VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                 Classes.muted="{Binding !HasStatusError}"
+                 FontWeight="{Binding HasStatusError, Converter={x:Static rules:RulesWorkspaceView.EmphasisWhen}}" />
+    </Grid>
+
+    <Border Grid.Row="1" Classes="workspace-panel" ClipToBounds="True">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="12,8" BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,0,0,1">
+          <TextBlock Classes="section-title" Text="{Binding Title}" ToolTip.Tip="{Binding FilePath}" />
+        </Border>
+        <edit:TextEditor x:Name="ScriptEditor" ShowLineNumbers="True" FontSize="13" Padding="4,6,0,6"
+                         FontFamily="{StaticResource CaptureMonospace}"
+                         HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                         AutomationProperties.Name="Rules script" />
+      </DockPanel>
+    </Border>
+
+    <Border Grid.Row="2" Classes="workspace-panel" Margin="0,12,0,0">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" x:Name="ProblemsTitle" Classes="section-title" Margin="12,8"
+                   Text="{Binding ProblemsTitle}" AutomationProperties.LiveSetting="Polite" />
+        <ListBox x:Name="ProblemList" ItemsSource="{Binding Problems}" MaxHeight="150" Background="Transparent"
+                 AutomationProperties.Name="Script problems"
+                 IsVisible="{Binding HasProblems}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="rules:ScriptProblem">
+              <Grid ColumnDefinitions="72,Auto,*">
+                <TextBlock Text="{Binding SeverityText}" FontWeight="SemiBold"
+                           Classes="problem-severity" Classes.error="{Binding IsError}" />
+                <TextBlock Grid.Column="1" Text="{Binding Location}" Classes="muted" Margin="0,0,16,0"
+                           MinWidth="150" FontFamily="{StaticResource CaptureMonospace}" />
+                <TextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

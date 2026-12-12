@@ -30,6 +30,14 @@
     <Setter Property="Padding" Value="8,0" />
   </Style>
 
+  <!-- Resolved dynamically, so the colors follow the theme when it changes. -->
+  <Style Selector="TextBlock.problem-severity">
+    <Setter Property="Foreground" Value="{DynamicResource RulesWarning}" />
+  </Style>
+  <Style Selector="TextBlock.problem-severity.error">
+    <Setter Property="Foreground" Value="{DynamicResource RulesError}" />
+  </Style>
+
   <Style Selector="GridSplitter.workspace-splitter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource CaptureControlBorder}" />

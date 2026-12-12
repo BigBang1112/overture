@@ -22,4 +22,7 @@ public static class OvertureDirectories
     }
 
     public static string CertificateAuthority => Path.Combine(Data, "ca");
+
+    /// <summary>The user's C# rules script.</summary>
+    public static string RulesScript => Path.Combine(Data, "rules.csx");
 }

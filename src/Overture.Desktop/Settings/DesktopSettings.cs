@@ -12,4 +12,7 @@ internal sealed record DesktopSettings
 
     /// <summary>Whether the user chose not to set up HTTPS inspection when first asked.</summary>
     public bool InspectionSetupDismissed { get; init; }
+
+    /// <summary>Whether the proxy runs the saved rules script.</summary>
+    public bool RulesEnabled { get; init; }
 }

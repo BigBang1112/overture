@@ -12,6 +12,7 @@ using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
+using Overture.Desktop.Rules;
 using Overture.Desktop.Settings;
 
 namespace Overture.Desktop.Views;
@@ -20,6 +21,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly CaptureViewModel _captures;
     private readonly InspectionViewModel _inspection;
+    private readonly RulesViewModel _rules;
     private readonly SettingsStore _settings;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly ILogger _logger;
@@ -55,7 +57,11 @@ public sealed partial class MainWindow : Window
             new UiCommand(() => OpenWindowsProxySettingsAsync().Forget(_logger)),
             new UiCommand(() => OpenLogFolderAsync().Forget(_logger))));
         DataContext = _captures;
+        _rules = new RulesViewModel(_settings, new RulesStore(_logger), _logger);
+        RulesWorkspace.DataContext = _rules;
     }
+
+    internal RulesViewModel Rules => _rules;
 
     /// <summary>Sends one request through the proxy to the built-in sample server and reports the outcome.</summary>
     internal async Task TestCaptureAsync()
@@ -175,6 +181,7 @@ public sealed partial class MainWindow : Window
             await using var proxy = new ProxyProcess(_logger, _childDiagnostics, port);
             _proxy = proxy;
             _inspection.Connect(proxy.SendAsync, run.Token);
+            _rules.Connect(proxy.SendAsync, run.Token);
             await proxy.ReadEventsAsync(Receive, run.Token);
             if (!run.IsCancellationRequested)
             {
@@ -194,6 +201,7 @@ public sealed partial class MainWindow : Window
             _proxy = null;
             _run = null;
             _inspection.Disconnect();
+            _rules.Disconnect();
         }
     }
 
@@ -212,6 +220,9 @@ public sealed partial class MainWindow : Window
                 break;
             case InspectionChanged changed:
                 _inspection.ApplyAsync(changed).Forget(_logger);
+                break;
+            case RulesChanged changed:
+                _rules.Apply(changed);
                 break;
         }
 
