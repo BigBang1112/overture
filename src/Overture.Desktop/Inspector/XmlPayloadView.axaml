@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:inspector="using:Overture.Desktop.Inspector"
+             x:Class="Overture.Desktop.Inspector.XmlPayloadView"
+             x:DataType="inspector:XmlBodyPreview">
+  <StackPanel Spacing="6">
+    <TextBox Classes="payload" x:Name="FormattedXml" Text="{Binding Formatted, Mode=OneWay}"
+             MinHeight="64" MaxHeight="240" AutomationProperties.Name="Formatted XML" />
+    <StackPanel Spacing="6" IsVisible="{Binding HasTrailingData}">
+      <TextBlock Classes="section-title" Text="{Binding TrailingLabel}" />
+      <TextBox Classes="payload" x:Name="TrailingXmlData" Text="{Binding TrailingData, Mode=OneWay}"
+               MaxHeight="144" AutomationProperties.Name="{Binding TrailingLabel}" />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

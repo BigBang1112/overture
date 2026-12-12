@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -151,6 +152,34 @@ public sealed class HttpCaptureTests
                 cancellationToken);
             await Assert.That(captures.Sessions.Any(item => item.Url == pausedTarget.AbsoluteUri)).IsFalse();
             await Assert.That(captures.Sessions.Count).IsEqualTo(idsBeforePause.Count + 1);
+
+            var xmlTarget = origin.Http("/echo-xml");
+            byte[] xmlBody = [.. "<root><item>sample</item></root>"u8, 0x00, 0xFF];
+            using var xmlContent = new ByteArrayContent(xmlBody);
+            xmlContent.Headers.ContentType = new MediaTypeHeaderValue("application/xml");
+            using var xmlResponse = await client.PostAsync(xmlTarget, xmlContent, cancellationToken);
+            await Assert.That((await xmlResponse.Content.ReadAsByteArrayAsync(cancellationToken)).SequenceEqual(xmlBody)).IsTrue();
+
+            await WaitUntilAsync(
+                () => captures.Sessions.Any(item => item.Url == xmlTarget.AbsoluteUri && item.Capture.State == CaptureState.Completed),
+                cancellationToken);
+            list.SelectedItem = captures.Sessions.Single(item => item.Url == xmlTarget.AbsoluteUri);
+            inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorXmlTab");
+            window.UpdateLayout();
+
+            foreach (var name in new[] { "RequestXmlPreview", "ResponseXmlPreview" })
+            {
+                var pane = DesktopTests.Find<Control>(inspectorTabs, name);
+                await Assert.That(pane.IsEffectivelyVisible).IsTrue();
+                var formatted = DesktopTests.Find<TextBox>(pane, "FormattedXml");
+                var trailing = DesktopTests.Find<TextBox>(pane, "TrailingXmlData");
+                await Assert.That(formatted.Text).Contains("<item>sample</item>");
+                await Assert.That(trailing.Text).IsEqualTo("00 FF");
+                await Assert.That(formatted.IsReadOnly && trailing.IsReadOnly).IsTrue();
+            }
+
+            await Assert.That(captures.Inspector!.RequestRaw).Contains("00 FF");
+            await Assert.That(captures.Inspector!.ResponseRaw).Contains("00 FF");
         }
         finally
         {

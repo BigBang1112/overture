@@ -112,6 +112,11 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
 
                 return;
 
+            case "/echo-xml":
+                response.ContentType = "application/xml";
+                await request.Body.CopyToAsync(response.Body, context.RequestAborted);
+                return;
+
             case "/header":
                 var value = request.Headers[EchoedHeader].ToString();
                 response.Headers[EchoedResponseHeader] = value;

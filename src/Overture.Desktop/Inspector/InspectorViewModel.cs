@@ -28,6 +28,12 @@ internal sealed class InspectorViewModel
         ResponseJson = tunneled ? "Tunneled traffic is encrypted, so there is no JSON to show." : DescribeJson(response, "response");
         HasRequestJson = request.Json is not null;
         HasResponseJson = !tunneled && response.Json is not null;
+        RequestXml = request.Xml;
+        ResponseXml = tunneled ? null : response.Xml;
+        RequestXmlNotice = DescribeXml(request.Xml, capture.RequestBody, "request");
+        ResponseXmlNotice = tunneled
+            ? "Tunneled traffic is encrypted, so there is no XML to show."
+            : DescribeXml(response.Xml, capture.ResponseBody, "response");
         Fields = BuildFields(capture, request, response);
     }
 
@@ -58,6 +64,18 @@ internal sealed class InspectorViewModel
     public bool HasRequestJson { get; }
 
     public bool HasResponseJson { get; }
+
+    public XmlBodyPreview? RequestXml { get; }
+
+    public XmlBodyPreview? ResponseXml { get; }
+
+    public bool HasRequestXml => RequestXml?.Formatted is not null;
+
+    public bool HasResponseXml => ResponseXml?.Formatted is not null;
+
+    public string RequestXmlNotice { get; }
+
+    public string ResponseXmlNotice { get; }
 
     public static InspectorViewModel Create(CapturedExchange capture)
     {
@@ -117,6 +135,18 @@ internal sealed class InspectorViewModel
         }
 
         return $"The {side} has no JSON body.";
+    }
+
+    private static string DescribeXml(XmlBodyPreview? xml, CapturedBody? body, string side)
+    {
+        if (xml is null)
+        {
+            return $"The {side} has no XML body.";
+        }
+
+        return body is { IsTruncated: true } or { IsComplete: false }
+            ? $"The {side} preview doesn't contain a complete XML document. See Raw for the captured data."
+            : $"The {side} XML couldn't be formatted. See Raw for the captured data.";
     }
 
     private static List<InspectorField> BuildFields(CapturedExchange capture, BodyPreview request, BodyPreview response)

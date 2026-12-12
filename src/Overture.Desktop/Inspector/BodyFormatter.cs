@@ -58,13 +58,22 @@ internal static class BodyFormatter
 
         MediaTypeHeaderValue.TryParse(FindHeader(headers, "Content-Type"), out var contentType);
         var mediaType = contentType?.MediaType?.ToLowerInvariant();
+        var encoding = GetEncoding(contentType?.CharSet);
+        var declaredXml = mediaType is "application/xml" or "text/xml" ||
+            mediaType?.EndsWith("+xml", StringComparison.Ordinal) == true;
+        if (mediaType != "text/html" &&
+            XmlBodyFormatter.Inspect(bytes, encoding, declaredXml, hasCharset: contentType?.CharSet is not null) is { } xml)
+        {
+            return new BodyPreview(xml.RawText, null, Join(notes), LooksLikeJson: false, Xml: xml);
+        }
+
         if (!IsText(mediaType, bytes))
         {
             notes.Add($"Binary body ({mediaType ?? "unknown type"}), not shown as text.");
             return new BodyPreview(null, null, Join(notes), LooksLikeJson: false);
         }
 
-        var text = GetEncoding(contentType?.CharSet).GetString(bytes);
+        var text = encoding.GetString(bytes);
         var looksLikeJson = mediaType?.Contains("json", StringComparison.Ordinal) == true ||
             text.TrimStart() is ['{' or '[', ..];
         var json = looksLikeJson ? TryFormatJson(text) : null;

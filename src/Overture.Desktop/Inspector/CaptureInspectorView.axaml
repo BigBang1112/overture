@@ -93,6 +93,44 @@
                            IsVisible="{Binding !HasResponseJson}" />
               </Grid>
             </TabItem>
+            <TabItem x:Name="InspectorXmlTab" Header="XML">
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="12">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="section-title" Text="Request" />
+                    <TextBlock Classes="muted" Text="{Binding RequestXmlNotice}" TextWrapping="Wrap"
+                               IsVisible="{Binding !HasRequestXml}" />
+                    <TextBlock Classes="muted" Text="{Binding RequestNote}" TextWrapping="Wrap">
+                      <TextBlock.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                          <Binding Path="HasRequestXml" />
+                          <Binding Path="RequestNote" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                        </MultiBinding>
+                      </TextBlock.IsVisible>
+                    </TextBlock>
+                    <Panel IsVisible="{Binding HasRequestXml}">
+                      <inspector:XmlPayloadView x:Name="RequestXmlPreview" DataContext="{Binding RequestXml}" />
+                    </Panel>
+                  </StackPanel>
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="section-title" Text="Response" />
+                    <TextBlock Classes="muted" Text="{Binding ResponseXmlNotice}" TextWrapping="Wrap"
+                               IsVisible="{Binding !HasResponseXml}" />
+                    <TextBlock Classes="muted" Text="{Binding ResponseNote}" TextWrapping="Wrap">
+                      <TextBlock.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                          <Binding Path="HasResponseXml" />
+                          <Binding Path="ResponseNote" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                        </MultiBinding>
+                      </TextBlock.IsVisible>
+                    </TextBlock>
+                    <Panel IsVisible="{Binding HasResponseXml}">
+                      <inspector:XmlPayloadView x:Name="ResponseXmlPreview" DataContext="{Binding ResponseXml}" />
+                    </Panel>
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
           </TabControl>
         </Grid>
       </Panel>
