@@ -13,15 +13,20 @@
   <Border Classes="workspace-panel" ClipToBounds="True" Container.Name="sessions" Container.Sizing="Width">
     <Grid RowDefinitions="Auto,Auto,*,Auto">
       <StackPanel Margin="12,11,12,10" Spacing="8">
-        <TextBlock Classes="pane-title" Text="Sessions" />
-        <TextBox x:Name="FilterBox" Text="{Binding FilterText}"
-                 PlaceholderText="Filter sessions…"
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="pane-title" Text="Sessions" VerticalAlignment="Center" />
+          <Button Grid.Column="1" x:Name="ClearSessionsButton" Content="Clear" IsEnabled="{Binding HasSessions}"
+                  ToolTip.Tip="Remove all sessions from the list. Recording continues."
+                  AutomationProperties.HelpText="Removes all sessions from the list. Recording continues." />
+        </Grid>
+        <TextBox x:Name="FilterBox" Classes="clearButton" Text="{Binding FilterText}"
+                 PlaceholderText="Filter by method, URL, or status…"
                  AutomationProperties.Name="Filter captures" />
       </StackPanel>
 
       <Border Grid.Row="1" Padding="12,7" Background="{DynamicResource CaptureBackground}"
               BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,1">
-        <Grid ColumnDefinitions="56,*,48,Auto" ColumnSpacing="8">
+        <Grid ColumnDefinitions="56,*,60,Auto" ColumnSpacing="8">
           <TextBlock Text="Method" FontWeight="SemiBold" />
           <TextBlock Grid.Column="1" Text="URL" FontWeight="SemiBold" />
           <TextBlock Grid.Column="2" Text="Status" FontWeight="SemiBold" TextAlignment="Right" />
@@ -36,11 +41,12 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="capture:SessionViewModel">
             <Border Padding="10,8,12,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">
-              <Grid ColumnDefinitions="56,*,48,Auto" ColumnSpacing="8"
+              <Grid ColumnDefinitions="56,*,60,Auto" ColumnSpacing="8"
                     TextElement.FontFamily="{StaticResource CaptureMonospace}">
                 <TextBlock Text="{Binding Method}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
-                <TextBlock Grid.Column="2" Text="{Binding StatusText}" TextAlignment="Right" />
+                <TextBlock Grid.Column="2" Text="{Binding StatusText}" TextAlignment="Right"
+                           Classes="session-status" Classes.error="{Binding IsError}" />
                 <TextBlock Grid.Column="3" Classes="session-time" Width="62" Text="{Binding DurationText}" TextAlignment="Right"
                            TextTrimming="CharacterEllipsis" />
               </Grid>
@@ -52,8 +58,16 @@
       <TextBlock Grid.Row="2" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center"
                  Margin="20" TextWrapping="Wrap" TextAlignment="Center" IsHitTestVisible="False"
                  Classes="muted" Text="{Binding EmptyText}" />
-      <TextBlock Grid.Row="3" Margin="12,6" Classes="muted" Text="{Binding DiscardedNotice}"
-                 IsVisible="{Binding DiscardedNotice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <Border Grid.Row="2" Classes="jump-latest" IsVisible="{Binding #JumpToLatestButton.IsVisible}"
+              HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14">
+        <Button x:Name="JumpToLatestButton" Classes="accent jump-latest" IsVisible="False"
+                ToolTip.Tip="Scroll to the newest session and keep following new ones" />
+      </Border>
+      <Border Grid.Row="3" Padding="12,6" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,1,0,0"
+              IsVisible="{Binding HasSessions}">
+        <TextBlock x:Name="SessionSummary" Classes="muted" Text="{Binding SummaryText}"
+                   ToolTip.Tip="{Binding SummaryTip}" TextTrimming="CharacterEllipsis" />
+      </Border>
     </Grid>
   </Border>
 </UserControl>

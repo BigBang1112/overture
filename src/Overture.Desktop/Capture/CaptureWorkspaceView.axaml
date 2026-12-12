@@ -61,7 +61,7 @@
         <ColumnDefinition Width="12" />
         <ColumnDefinition Width="2*" MinWidth="318" />
       </Grid.ColumnDefinitions>
-      <capture:SessionListView />
+      <capture:SessionListView x:Name="SessionListPane" OpenRequested="OnSessionOpenRequested" />
       <GridSplitter Grid.Column="1" Classes="workspace-splitter" ResizeDirection="Columns"
                     ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch"
                     KeyboardIncrement="16" AutomationProperties.Name="Resize sessions and inspector" />

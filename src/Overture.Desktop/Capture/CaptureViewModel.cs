@@ -22,6 +22,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     private long _discarded;
     private long _idOffset;
     private long _lastId;
+    private long _clearedThrough;
     private string? _listenFailure;
 
     public CaptureViewModel(InspectionViewModel inspection, CaptureCommands? commands = null)
@@ -33,7 +34,10 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>The sessions that match the filter, newest first.</summary>
+    /// <summary>Raised when a new capture joins <see cref="Sessions"/>, so the list can follow or count it.</summary>
+    public event EventHandler<SessionViewModel>? SessionAdded;
+
+    /// <summary>The sessions that match the filter, oldest first, so new captures never move the rows above them.</summary>
     public ReadOnlyObservableCollection<SessionViewModel> Sessions { get; }
 
     public string ProxyHost { get; } = IPAddress.Loopback.ToString();
@@ -143,9 +147,38 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         ? "Set your client's HTTP proxy to the address above, or select Test capture."
         : "No captures match the filter.";
 
-    public string? DiscardedNotice => _discarded == 0
-        ? null
-        : string.Create(CultureInfo.CurrentCulture, $"Captures discarded: {_discarded}");
+    public bool HasSessions => _all.Count > 0;
+
+    /// <summary>How many sessions are listed, and how many were discarded to stay within the capture limits.</summary>
+    public string SummaryText
+    {
+        get
+        {
+            var count = FilterText.Length == 0
+                ? string.Create(CultureInfo.CurrentCulture, $"{_all.Count} {(_all.Count == 1 ? "session" : "sessions")}")
+                : string.Create(CultureInfo.CurrentCulture, $"{_visible.Count} of {_all.Count} sessions");
+            return _discarded == 0
+                ? count
+                : string.Create(CultureInfo.CurrentCulture, $"{count} · {_discarded} discarded");
+        }
+    }
+
+    public string SummaryTip => string.Create(
+        CultureInfo.CurrentCulture,
+        $"Overture keeps the newest {SessionLimit} sessions, up to {RetainedBytesLimit / (1024 * 1024)} MB, and always keeps the selected one. Older sessions are discarded, and so are captures that arrive faster than the app can show them.");
+
+    /// <summary>Removes every session. Snapshots of exchanges still in progress are ignored when they arrive.</summary>
+    public void Clear()
+    {
+        _clearedThrough = _lastId;
+        SelectedSession = null;
+        _all.Clear();
+        _byId.Clear();
+        _visible.Clear();
+        _retainedBytes = 0;
+        _discarded = 0;
+        NotifyCounts();
+    }
 
     public void Apply(ProxyEvent message)
     {
@@ -170,7 +203,11 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             case CapturedExchange capture:
                 // Each proxy run numbers captures from the start, so earlier runs' captures keep their own ids.
                 _lastId = Math.Max(_lastId, capture.Id + _idOffset);
-                Upsert(capture with { Id = capture.Id + _idOffset });
+                if (capture.Id + _idOffset > _clearedThrough)
+                {
+                    Upsert(capture with { Id = capture.Id + _idOffset });
+                }
+
                 break;
 
             case CapturesDropped dropped:
@@ -205,16 +242,26 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     private void Upsert(CapturedExchange capture)
     {
-        var wasEmpty = IsEmpty;
         if (_byId.TryGetValue(capture.Id, out var existing))
         {
             var wasVisible = existing.Matches(FilterText);
             _retainedBytes -= existing.RetainedBytes;
             existing.Update(capture);
             _retainedBytes += existing.RetainedBytes;
-            if (existing.Matches(FilterText) != wasVisible)
+
+            // Only this row joins or leaves the list, so the rest keep their place on screen.
+            var isVisible = existing.Matches(FilterText);
+            if (isVisible && !wasVisible)
             {
-                Refilter();
+                _visible.Insert(PositionOf(_visible, existing), existing);
+            }
+            else if (!isVisible && wasVisible)
+            {
+                _visible.Remove(existing);
+                if (ReferenceEquals(existing, SelectedSession))
+                {
+                    SelectedSession = null;
+                }
             }
 
             if (ReferenceEquals(existing, SelectedSession))
@@ -225,37 +272,43 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         else
         {
             var session = new SessionViewModel(capture);
-            _all.Insert(0, session);
+            _all.Insert(PositionOf(_all, session), session);
             _byId.Add(capture.Id, session);
             _retainedBytes += session.RetainedBytes;
             if (session.Matches(FilterText))
             {
-                _visible.Insert(0, session);
+                _visible.Insert(PositionOf(_visible, session), session);
+                SessionAdded?.Invoke(this, session);
             }
         }
 
         Evict();
-        if (wasEmpty != IsEmpty)
-        {
-            Notify(nameof(IsEmpty), nameof(EmptyText));
-        }
+        NotifyCounts();
     }
 
+    /// <summary>Where a session goes to keep the list in capture order; almost always the end.</summary>
+    private static int PositionOf(IList<SessionViewModel> sessions, SessionViewModel session)
+    {
+        var index = sessions.Count;
+        while (index > 0 && sessions[index - 1].Capture.Id > session.Capture.Id)
+        {
+            index--;
+        }
+
+        return index;
+    }
+
+    /// <summary>Discards the oldest sessions over the limits, keeping the selected one.</summary>
     private void Evict()
     {
         var evicted = 0;
         while (_all.Count > 1 && (_all.Count > SessionLimit || _retainedBytes > RetainedBytesLimit))
         {
-            var oldest = _all[^1];
-            _all.RemoveAt(_all.Count - 1);
+            var oldest = ReferenceEquals(_all[0], SelectedSession) ? _all[1] : _all[0];
+            _all.Remove(oldest);
             _byId.Remove(oldest.Capture.Id);
             _visible.Remove(oldest);
             _retainedBytes -= oldest.RetainedBytes;
-            if (ReferenceEquals(oldest, SelectedSession))
-            {
-                SelectedSession = null;
-            }
-
             evicted++;
         }
 
@@ -278,13 +331,18 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         }
 
         SelectedSession = selected is not null && _visible.Contains(selected) ? selected : null;
-        Notify(nameof(IsEmpty), nameof(EmptyText));
+        NotifyCounts();
+    }
+
+    private void NotifyCounts()
+    {
+        Notify(nameof(IsEmpty), nameof(EmptyText), nameof(HasSessions), nameof(SummaryText));
     }
 
     private void CountDiscarded(long count)
     {
         _discarded += count;
-        Notify(nameof(DiscardedNotice));
+        Notify(nameof(SummaryText));
     }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string property = "")

@@ -42,6 +42,19 @@
     <Setter Property="Foreground" Value="{DynamicResource RulesError}" />
   </Style>
 
+  <Style Selector="TextBlock.session-status.error">
+    <Setter Property="Foreground" Value="{DynamicResource CaptureError}" />
+  </Style>
+  <Style Selector="Border.jump-latest">
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="BoxShadow" Value="0 2 8 0 #40000000" />
+  </Style>
+  <Style Selector="Button.jump-latest">
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Padding" Value="16,7" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
   <Style Selector="GridSplitter.workspace-splitter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource CaptureControlBorder}" />

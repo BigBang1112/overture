@@ -23,6 +23,9 @@ internal sealed class SessionViewModel(CapturedExchange capture) : INotifyProper
         _ => "…"
     };
 
+    /// <summary>Whether the exchange failed or its status is 400 or above, which the list shows in the error color.</summary>
+    public bool IsError => Capture is { State: CaptureState.Failed } or { StatusCode: >= 400 };
+
     public string DurationText => Capture.Timings.TotalMilliseconds is { } total
         ? InspectorViewModel.FormatDuration(total)
         : "…";

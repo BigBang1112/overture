@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -61,6 +62,7 @@ public sealed partial class MainWindow : Window
         DataContext = _captures;
         _rules = new RulesViewModel(_settings, new RulesStore(_logger), _logger);
         RulesWorkspace.DataContext = _rules;
+        KeyDown += OnWindowKeyDown;
     }
 
     internal RulesViewModel Rules => _rules;
@@ -334,6 +336,17 @@ public sealed partial class MainWindow : Window
     private void ToggleRecording()
     {
         SetRecordingAsync(!_captures.IsRecording).Forget(_logger);
+    }
+
+    /// <summary>The command key and F (Ctrl+F, or Cmd+F on macOS) filters sessions in the Capture workspace.</summary>
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        var commandKey = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
+        if (e.Key == Key.F && e.KeyModifiers == commandKey && WorkspaceTabs.SelectedItem == CaptureTab)
+        {
+            CaptureWorkspace.FocusFilter();
+            e.Handled = true;
+        }
     }
 
     private void ShowSettings()

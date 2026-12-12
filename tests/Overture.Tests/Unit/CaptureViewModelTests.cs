@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
@@ -57,6 +58,102 @@ public sealed class CaptureViewModelTests
         await Assert.That(view.HasInspector).IsFalse();
     }
 
+    [Test]
+    public async Task Apply_NewCaptures_ListsOldestFirst()
+    {
+        // Arrange
+        var view = CreateView();
+
+        // Act
+        view.Apply(CreateCapture(1));
+        view.Apply(CreateCapture(2));
+        view.Apply(CreateCapture(3));
+
+        // Assert
+        await Assert.That(Ids(view)).IsEqualTo("1,2,3");
+    }
+
+    [Test]
+    public async Task Apply_UpdateStopsMatchingFilter_RemovesOnlyThatRow()
+    {
+        // Arrange
+        var view = CreateView();
+        view.Apply(CreateCapture(1));
+        view.Apply(CreateCapture(2));
+        view.Apply(CreateCapture(3));
+        view.FilterText = "…";
+        var changes = new List<NotifyCollectionChangedAction>();
+        ((INotifyCollectionChanged)view.Sessions).CollectionChanged += (_, e) => changes.Add(e.Action);
+
+        // Act
+        view.Apply(CreateCapture(2) with { State = CaptureState.Completed, StatusCode = 200 });
+
+        // Assert
+        await Assert.That(changes).IsEquivalentTo(new[] { NotifyCollectionChangedAction.Remove });
+        await Assert.That(Ids(view)).IsEqualTo("1,3");
+    }
+
+    [Test]
+    public async Task Apply_SelectedSessionIsOldestOverLimit_KeepsSelectedSession()
+    {
+        // Arrange
+        var view = CreateView();
+        view.Apply(CreateCapture(1));
+        var selected = view.Sessions.Single();
+        view.SelectedSession = selected;
+
+        // Act
+        for (var id = 2; id <= CaptureViewModel.SessionLimit + 1; id++)
+        {
+            view.Apply(CreateCapture(id));
+        }
+
+        // Assert
+        await Assert.That(view.Sessions.Count).IsEqualTo(CaptureViewModel.SessionLimit);
+        await Assert.That(ReferenceEquals(view.Sessions[0], selected)).IsTrue();
+        await Assert.That(view.Sessions[1].Capture.Id).IsEqualTo(3);
+        await Assert.That(view.SummaryText).IsEqualTo($"{CaptureViewModel.SessionLimit} sessions · 1 discarded");
+    }
+
+    [Test]
+    public async Task Clear_ThenSnapshotOfEarlierCapture_IgnoresSnapshot()
+    {
+        // Arrange
+        var view = CreateView();
+        view.Apply(CreateCapture(1));
+        view.SelectedSession = view.Sessions.Single();
+
+        // Act
+        view.Clear();
+        view.Apply(CreateCapture(1) with { State = CaptureState.Completed, StatusCode = 200 });
+        view.Apply(CreateCapture(2));
+
+        // Assert
+        await Assert.That(Ids(view)).IsEqualTo("2");
+        await Assert.That(view.SelectedSession).IsNull();
+        await Assert.That(view.SummaryText).IsEqualTo("1 session");
+    }
+
+    [Test]
+    public async Task SummaryText_FilterApplied_CountsVisibleOfTotal()
+    {
+        // Arrange
+        var view = CreateView();
+        view.Apply(CreateCapture(1));
+        view.Apply(CreateCapture(2) with { Url = "http://other.test/" });
+
+        // Act
+        view.FilterText = "other";
+
+        // Assert
+        await Assert.That(view.SummaryText).IsEqualTo("1 of 2 sessions");
+    }
+
+    private static string Ids(CaptureViewModel view)
+    {
+        return string.Join(',', view.Sessions.Select(session => session.Capture.Id));
+    }
+
     private static CaptureViewModel CreateView()
     {
         var logger = NullLogger.Instance;
@@ -65,11 +162,11 @@ public sealed class CaptureViewModelTests
         return new CaptureViewModel(inspection);
     }
 
-    private static CapturedExchange CreateCapture()
+    private static CapturedExchange CreateCapture(long id = 1)
     {
         return new CapturedExchange
         {
-            Id = 1,
+            Id = id,
             Kind = CaptureKind.Http,
             State = CaptureState.InProgress,
             StartedAt = DateTimeOffset.UnixEpoch,

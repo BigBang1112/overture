@@ -18,9 +18,9 @@ internal static class DesktopTests
     /// </summary>
     public const string Key = "desktop";
 
-    public static void Click(Window window, string name)
+    public static void Click(Control root, string name)
     {
-        var button = Find<Button>(window, name);
+        var button = Find<Button>(root, name);
         if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled)
         {
             throw new InvalidOperationException($"{name} can't be clicked.");

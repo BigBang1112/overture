@@ -4,6 +4,7 @@ using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Styling;
 using AvaloniaHex.Rendering;
@@ -130,11 +131,19 @@ public sealed class HttpCaptureTests
             var compactPanes = DesktopTests.Find<TabStrip>(window, "CompactPaneSelector");
             await WaitUntilAsync(() => compactPanes.IsEffectivelyVisible && !responseJson.IsEffectivelyVisible, cancellationToken);
             await Assert.That(list.IsEffectivelyVisible).IsTrue();
-            compactPanes.SelectedIndex = 1;
+            // Enter opens the selected session in the inspector; the find key goes back to the filter.
+            list.ContainerFromItem(selected)!.Focus();
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             window.UpdateLayout();
             await WaitUntilAsync(() => responseJson.IsEffectivelyVisible && !list.IsEffectivelyVisible, cancellationToken);
+            await Assert.That(compactPanes.SelectedIndex).IsEqualTo(1);
             var inspectorPane = DesktopTests.Find<Control>(window, "CaptureInspectorPane");
             await Assert.That(inspectorPane.Bounds.Width).IsGreaterThan(window.ClientSize.Width / 2);
+            window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
+            window.UpdateLayout();
+            await WaitUntilAsync(() => list.IsEffectivelyVisible && filter.IsFocused, cancellationToken);
+            compactPanes.SelectedIndex = 1;
+            window.UpdateLayout();
             window.Width = 1200;
             window.Height = 760;
             window.UpdateLayout();

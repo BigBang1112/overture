@@ -15,7 +15,7 @@
     <TabControl x:Name="WorkspaceTabs" Classes="workspace-navigation"
                 AutomationProperties.Name="Overture workspace">
       <TabItem x:Name="CaptureTab" Header="Capture">
-        <capture:CaptureWorkspaceView />
+        <capture:CaptureWorkspaceView x:Name="CaptureWorkspace" />
       </TabItem>
       <TabItem x:Name="RulesTab" Header="Rules">
         <rules:RulesWorkspaceView x:Name="RulesWorkspace" />
