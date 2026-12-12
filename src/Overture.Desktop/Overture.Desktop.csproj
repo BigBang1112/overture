@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets/Overture.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
   <ItemGroup>
+    <AvaloniaResource Include="Assets/Overture.ico" />
     <AvaloniaResource Include="Assets/Fonts/*.ttf" />
     <None Include="Assets/Fonts/*-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

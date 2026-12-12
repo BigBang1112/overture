@@ -5,6 +5,7 @@
         x:Class="Overture.Desktop.Views.MainWindow"
         x:DataType="capture:CaptureViewModel"
         Title="Overture"
+        Icon="/Assets/Overture.ico"
         Width="1200" Height="760"
         MinWidth="640" MinHeight="460"
         Background="{DynamicResource CaptureBackground}"
