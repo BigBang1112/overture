@@ -8,6 +8,9 @@ public enum AgentErrorCode
     /// <summary>The desktop isn't running, so the helper couldn't connect.</summary>
     DesktopNotRunning,
 
+    /// <summary>The desktop accepted the connection but didn't answer in time.</summary>
+    NoAnswer,
+
     /// <summary>The user hasn't let agents see captures.</summary>
     AccessOff,
 

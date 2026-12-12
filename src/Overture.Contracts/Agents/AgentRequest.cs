@@ -13,4 +13,5 @@ namespace Overture.Contracts.Agents;
 [JsonDerivedType(typeof(GetCaptureRequest), "get-capture")]
 [JsonDerivedType(typeof(SetRecordingRequest), "set-recording")]
 [JsonDerivedType(typeof(ShowCaptureRequest), "show-capture")]
+[JsonDerivedType(typeof(ActivateRequest), "activate")]
 public abstract record AgentRequest;

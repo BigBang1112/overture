@@ -127,6 +127,8 @@ public sealed class RulesWorkspaceTests
     private static async Task<bool> VerifyAsync(LoopbackOrigin origin, CancellationToken cancellationToken)
     {
         var window = new MainWindow(new FakeCertificateTrust());
+        var closed = new TaskCompletionSource();
+        window.Closed += (_, _) => closed.TrySetResult();
         var captures = (Desktop.Capture.CaptureViewModel)window.DataContext!;
         var rules = window.Rules;
         window.Show();
@@ -216,6 +218,8 @@ public sealed class RulesWorkspaceTests
             window.Close();
         }
 
+        // The window closes once the proxy has stopped; until then its agent endpoint still listens.
+        await closed.Task.WaitAsync(cancellationToken);
         return true;
     }
 }

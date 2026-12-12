@@ -53,4 +53,10 @@ internal static partial class DesktopLog
 
     [LoggerMessage(16, LogLevel.Debug, "An agent connection ended early with {ExceptionType}")]
     public static partial void AgentExchangeFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(17, LogLevel.Information, "Another Overture app is running, so this one brought it to the front and exited")]
+    public static partial void HandedOverToRunningDesktop(ILogger logger);
+
+    [LoggerMessage(18, LogLevel.Warning, "Another Overture app holds the lock but didn't come to the front ({Reason}), so this one exited")]
+    public static partial void RunningDesktopDidNotAnswer(ILogger logger, string reason);
 }

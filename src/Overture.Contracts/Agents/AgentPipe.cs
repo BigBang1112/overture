@@ -3,7 +3,9 @@ using System.Text;
 
 namespace Overture.Contracts.Agents;
 
-/// <summary>Where the desktop listens for the <c>overture mcp</c> helper.</summary>
+/// <summary>
+/// Where the desktop listens for the <c>overture mcp</c> helper, and for a second Overture app that hands over to it.
+/// </summary>
 public static class AgentPipe
 {
     /// <summary>The version of the agent channel's messages; the desktop refuses helpers of another version.</summary>

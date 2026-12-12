@@ -37,7 +37,7 @@ public sealed class AgentMcpTests
 
         await using var client = await StartHelperAsync(timeout.Token);
 
-        // Every tool is read-only, and without the app the helper says so instead of failing.
+        // Three tools only read, and without the app the helper says so instead of failing.
         var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
         await Assert.That(tools.Select(tool => tool.Name))
             .IsEquivalentTo(["get_capture_status", "list_captures", "get_capture", "set_recording", "show_capture"]);

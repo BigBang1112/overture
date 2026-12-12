@@ -7,7 +7,8 @@ namespace Overture.Desktop.Agents;
 
 /// <summary>
 /// Listens for the <c>overture mcp</c> helper on a pipe only the current user can open. Each connection brings a
-/// hello and one request; the desktop answers and closes it.
+/// hello and one request; the desktop answers and closes it. The pipe work stays off the UI thread, which only the
+/// handler uses, so the pipe closes even after the UI thread has stopped.
 /// </summary>
 internal sealed class AgentEndpoint(Func<AgentRequest, CancellationToken, Task<AgentReply>> handle, ILogger logger)
 {
@@ -23,7 +24,7 @@ internal sealed class AgentEndpoint(Func<AgentRequest, CancellationToken, Task<A
             try
             {
                 pipe = CreatePipe(name);
-                await pipe.WaitForConnectionAsync(cancellationToken);
+                await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
 
                 // The connection now belongs to ServeAsync, which closes it.
                 ServeAsync(pipe, cancellationToken).Forget(logger);
@@ -56,14 +57,14 @@ internal sealed class AgentEndpoint(Func<AgentRequest, CancellationToken, Task<A
 
     private async Task ServeAsync(NamedPipeServerStream pipe, CancellationToken cancellationToken)
     {
-        await using (pipe)
+        await using (pipe.ConfigureAwait(false))
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(ExchangeTimeout);
             var token = timeout.Token;
             try
             {
-                if (await ProxyFraming.ReadAsync<AgentRequest>(pipe, token) is not AgentHello hello)
+                if (await ProxyFraming.ReadAsync<AgentRequest>(pipe, token).ConfigureAwait(false) is not AgentHello hello)
                 {
                     return;
                 }
@@ -75,18 +76,18 @@ internal sealed class AgentEndpoint(Func<AgentRequest, CancellationToken, Task<A
                         new AgentError(
                             AgentErrorCode.VersionMismatch,
                             $"This overture helper speaks version {hello.ProtocolVersion} of the agent channel, but the running Overture app speaks version {AgentPipe.ProtocolVersion}. Use the helper that comes with the app."),
-                        token);
+                        token).ConfigureAwait(false);
                     return;
                 }
 
-                await ProxyFraming.WriteAsync<AgentReply>(pipe, new AgentWelcome(AgentPipe.ProtocolVersion), token);
-                if (await ProxyFraming.ReadAsync<AgentRequest>(pipe, token) is not { } request)
+                await ProxyFraming.WriteAsync<AgentReply>(pipe, new AgentWelcome(AgentPipe.ProtocolVersion), token).ConfigureAwait(false);
+                if (await ProxyFraming.ReadAsync<AgentRequest>(pipe, token).ConfigureAwait(false) is not { } request)
                 {
                     return;
                 }
 
-                var reply = await handle(request, token);
-                await ProxyFraming.WriteAsync(pipe, reply, token);
+                var reply = await handle(request, token).ConfigureAwait(false);
+                await ProxyFraming.WriteAsync(pipe, reply, token).ConfigureAwait(false);
             }
             catch (Exception exception) when (
                 exception is IOException or InvalidDataException or JsonException or NotSupportedException ||

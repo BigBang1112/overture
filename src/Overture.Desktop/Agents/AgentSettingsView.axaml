@@ -9,11 +9,11 @@
       <TextBlock Classes="muted" TextWrapping="Wrap"
                  Text="AI agents can read captures through Overture's MCP helper. Choose what they can see; a change applies to their next request." />
       <StackPanel Spacing="2">
-        <RadioButton x:Name="AgentAccessNone" GroupName="AgentAccess" IsChecked="{Binding IsNone}"
+        <RadioButton x:Name="AgentAccessNone" IsChecked="{Binding IsNone}"
                      Content="Nothing" />
-        <RadioButton x:Name="AgentAccessShared" GroupName="AgentAccess" IsChecked="{Binding IsShared}"
+        <RadioButton x:Name="AgentAccessShared" IsChecked="{Binding IsShared}"
                      Content="Only requests I share" />
-        <RadioButton x:Name="AgentAccessAll" GroupName="AgentAccess" IsChecked="{Binding IsAll}"
+        <RadioButton x:Name="AgentAccessAll" IsChecked="{Binding IsAll}"
                      Content="All requests" />
       </StackPanel>
       <StackPanel Spacing="4" IsVisible="{Binding IsAll}" Margin="28,0,0,0">

@@ -44,6 +44,9 @@ public sealed partial class MainWindow : Window
     private bool _confirmingClose;
     private bool _rulesSettled;
 
+    /// <summary>The state to return to from minimized: normal, maximized, or full screen.</summary>
+    private WindowState _restoredState = WindowState.Normal;
+
     public MainWindow()
         : this(null)
     {
@@ -85,7 +88,9 @@ public sealed partial class MainWindow : Window
         var agents = new AgentService(
             _captures, _settings, _sharing.CreateRedactor, new AgentActions(SetRecordingForAgentAsync, ShowCapture), activity);
         _agentEndpoint = new AgentEndpoint(
-            (request, cancellationToken) => Dispatcher.UIThread.InvokeAsync(() => agents.HandleAsync(request, cancellationToken)),
+            (request, cancellationToken) => Dispatcher.UIThread.InvokeAsync(() => request is ActivateRequest
+                ? Task.FromResult<AgentReply>(BringToFront())
+                : agents.HandleAsync(request, cancellationToken)),
             _logger);
         DataContext = _captures;
         _rules = new RulesViewModel(_settings, new RulesStore(_logger), _logger);
@@ -157,6 +162,15 @@ public sealed partial class MainWindow : Window
         {
             CaptureAsync(_shutdown.Token).Forget(_logger);
             _agentEndpoint.RunAsync(_agentsStop.Token).Forget(_logger);
+        }
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && change.GetNewValue<WindowState>() is var state and not WindowState.Minimized)
+        {
+            _restoredState = state;
         }
     }
 
@@ -395,6 +409,18 @@ public sealed partial class MainWindow : Window
 
         await proxy.SendAsync(new SetRecording(isRecording), cancellationToken);
         return true;
+    }
+
+    /// <summary>Brings the window to the front when the user starts Overture again.</summary>
+    private AgentDone BringToFront()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = _restoredState;
+        }
+
+        Activate();
+        return new AgentDone("Overture is in front.");
     }
 
     /// <summary>Selects a request for an agent, in the Capture workspace.</summary>

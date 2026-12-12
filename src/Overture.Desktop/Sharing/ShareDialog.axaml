@@ -12,9 +12,9 @@
     <TextBlock x:Name="ShareHeading" Classes="section-title" TextWrapping="Wrap" />
     <StackPanel Grid.Row="1" Spacing="2">
       <TextBlock Text="Agents see" Margin="0,0,0,2" />
-      <RadioButton x:Name="ShareSummary" GroupName="ShareDetail" Content="Method, URL, status, and timings" />
-      <RadioButton x:Name="ShareHeaders" GroupName="ShareDetail" Content="Those and the headers" />
-      <RadioButton x:Name="ShareBodies" GroupName="ShareDetail" Content="Those, the headers, and text bodies up to 16 KB" />
+      <RadioButton x:Name="ShareSummary" Content="Method, URL, status, and timings" />
+      <RadioButton x:Name="ShareHeaders" Content="Those and the headers" />
+      <RadioButton x:Name="ShareBodies" Content="Those, the headers, and text bodies up to 16 KB" />
     </StackPanel>
     <StackPanel Grid.Row="2" x:Name="AccessOffPanel" Spacing="4" IsVisible="False">
       <TextBlock TextWrapping="Wrap"

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Microsoft.Extensions.Logging.Abstractions;
+using Overture.Contracts;
 using Overture.Desktop.Logging;
 using Overture.Desktop.Views;
 
@@ -12,6 +13,7 @@ public sealed partial class App : Application
 {
     private FileLoggerProvider? _logProvider;
     private ILoggerFactory? _loggerFactory;
+    private DesktopLock? _lock;
 
     internal string LogFolder => _logProvider?.Directory ?? LogDirectory.Resolve();
 
@@ -34,11 +36,47 @@ public sealed partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow();
-            desktop.Exit += (_, _) => ShutDownLogging();
+            desktop.Exit += (_, _) =>
+            {
+                _lock?.Dispose();
+                ShutDownLogging();
+            };
+
+            // Usually nothing else holds the lock, and the window opens without waiting.
+            _lock = DesktopLock.TryTake(OvertureDirectories.Data);
+            if (_lock is not null)
+            {
+                desktop.MainWindow = new MainWindow();
+            }
+            else
+            {
+                var logger = LoggerFactory.CreateLogger("Overture.Desktop");
+                HandOverAsync(desktop, logger).Forget(logger);
+            }
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>Brings the running app to the front and exits, or opens the window if that app has exited meanwhile.</summary>
+    private async Task HandOverAsync(IClassicDesktopStyleApplicationLifetime desktop, ILogger logger)
+    {
+        try
+        {
+            _lock = await DesktopLock.TakeOrHandOverAsync(OvertureDirectories.Data, logger, CancellationToken.None);
+        }
+        finally
+        {
+            // Without a window the app would never exit.
+            if (_lock is null)
+            {
+                desktop.Shutdown();
+            }
+        }
+
+        var window = new MainWindow();
+        desktop.MainWindow = window;
+        window.Show();
     }
 
     private void ShutDownLogging()
