@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
 
@@ -12,17 +12,11 @@ public static class ProxyFraming
 {
     public const int MaxFrameSize = 1024 * 1024;
 
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
-    {
-        // Frames stay between Overture processes and are never embedded in HTML, so non-ASCII text
-        // can stay unescaped instead of growing sixfold.
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        Converters = { new JsonStringEnumConverter() }
-    };
+    private static readonly JsonSerializerOptions SerializerOptions = CreateOptions();
 
     public static byte[] SerializeEvent(ProxyEvent message)
     {
-        return JsonSerializer.SerializeToUtf8Bytes(message, SerializerOptions);
+        return JsonSerializer.SerializeToUtf8Bytes(message, TypeInfo<ProxyEvent>());
     }
 
     public static ValueTask<ProxyEvent?> ReadEventAsync(Stream stream, CancellationToken cancellationToken)
@@ -49,7 +43,7 @@ public static class ProxyFraming
     public static ValueTask WriteAsync<TMessage>(Stream stream, TMessage message, CancellationToken cancellationToken)
         where TMessage : class
     {
-        return WritePayloadAsync(stream, JsonSerializer.SerializeToUtf8Bytes(message, SerializerOptions), cancellationToken);
+        return WritePayloadAsync(stream, JsonSerializer.SerializeToUtf8Bytes(message, TypeInfo<TMessage>()), cancellationToken);
     }
 
     public static async ValueTask WritePayloadAsync(Stream stream, byte[] payload, CancellationToken cancellationToken)
@@ -94,7 +88,26 @@ public static class ProxyFraming
         var payload = new byte[length];
         await stream.ReadExactlyAsync(payload, cancellationToken);
 
-        return JsonSerializer.Deserialize<TMessage>(payload, SerializerOptions)
+        return JsonSerializer.Deserialize(payload, TypeInfo<TMessage>())
             ?? throw new InvalidDataException("The frame was empty.");
+    }
+
+    /// <summary>The generated serializer for a channel's base type, listed in <see cref="ProxyJsonContext"/>.</summary>
+    private static JsonTypeInfo<TMessage> TypeInfo<TMessage>()
+    {
+        return (JsonTypeInfo<TMessage>)SerializerOptions.GetTypeInfo(typeof(TMessage));
+    }
+
+    private static JsonSerializerOptions CreateOptions()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            // Frames stay between Overture processes and are never embedded in HTML, so non-ASCII text
+            // can stay unescaped instead of growing sixfold.
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            TypeInfoResolver = ProxyJsonContext.Default
+        };
+        options.MakeReadOnly();
+        return options;
     }
 }

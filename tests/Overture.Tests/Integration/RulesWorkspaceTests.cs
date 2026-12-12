@@ -190,8 +190,9 @@ public sealed class RulesWorkspaceTests
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             await Assert.That(editor.Text).IsEqualTo("void OnRequest(Request request) { request.Headers }");
 
+            // The Rules tab is showing, so the script is checked in the background after a typing pause.
             editor.Text = "void OnRequest(Request request) { request.Nope(); }";
-            await rules.AnalyzeNowAsync();
+            await WaitUntilAsync(() => rules.Problems.Any(problem => problem.Message.Contains("Nope", StringComparison.Ordinal)), cancellationToken);
             var problems = DesktopTests.Find<ListBox>(window, "ProblemList");
             window.UpdateLayout();
             await Assert.That(problems.IsEffectivelyVisible).IsTrue();

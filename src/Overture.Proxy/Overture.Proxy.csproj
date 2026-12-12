@@ -1,4 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- One local user's traffic doesn't need a heap and GC thread per core; this roughly halves private memory. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <!-- Keeps the proxy ready to compile ahead of time: code that needs reflection or runtime code fails the build. -->
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
     <!-- Builds the rules worker next to the proxy, which starts it when rules are configured. -->

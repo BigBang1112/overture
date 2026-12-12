@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Text;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Captures;
 
@@ -193,7 +192,7 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         var code = capture.StatusCode ?? 0;
         var reason = capture.Kind == CaptureKind.Tunnel && code == 200
             ? "Connection Established"
-            : ReasonPhrases.GetReasonPhrase(code);
+            : HttpReasonPhrase.For(code);
         return string.Create(CultureInfo.InvariantCulture, $"HTTP/1.1 {code} {reason}").TrimEnd();
     }
 

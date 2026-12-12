@@ -25,6 +25,7 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
     private IReadOnlyList<ScriptProblem> _compilerProblems = [];
     private IReadOnlyList<ScriptProblem> _loadProblems = [];
     private RulesChanged? _proxyState;
+    private bool _analyzing;
 
     public RulesViewModel(SettingsStore settings, RulesStore store, ILogger logger)
     {
@@ -167,6 +168,21 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>
+    /// Starts checking the edited script as it changes. The view calls this when it is first shown: the compiler
+    /// takes tens of megabytes, so it loads only once someone looks at the script.
+    /// </summary>
+    public void StartAnalysis()
+    {
+        if (_analyzing)
+        {
+            return;
+        }
+
+        _analyzing = true;
+        ScheduleAnalysis();
+    }
+
     /// <summary>Analyzes the edited script now instead of after the typing pause; for tests.</summary>
     internal async Task AnalyzeNowAsync()
     {
@@ -195,6 +211,11 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
 
     private void ScheduleAnalysis()
     {
+        if (!_analyzing)
+        {
+            return;
+        }
+
         _analysis?.Cancel();
         _analysis?.Dispose();
         _analysis = new CancellationTokenSource();

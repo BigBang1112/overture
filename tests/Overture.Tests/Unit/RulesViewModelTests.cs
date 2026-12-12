@@ -115,6 +115,25 @@ public sealed class RulesViewModelTests
         await Assert.That(rules.ProblemsTitle).IsEqualTo("1 error");
     }
 
+    [Test]
+    public async Task StartAnalysis_EditedScriptHasError_ListsItAfterThePause()
+    {
+        // Arrange
+        var (rules, _, _) = Create("var x = ;", enabled: false);
+
+        // Act
+        rules.StartAnalysis();
+
+        // Assert
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!rules.HasProblems && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        await Assert.That(rules.ProblemsTitle).IsEqualTo("1 error");
+    }
+
     private (RulesViewModel Rules, SettingsStore Settings, RulesStore Store) Create(string saved, bool enabled)
     {
         var directory = TestEnvironment.CreateDataDirectory();

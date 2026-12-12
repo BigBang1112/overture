@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.IO.Compression;
 using System.Net.Http.Headers;
@@ -21,9 +22,9 @@ internal static class BodyFormatter
     /// </summary>
     public const int DisplayLineLength = 16 * 1024;
 
-    private static readonly JsonSerializerOptions IndentedJson = new()
+    private static readonly JsonWriterOptions IndentedJson = new()
     {
-        WriteIndented = true,
+        Indented = true,
         // Display only: show the text as the server sent it instead of escaping non-ASCII characters.
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
@@ -316,7 +317,13 @@ internal static class BodyFormatter
         try
         {
             using var document = JsonDocument.Parse(text);
-            return JsonSerializer.Serialize(document.RootElement, IndentedJson);
+            var output = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(output, IndentedJson))
+            {
+                document.RootElement.WriteTo(writer);
+            }
+
+            return Encoding.UTF8.GetString(output.WrittenSpan);
         }
         catch (JsonException)
         {

@@ -3,7 +3,17 @@
     <OutputType>WinExe</OutputType>
     <ApplicationIcon>Assets/Overture.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- The proxy reference only builds the proxy next to the desktop; the desktop itself runs on the base runtime. -->
+    <DisableTransitiveFrameworkReferences>true</DisableTransitiveFrameworkReferences>
   </PropertyGroup>
+
+  <!-- Packages bring debugging symbols for their native libraries, Skia's alone over 80 MB; users never need them. -->
+  <Target Name="LeavePackageSymbolsOutOfPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Extension)' == '.pdb' and '%(ResolvedFileToPublish.NuGetPackageId)' != ''" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <AvaloniaResource Include="Assets/Overture.ico" />
@@ -12,8 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Logging and HTTP utilities; the shared framework already ships with the proxy it launches. -->
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
     <Using Include="Microsoft.Extensions.Logging" />
   </ItemGroup>
 

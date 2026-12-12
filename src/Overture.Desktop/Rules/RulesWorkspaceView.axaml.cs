@@ -82,6 +82,10 @@ public sealed partial class RulesWorkspaceView : UserControl
 
             _rules.ProblemsChanged += OnProblemsChanged;
             OnProblemsChanged(this, EventArgs.Empty);
+            if (TopLevel.GetTopLevel(this) is not null)
+            {
+                _rules.StartAnalysis();
+            }
         }
     }
 
@@ -97,6 +101,7 @@ public sealed partial class RulesWorkspaceView : UserControl
 
         ApplyEditorTheme();
         ActualThemeVariantChanged += OnThemeChanged;
+        _rules?.StartAnalysis();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)

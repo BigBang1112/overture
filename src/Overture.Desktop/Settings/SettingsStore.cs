@@ -10,10 +10,6 @@ namespace Overture.Desktop.Settings;
 internal sealed class SettingsStore
 {
     private const string FileName = "settings.json";
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true
-    };
 
     private readonly ILogger _logger;
 
@@ -43,7 +39,7 @@ internal sealed class SettingsStore
         try
         {
             using var stream = File.OpenRead(FilePath);
-            var settings = JsonSerializer.Deserialize<DesktopSettings>(stream, SerializerOptions) ?? new DesktopSettings();
+            var settings = JsonSerializer.Deserialize(stream, SettingsJsonContext.Default.DesktopSettings) ?? new DesktopSettings();
             return ProxyPort.IsValid(settings.ProxyPort) ? settings : settings with { ProxyPort = ProxyPort.Default };
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
@@ -63,7 +59,7 @@ internal sealed class SettingsStore
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
             var temporary = FilePath + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(settings, SerializerOptions));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(settings, SettingsJsonContext.Default.DesktopSettings));
             File.Move(temporary, FilePath, overwrite: true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
