@@ -31,6 +31,73 @@ public sealed class AgentServiceTests
         await Assert.That(((AgentError)list).Code).IsEqualTo(AgentErrorCode.AccessOff);
         await Assert.That(((AgentError)get).Code).IsEqualTo(AgentErrorCode.AccessOff);
         await Assert.That(((AgentStatus)status).Access).IsEqualTo(AgentAccess.None);
+        await Assert.That(((AgentStatus)status).DetailForAll).IsNull();
+    }
+
+    [Test]
+    public async Task HandleAsync_WaitForCaptureAfterAnId_ReturnsTheFirstFinishedMatchAndRecordsIt()
+    {
+        // Arrange
+        var activity = new AgentActivityLog();
+        var (service, captures, _) = Create(AgentAccess.All, activity: activity);
+        captures.Apply(Capture(1));
+        captures.Apply(Capture(2) with { State = CaptureState.InProgress, StatusCode = null });
+        captures.Apply(Capture(3) with { Url = "https://other.example.com/" });
+        captures.Apply(Capture(4));
+
+        // Act
+        var reply = await service.HandleAsync(
+            new WaitForCaptureRequest { After = 1, Host = "api.example.com", TimeoutSeconds = 5 }, CancellationToken.None);
+
+        // Assert
+        await Assert.That(((CaptureDetails)reply).Capture.Summary.Id).IsEqualTo(4);
+        await Assert.That(activity.Entries[0].Text).IsEqualTo("Waited for a request: got request 4");
+    }
+
+    [Test]
+    public async Task HandleAsync_WaitForCaptureWithNothingNew_SaysWhatItWaitedForWhenTimeRunsOut()
+    {
+        // Arrange
+        var (service, captures, _) = Create(AgentAccess.All);
+        captures.Apply(Capture(1));
+
+        // Act
+        var reply = await service.HandleAsync(new WaitForCaptureRequest { TimeoutSeconds = 1 }, CancellationToken.None);
+
+        // Assert
+        await Assert.That(((AgentDone)reply).Message).IsEqualTo("No matching request finished within 1 second.");
+    }
+
+    [Test]
+    public async Task HandleAsync_WaitForCaptureInSharedMode_IgnoresRequestsTheUserHasNotShared()
+    {
+        // Arrange
+        var (service, captures, _) = Create(AgentAccess.Shared);
+        captures.Apply(Capture(1));
+        captures.Apply(Capture(2));
+        captures.Apply(Capture(3) with { State = CaptureState.InProgress, StatusCode = null });
+        captures.Share([3], AgentDetail.Summary);
+
+        // Act
+        var reply = await service.HandleAsync(new WaitForCaptureRequest { After = 1, TimeoutSeconds = 1 }, CancellationToken.None);
+
+        // Assert
+        await Assert.That(((AgentDone)reply).Message)
+            .Contains("Request 3 matches but is still in progress.")
+            .And.Contains("counts once the user shares it");
+    }
+
+    [Test]
+    public async Task HandleAsync_WaitForCaptureTooLong_RefusesIt()
+    {
+        // Arrange
+        var (service, _, _) = Create(AgentAccess.All);
+
+        // Act
+        var reply = await service.HandleAsync(new WaitForCaptureRequest { TimeoutSeconds = 61 }, CancellationToken.None);
+
+        // Assert
+        await Assert.That(((AgentError)reply).Code).IsEqualTo(AgentErrorCode.InvalidRequest);
     }
 
     [Test]

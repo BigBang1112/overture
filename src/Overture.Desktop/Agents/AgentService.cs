@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Overture.Contracts.Agents;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
@@ -28,6 +29,9 @@ internal sealed class AgentService(
     /// <summary>How long a recording change may take to reach the proxy and come back.</summary>
     private static readonly TimeSpan RecordingTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>How often a wait for a capture looks again.</summary>
+    private static readonly TimeSpan WaitInterval = TimeSpan.FromMilliseconds(100);
+
     public async Task<AgentReply> HandleAsync(AgentRequest request, CancellationToken cancellationToken)
     {
         var reply = request switch
@@ -35,6 +39,7 @@ internal sealed class AgentService(
             GetStatusRequest => Status(),
             ListCapturesRequest list => List(list),
             GetCaptureRequest get => await GetAsync(get.Id, cancellationToken),
+            WaitForCaptureRequest wait => await WaitAsync(wait, cancellationToken),
             SetRecordingRequest recording => await SetRecordingAsync(recording.IsRecording, cancellationToken),
             ShowCaptureRequest show => Show(show.Id),
             _ => new AgentError(AgentErrorCode.InvalidRequest, "Overture doesn't know this request.")
@@ -50,6 +55,7 @@ internal sealed class AgentService(
             GetStatusRequest => "Read the status",
             ListCapturesRequest => "Listed requests",
             GetCaptureRequest get => $"Read request {get.Id}",
+            WaitForCaptureRequest => "Waited for a request",
             SetRecordingRequest { IsRecording: true } => "Resumed recording",
             SetRecordingRequest => "Paused recording",
             ShowCaptureRequest show => $"Selected request {show.Id}",
@@ -58,6 +64,8 @@ internal sealed class AgentService(
         return reply switch
         {
             CaptureList list => $"{action}: {list.Captures.Count} shown",
+            CaptureDetails details when request is WaitForCaptureRequest => $"{action}: got request {details.Capture.Summary.Id}",
+            AgentDone when request is WaitForCaptureRequest => $"{action}: none in time",
             AgentError error => $"{action}: refused, {error.Code switch
             {
                 AgentErrorCode.AccessOff => "agents can't see requests",
@@ -149,7 +157,7 @@ internal sealed class AgentService(
             IsRecording = captures.IsRecording,
             HttpsInspection = captures.Inspection.IsEnabled,
             Access = current.AgentAccess,
-            DetailForAll = current.AgentDetail,
+            DetailForAll = current.AgentAccess == AgentAccess.All ? current.AgentDetail : null,
             AgentControl = current.AgentControl
         };
     }
@@ -200,6 +208,80 @@ internal sealed class AgentService(
 
         captures.Find(id, out var capture);
         return await DescribeAsync(capture!, DetailOf(capture!)!.Value, createRedactor(), cancellationToken);
+    }
+
+    /// <summary>
+    /// Returns the first capture newer than the request's starting point that matches, has finished, and agents may
+    /// see; or says that none did in time. It looks again until then, checking access each time.
+    /// </summary>
+    private async Task<AgentReply> WaitAsync(WaitForCaptureRequest request, CancellationToken cancellationToken)
+    {
+        if (request.TimeoutSeconds is < 1 or > WaitForCaptureRequest.MaxTimeoutSeconds)
+        {
+            return new AgentError(
+                AgentErrorCode.InvalidRequest,
+                $"The timeout must be from 1 to {WaitForCaptureRequest.MaxTimeoutSeconds} seconds.");
+        }
+
+        if (request.StatusClass is < 1 or > 5)
+        {
+            return new AgentError(AgentErrorCode.InvalidRequest, "The status class must be from 1 to 5, as in 4 for 4xx.");
+        }
+
+        var filter = new ListCapturesRequest
+        {
+            Host = request.Host,
+            StatusClass = request.StatusClass,
+            Method = request.Method,
+            NewerThan = request.After ?? captures.Captures.LastOrDefault()?.Id ?? 0
+        };
+        var timeout = TimeSpan.FromSeconds(request.TimeoutSeconds);
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            if (settings.Current.AgentAccess == AgentAccess.None)
+            {
+                return new AgentError(AgentErrorCode.AccessOff, AccessOffMessage);
+            }
+
+            var matches = captures.Captures
+                .Where(capture => Matches(capture, filter) && DetailOf(capture) is not null)
+                .ToList();
+            if (matches.FirstOrDefault(capture => capture.State != CaptureState.InProgress) is { } finished)
+            {
+                return await DescribeAsync(finished, DetailOf(finished)!.Value, createRedactor(), cancellationToken);
+            }
+
+            if (waited.Elapsed >= timeout)
+            {
+                return new AgentDone(NothingArrived(request, matches));
+            }
+
+            await Task.Delay(WaitInterval, cancellationToken);
+        }
+    }
+
+    /// <summary>Why a wait ended empty, with what might explain it.</summary>
+    private string NothingArrived(WaitForCaptureRequest request, List<CapturedExchange> inProgress)
+    {
+        var seconds = request.TimeoutSeconds == 1 ? "1 second" : $"{request.TimeoutSeconds} seconds";
+        var text = new StringBuilder($"No matching request finished within {seconds}.");
+        if (inProgress.Count > 0)
+        {
+            text.Append($" Request {inProgress[0].Id} matches but is still in progress.");
+        }
+
+        if (!captures.IsRecording)
+        {
+            text.Append(" Recording is paused, so Overture isn't capturing new requests.");
+        }
+
+        if (settings.Current.AgentAccess == AgentAccess.Shared)
+        {
+            text.Append(" Agents see only requests the user shares, so a new request counts once the user shares it.");
+        }
+
+        return text.ToString();
     }
 
     /// <summary>The capture in as much detail as it is shared: the same redaction as the Copy menu's summary.</summary>

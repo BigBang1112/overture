@@ -86,6 +86,9 @@ internal sealed class AgentEndpoint(Func<AgentRequest, CancellationToken, Task<A
                     return;
                 }
 
+                // A wait for a capture takes as long as the agent asked, on top of the usual time.
+                timeout.CancelAfter(ExchangeTimeout + AgentPipe.ExtraAnswerTime(request));
+
                 var reply = await handle(request, token).ConfigureAwait(false);
                 await ProxyFraming.WriteAsync(pipe, reply, token).ConfigureAwait(false);
             }

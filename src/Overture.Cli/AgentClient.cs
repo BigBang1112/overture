@@ -16,6 +16,7 @@ internal static class AgentClient
 
     public static async Task<AgentReply> SendAsync(AgentRequest request, CancellationToken cancellationToken)
     {
-        return await AgentPipeClient.SendAsync(request, ConnectTimeout, AnswerTimeout, cancellationToken) ?? NotRunning;
+        return await AgentPipeClient.SendAsync(
+            request, ConnectTimeout, AnswerTimeout + AgentPipe.ExtraAnswerTime(request), cancellationToken) ?? NotRunning;
     }
 }

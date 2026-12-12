@@ -11,6 +11,14 @@ public static class AgentPipe
     /// <summary>The version of the agent channel's messages; the desktop refuses helpers of another version.</summary>
     public const int ProtocolVersion = 1;
 
+    /// <summary>How much longer than usual the desktop may take to answer: a wait's own timeout.</summary>
+    public static TimeSpan ExtraAnswerTime(AgentRequest request)
+    {
+        return request is WaitForCaptureRequest wait
+            ? TimeSpan.FromSeconds(Math.Clamp(wait.TimeoutSeconds, 0, WaitForCaptureRequest.MaxTimeoutSeconds))
+            : TimeSpan.Zero;
+    }
+
     /// <summary>
     /// The pipe's name, from Overture's data folder: each user has their own, and so does each test that uses a
     /// folder of its own. On macOS and Linux it names a Unix domain socket, so it stays short.

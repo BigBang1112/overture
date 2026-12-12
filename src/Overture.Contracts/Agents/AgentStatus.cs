@@ -15,8 +15,8 @@ public sealed record AgentStatus : AgentReply
 
     public AgentAccess Access { get; init; }
 
-    /// <summary>The detail agents see of every capture when <see cref="Access"/> is All.</summary>
-    public AgentDetail DetailForAll { get; init; }
+    /// <summary>The detail agents see of every capture when <see cref="Access"/> is All; otherwise null.</summary>
+    public AgentDetail? DetailForAll { get; init; }
 
     /// <summary>Whether agents may pause and resume recording.</summary>
     public bool AgentControl { get; init; }

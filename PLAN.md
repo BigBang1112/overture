@@ -54,12 +54,12 @@ Use the [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) over [stdio
   - `list_captures` filters by host, status class, method, and newer-than ID, with a limit and paging.
   - `get_capture` explains when a capture was cleared.
   - `get_capture_status` reports the address, listening, recording, HTTPS inspection, sharing level, and agent control.
-  - Optionally, `wait_for_capture` waits up to 60 seconds for the next matching capture.
-  - Mark read tools read-only, and return structured output with a text fallback. Label captured content as untrusted data, since bodies may contain text written to instruct an agent.
+  - `wait_for_capture` waits up to 60 seconds for the next matching capture that agents can see and returns it once it has finished. By default it counts only captures newer than the newest at the time of the call; agents that may have triggered the request already pass `after`.
+  - Mark read tools read-only, and return structured output with a text fallback. Label captured content as untrusted data, since bodies may contain text written to instruct an agent. Put the label in the structured output too: some clients, Claude Code among them, give the model only that.
 - **Control:** With **Allow agent control** on (off by default), `set_recording` pauses or resumes recording, and `show_capture` selects a shared capture. These use the same command handlers as the UI. No request replay, script execution, or changes to proxy settings or sharing.
 - **State:** Check permissions on every call, so revoking takes effect on the next one. No MCP session state; restarting the helper leaves app state and captures intact.
 - **Desktop UI:** Show recent agent activity in the app, never in logs. Add **Connect an agent** in Settings with the helper path and copyable client setup.
-- **CLI:** The same `overture` binary can offer `overture captures list --json` for agents that only run shell commands.
+- **CLI:** For agents that only run shell commands, the same `overture` binary offers `overture captures list`, `get`, and `wait` with the same checks and text, or the tools' structured output with `--json`.
 
 ## Verification and follow-ups
 
