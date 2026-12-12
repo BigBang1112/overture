@@ -2,7 +2,12 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>overture</AssemblyName>
-    <PublishAot>true</PublishAot>
+    <!-- A build for one platform compiles the helper natively. Other builds keep only the analyzers, so the shared
+         lock file doesn't list the NativeAOT compiler, which differs per platform. -->
+    <PublishAot Condition="'$(RuntimeIdentifier)' != ''">true</PublishAot>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
   </PropertyGroup>
 
   <ItemGroup>

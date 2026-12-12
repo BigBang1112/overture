@@ -276,7 +276,7 @@ public sealed class HttpsInspectionTests
         await Assert.That(changed.Enabled).IsFalse();
         await Assert.That(changed.Authority).IsNull();
         await Assert.That(changed.Error).StartsWith("Overture could not read or write its certificate files.");
-        await Assert.That(proxy.Diagnostics.Any(line => line.Contains("Certificate authority storage failed", StringComparison.Ordinal))).IsTrue();
+        await proxy.WaitForDiagnosticAsync("Certificate authority storage failed", timeout.Token);
     }
 
     [Test]

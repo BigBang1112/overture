@@ -48,6 +48,18 @@ internal sealed class ProxyHarness : IAsyncDisposable
 
     public Uri ProxyAddress => new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", Listening.Port).Uri;
 
+    /// <summary>
+    /// Waits for a stderr log line with the text. The proxy writes logs and events on separate streams, so a line
+    /// can arrive after the event that followed it.
+    /// </summary>
+    public async Task WaitForDiagnosticAsync(string text, CancellationToken cancellationToken)
+    {
+        while (!Diagnostics.Any(line => line.Contains(text, StringComparison.Ordinal)))
+        {
+            await Task.Delay(20, cancellationToken);
+        }
+    }
+
     /// <summary>Starts a proxy and waits until it listens, by default on any free port.</summary>
     public static async Task<ProxyHarness> StartAsync(CancellationToken cancellationToken, int port = 0)
     {
