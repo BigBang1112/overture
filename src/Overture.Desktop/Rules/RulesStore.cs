@@ -7,8 +7,8 @@ internal sealed class RulesStore(ILogger logger, string? filePath = null)
 {
     public const string Template = """
         // Overture rules: C# that runs for the requests and responses passing through the proxy.
-        // Turn on "Run rules", then save (Ctrl+S) to apply changes. If a version does not compile,
-        // Overture keeps running the last one that did.
+        // Turn on "Run rules", then save (Ctrl+S, or Cmd+S on macOS) to apply changes. If a version does not
+        // compile, Overture keeps running the last one that did.
         //
         // OnRequest runs before a request is forwarded, OnResponse before a response returns to the client.
         // Change header fields with Headers, and bodies of up to 256 KB with Body or BodyText.

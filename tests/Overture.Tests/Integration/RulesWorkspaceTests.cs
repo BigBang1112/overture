@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using AvaloniaEdit;
 using Overture.Desktop.Rules;
 using Overture.Desktop.Views;
@@ -38,6 +39,81 @@ public sealed class RulesWorkspaceTests
         {
             await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
         }
+    }
+
+    [Test]
+    public async Task ClosingWithUnsavedEditsAsksWhetherToSaveThem(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(90));
+        DesktopTests.UseFreshSettings();
+
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        try
+        {
+            await session.Dispatch(() => VerifyCloseAsync(timeout.Token), timeout.Token);
+        }
+        finally
+        {
+            await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<bool> VerifyCloseAsync(CancellationToken cancellationToken)
+    {
+        // The command key saves: Ctrl here, Cmd on macOS.
+        var (window, rules, closed) = await OpenRulesAsync(cancellationToken);
+        var editor = DesktopTests.Find<TextEditor>(window, "ScriptEditor");
+        editor.Text = "// first edit";
+        await Assert.That(DesktopTests.Find<Button>(window, "SaveRulesButton").HotKey)
+            .IsEqualTo(new KeyGesture(Key.S, KeyModifiers.Control));
+        editor.TextArea.Focus();
+        window.KeyPressQwerty(PhysicalKey.S, RawInputModifiers.Control);
+        await Assert.That(rules.IsDirty).IsFalse();
+        await Assert.That(await File.ReadAllTextAsync(rules.FilePath, cancellationToken)).IsEqualTo("// first edit");
+
+        // Cancel keeps the window and the edits; Don't save closes without writing them.
+        editor.Text = "// second edit";
+        await AnswerCloseAsync(window, "CancelCloseButton", cancellationToken);
+        await Assert.That(window.IsVisible).IsTrue();
+        await Assert.That(rules.EditedText).IsEqualTo("// second edit");
+        await AnswerCloseAsync(window, "DiscardAndCloseButton", cancellationToken);
+        await closed.WaitAsync(cancellationToken);
+        await Assert.That(await File.ReadAllTextAsync(rules.FilePath, cancellationToken)).IsEqualTo("// first edit");
+
+        // Save writes the edits, then closes.
+        (window, rules, closed) = await OpenRulesAsync(cancellationToken);
+        DesktopTests.Find<TextEditor>(window, "ScriptEditor").Text = "// third edit";
+        await AnswerCloseAsync(window, "SaveAndCloseButton", cancellationToken);
+        await closed.WaitAsync(cancellationToken);
+        await Assert.That(await File.ReadAllTextAsync(rules.FilePath, cancellationToken)).IsEqualTo("// third edit");
+        return true;
+    }
+
+    private static async Task<(MainWindow Window, RulesViewModel Rules, Task Closed)> OpenRulesAsync(
+        CancellationToken cancellationToken)
+    {
+        var window = new MainWindow(new FakeCertificateTrust());
+        var closed = new TaskCompletionSource();
+        window.Closed += (_, _) => closed.TrySetResult();
+        var captures = (Desktop.Capture.CaptureViewModel)window.DataContext!;
+        window.Show();
+        await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
+        DesktopTests.Find<TabControl>(window, "WorkspaceTabs").SelectedItem = DesktopTests.Find<TabItem>(window, "RulesTab");
+        window.UpdateLayout();
+        return (window, window.Rules, closed.Task);
+    }
+
+    private static async Task AnswerCloseAsync(Window window, string button, CancellationToken cancellationToken)
+    {
+        window.Close();
+        await WaitUntilAsync(() => window.OwnedWindows.OfType<UnsavedRulesDialog>().Any(), cancellationToken);
+        var dialog = window.OwnedWindows.OfType<UnsavedRulesDialog>().Single();
+        DesktopTests.Click(dialog, button);
+        await WaitUntilAsync(() => !window.OwnedWindows.Contains(dialog), cancellationToken);
+
+        // Lets the window act on the answer before the test goes on.
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle, cancellationToken);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, CancellationToken cancellationToken)

@@ -47,6 +47,13 @@ public sealed partial class RulesWorkspaceView : UserControl
         ScriptEditor.TextArea.TextEntered += OnTextEntered;
         ScriptEditor.TextArea.AddHandler(KeyDownEvent, OnEditorKeyDown, RoutingStrategies.Tunnel);
         ProblemList.SelectionChanged += (_, _) => GoToSelectedProblem();
+
+        // Save uses the platform's command key: Ctrl on Windows and Linux, Cmd on macOS.
+        var commandKey = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
+        SaveRulesButton.HotKey = new KeyGesture(Key.S, commandKey);
+        ToolTip.SetTip(
+            SaveRulesButton,
+            $"Save the script and, when rules are on, apply it ({SaveRulesButton.HotKey.ToString("p", null)})");
     }
 
     /// <summary>The open completion list, if any; for tests.</summary>

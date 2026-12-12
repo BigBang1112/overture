@@ -31,6 +31,8 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? _run;
     private bool _capturing;
     private bool _restartRequested;
+    private bool _confirmingClose;
+    private bool _rulesSettled;
 
     public MainWindow()
         : this(null)
@@ -131,6 +133,14 @@ public sealed partial class MainWindow : Window
     {
         base.OnClosing(e);
 
+        // The system shutting down does not wait for an answer, so only a close the user can still cancel asks.
+        if (!e.Cancel && !_rulesSettled && _rules.IsDirty && e.CloseReason != WindowCloseReason.OSShutdown)
+        {
+            e.Cancel = true;
+            ConfirmCloseAsync().Forget(_logger);
+            return;
+        }
+
         if (_capturing && !e.Cancel)
         {
             e.Cancel = true;
@@ -145,6 +155,44 @@ public sealed partial class MainWindow : Window
     {
         _shutdown.Dispose();
         base.OnClosed(e);
+    }
+
+    /// <summary>Asks whether to save the edited rules script, then closes unless the user cancels.</summary>
+    private async Task ConfirmCloseAsync()
+    {
+        if (_confirmingClose)
+        {
+            return;
+        }
+
+        _confirmingClose = true;
+        try
+        {
+            var choice = await new UnsavedRulesDialog().ShowDialog<UnsavedRulesChoice>(this);
+            if (choice == UnsavedRulesChoice.Cancel)
+            {
+                return;
+            }
+
+            if (choice == UnsavedRulesChoice.Save)
+            {
+                await _rules.SaveAsync();
+
+                // The window stays open on a failed save, on the workspace that says why, so the edits are not lost.
+                if (_rules.IsDirty)
+                {
+                    WorkspaceTabs.SelectedItem = RulesTab;
+                    return;
+                }
+            }
+
+            _rulesSettled = true;
+            Close();
+        }
+        finally
+        {
+            _confirmingClose = false;
+        }
     }
 
     private async Task CaptureAsync(CancellationToken cancellationToken)
