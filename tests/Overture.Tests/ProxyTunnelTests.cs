@@ -13,7 +13,7 @@ public sealed class ProxyTunnelTests
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
         await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
 
-        using (var client = proxy.CreateClient(origin))
+        using (var client = proxy.CreateClient())
         {
             var plain = await client.GetStringAsync(origin.Http("/json"), timeout.Token);
             var secure = await client.GetStringAsync(origin.Https("/json"), timeout.Token);

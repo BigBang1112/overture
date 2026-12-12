@@ -11,6 +11,7 @@ using Overture.Desktop.Views;
 
 namespace Overture.Tests;
 
+[NotInParallel(DesktopTests.Key)]
 public sealed class HttpCaptureTests
 {
     [Test]
@@ -53,7 +54,7 @@ public sealed class HttpCaptureTests
             await WaitUntilAsync(() => captures.ProxyAddress is not null || captures.ListeningText.StartsWith("Stopped", StringComparison.Ordinal), cancellationToken);
             var proxyAddress = new Uri(captures.ProxyAddress ?? throw new InvalidOperationException(captures.ListeningText));
             await Assert.That(captures.IsRecording).IsTrue();
-            await Assert.That(captures.HttpsInspectionText).StartsWith("Off");
+            await Assert.That(captures.Inspection.StatusText).StartsWith("Off");
 
             var target = origin.Http("/sample" + LoopbackOrigin.SampleQuery);
             using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(proxyAddress, BypassOnLocal: false) })

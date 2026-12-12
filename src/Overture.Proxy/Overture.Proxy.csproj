@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
+    <InternalsVisibleTo Include="Overture.Tests" />
   </ItemGroup>
 </Project>

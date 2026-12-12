@@ -12,7 +12,7 @@ public sealed class ProxyCaptureTests
         using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
         await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
-        using var client = proxy.CreateClient(origin);
+        using var client = proxy.CreateClient();
         const string payload = "{\"name\":\"Overture\"}";
 
         using (var content = new StringContent(payload, Encoding.UTF8, "application/json"))
@@ -48,7 +48,7 @@ public sealed class ProxyCaptureTests
         using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
         await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
-        using var client = proxy.CreateClient(origin);
+        using var client = proxy.CreateClient();
 
         var body = await client.GetByteArrayAsync(origin.Http("/large"), timeout.Token);
         await Assert.That(body.Length).IsEqualTo(LoopbackOrigin.LargeBodySize);
@@ -65,7 +65,7 @@ public sealed class ProxyCaptureTests
         using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
         await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
-        using var client = proxy.CreateClient(origin);
+        using var client = proxy.CreateClient();
         var target = new Uri($"http://127.0.0.1:{ProxyTunnelTests.ClosedPort()}/missing");
 
         using var response = await client.GetAsync(target, timeout.Token);
@@ -97,7 +97,7 @@ public sealed class ProxyCaptureTests
         using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
         await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
-        using var client = proxy.CreateClient(origin);
+        using var client = proxy.CreateClient();
 
         await proxy.SendAsync(new SetRecording(false), timeout.Token);
         await proxy.NextAsync<RecordingChanged>(changed => !changed.IsRecording, timeout.Token);
@@ -122,7 +122,7 @@ public sealed class ProxyCaptureTests
         var proxy = await ProxyHarness.StartAsync(timeout.Token);
         await using (proxy)
         {
-            using var client = proxy.CreateClient(origin);
+            using var client = proxy.CreateClient();
             await client.GetStringAsync(origin.Http("/secret-path?token=hunter2"), timeout.Token);
             await proxy.SendAsync(new SetRecording(false), timeout.Token);
             await proxy.NextAsync<RecordingChanged>(changed => !changed.IsRecording, timeout.Token);

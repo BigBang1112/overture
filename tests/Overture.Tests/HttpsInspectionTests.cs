@@ -1,0 +1,266 @@
+using System.Net;
+using System.Net.WebSockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using Overture.Contracts;
+using Overture.Proxy;
+
+namespace Overture.Tests;
+
+public sealed class HttpsInspectionTests
+{
+    [Test]
+    public async Task InspectedHttpsIsCapturedAsSeparateRequests(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var overtureRoot = await proxy.EnableInspectionAsync(timeout.Token);
+
+        using (var client = proxy.CreateClient(overtureRoot))
+        {
+            await Assert.That(await client.GetStringAsync(origin.Https("/json"), timeout.Token)).Contains("hello");
+            await Assert.That(await client.GetStringAsync(origin.Https("/json?again=1"), timeout.Token)).Contains("hello");
+            using var content = new StringContent("secret body", Encoding.UTF8);
+            using var posted = await client.PostAsync(origin.Https("/echo"), content, timeout.Token);
+            await Assert.That(await posted.Content.ReadAsStringAsync(timeout.Token)).Contains("secret body");
+        }
+
+        // The client was shown a certificate from Overture's authority, not the origin's.
+        await Assert.That(proxy.PresentedIssuers.Distinct()).IsEquivalentTo(new[] { overtureRoot.Subject });
+
+        var first = await proxy.WaitForCaptureAsync(
+            capture => capture.Url == origin.Https("/json").AbsoluteUri && capture.State == CaptureState.Completed,
+            timeout.Token);
+        await Assert.That(first.Kind).IsEqualTo(CaptureKind.Http);
+        await Assert.That(first.IsInspected).IsTrue();
+        await Assert.That(first.StatusCode).IsEqualTo(200);
+        await Assert.That(Encoding.UTF8.GetString(first.ResponseBody!.Preview)).Contains("hello");
+        await Assert.That(first.ClientTls!.Protocol).StartsWith("Tls");
+        await Assert.That(first.UpstreamTls!.Protocol).StartsWith("Tls");
+        await Assert.That(first.UpstreamTls!.CipherSuite).StartsWith("TLS_");
+        await Assert.That(first.Timings.ConnectMilliseconds).IsNotNull();
+        await Assert.That(first.Timings.TlsHandshakeMilliseconds).IsNotNull();
+
+        var second = await proxy.WaitForCaptureAsync(
+            capture => capture.Url.EndsWith("/json?again=1", StringComparison.Ordinal) && capture.State == CaptureState.Completed,
+            timeout.Token);
+        await Assert.That(second.Timings.ConnectionReused).IsTrue();
+        await Assert.That(second.UpstreamTls).IsEqualTo(first.UpstreamTls);
+
+        var postCapture = await proxy.WaitForCaptureAsync(
+            capture => capture.Method == "POST" && capture.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(Encoding.UTF8.GetString(postCapture.RequestBody!.Preview)).IsEqualTo("secret body");
+
+        // Disposing the client closes the tunnel, which completes its own capture.
+        var tunnel = await proxy.WaitForCaptureAsync(
+            capture => capture.Kind == CaptureKind.Tunnel && capture.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(tunnel.IsInspected).IsTrue();
+        await Assert.That(tunnel.TunnelReason).IsNull();
+        await Assert.That(tunnel.Note).IsEqualTo(ConnectTunnel.InspectedNote);
+        await Assert.That(tunnel.ClientTls).IsEqualTo(first.ClientTls);
+    }
+
+    [Test]
+    public async Task ClassicalTls12ClientsAreStillInspected(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var overtureRoot = await proxy.EnableInspectionAsync(timeout.Token);
+
+        using (var client = proxy.CreateClient(overtureRoot, SslProtocols.Tls12))
+        {
+            await Assert.That(await client.GetStringAsync(origin.Https("/json"), timeout.Token)).Contains("hello");
+        }
+
+        var capture = await proxy.WaitForCaptureAsync(
+            item => item.Kind == CaptureKind.Http && item.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(capture.ClientTls!.Protocol).IsEqualTo("Tls12");
+
+        // The upstream connection negotiates on its own, so the client's TLS version doesn't limit it.
+        await Assert.That(capture.UpstreamTls).IsNotNull();
+    }
+
+    [Test]
+    public async Task ExcludedHostsAreTunneledWithoutDecrypting(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var overtureRoot = await proxy.EnableInspectionAsync(timeout.Token, "127.0.0.1");
+
+        using (var client = proxy.CreateClient(overtureRoot))
+        {
+            await Assert.That(await client.GetStringAsync(origin.Https("/json"), timeout.Token)).Contains("hello");
+        }
+
+        await Assert.That(proxy.PresentedIssuers.Distinct()).IsEquivalentTo(new[] { TestCertificate.Root.Subject });
+        var tunnel = await proxy.WaitForCaptureAsync(
+            capture => capture.Kind == CaptureKind.Tunnel && capture.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(tunnel.IsInspected).IsFalse();
+        await Assert.That(tunnel.TunnelReason).Contains("127.0.0.1 is excluded");
+        await Assert.That(proxy.Seen.OfType<CapturedExchange>().Any(capture => capture.Kind == CaptureKind.Http)).IsFalse();
+    }
+
+    [Test]
+    [Arguments("api.example.com", true)]
+    [Arguments("deep.api.example.com", true)]
+    [Arguments("example.com", false)]
+    [Arguments("badexample.com", false)]
+    [Arguments("API.EXAMPLE.COM.", true)]
+    public async Task WildcardExclusionsMatchSubdomainsOnly(string host, bool excluded)
+    {
+        var patterns = InspectionPolicy.NormalizeHosts(["*.Example.com", " other.test "]);
+        await Assert.That(InspectionPolicy.IsExcluded(patterns, host)).IsEqualTo(excluded);
+    }
+
+    [Test]
+    public async Task UntrustedServerCertificatesAreRejected(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token, TestCertificate.CreateUntrusted());
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var overtureRoot = await proxy.EnableInspectionAsync(timeout.Token);
+
+        using (var client = proxy.CreateClient(overtureRoot))
+        {
+            using var response = await client.GetAsync(origin.Https("/json"), timeout.Token);
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadGateway);
+            await Assert.That(await response.Content.ReadAsStringAsync(timeout.Token)).Contains("certificate is not trusted");
+        }
+
+        var capture = await proxy.WaitForCaptureAsync(
+            item => item.Kind == CaptureKind.Http && item.State == CaptureState.Failed, timeout.Token);
+        await Assert.That(capture.StatusCode).IsEqualTo(502);
+        await Assert.That(capture.Failure).StartsWith("The server's certificate is not trusted");
+    }
+
+    [Test]
+    public async Task ClientsThatDoNotTrustOvertureSeeAnExplainedFailure(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var overtureRoot = await proxy.EnableInspectionAsync(timeout.Token);
+
+        using (var client = proxy.CreateClient())
+        {
+            await Assert.That(() => client.GetStringAsync(origin.Https("/json"), timeout.Token))
+                .Throws<HttpRequestException>();
+        }
+
+        var tunnel = await proxy.WaitForCaptureAsync(
+            capture => capture.Kind == CaptureKind.Tunnel && capture.State == CaptureState.Failed, timeout.Token);
+        await Assert.That(tunnel.Failure).Contains("exclude 127.0.0.1 from HTTPS inspection");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task WebSocketsPassThrough(bool secure, CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var overtureRoot = await proxy.EnableInspectionAsync(timeout.Token);
+
+        var target = new UriBuilder(secure ? origin.Https("/ws") : origin.Http("/ws"))
+        {
+            Scheme = secure ? "wss" : "ws"
+        }.Uri;
+        using (var socket = new ClientWebSocket())
+        {
+            socket.Options.Proxy = new WebProxy(proxy.ProxyAddress, BypassOnLocal: false);
+            socket.Options.RemoteCertificateValidationCallback = proxy.CreateValidator(overtureRoot);
+            await socket.ConnectAsync(target, timeout.Token);
+
+            await socket.SendAsync("ping"u8.ToArray(), WebSocketMessageType.Text, endOfMessage: true, timeout.Token);
+            var buffer = new byte[64];
+            var received = await socket.ReceiveAsync(buffer, timeout.Token);
+            await Assert.That(Encoding.UTF8.GetString(buffer, 0, received.Count)).IsEqualTo("ping");
+            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, timeout.Token);
+        }
+
+        if (secure)
+        {
+            // Inside an inspected tunnel the handshake is captured, and the upgraded traffic is relayed.
+            var upgrade = await proxy.WaitForCaptureAsync(
+                capture => capture.Kind == CaptureKind.Http && capture.State == CaptureState.Completed, timeout.Token);
+            await Assert.That(upgrade.StatusCode).IsEqualTo(101);
+            await Assert.That(upgrade.Url).IsEqualTo(origin.Https("/ws").AbsoluteUri);
+            await Assert.That(upgrade.Note).IsEqualTo(HttpForwarder.UpgradedNote);
+            await Assert.That(upgrade.BytesSent > 0 && upgrade.BytesReceived > 0).IsTrue();
+        }
+        else
+        {
+            // Clients tunnel plain WebSockets through proxies, and nothing in the tunnel starts TLS.
+            var tunnel = await proxy.WaitForCaptureAsync(
+                capture => capture.Kind == CaptureKind.Tunnel && capture.State == CaptureState.Completed, timeout.Token);
+            await Assert.That(tunnel.TunnelReason).IsEqualTo(ConnectTunnel.NotTlsReason);
+        }
+    }
+
+    [Test]
+    public async Task CertificateAuthorityIsCreatedOnRequestAndRemovedCompletely(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+
+        // Nothing is created until setup asks for it.
+        var initial = await proxy.NextAsync<InspectionChanged>(_ => true, timeout.Token);
+        await Assert.That(initial.Authority).IsNull();
+        await Assert.That(initial.Enabled).IsFalse();
+        var authorityDirectory = Path.Combine(proxy.DataDirectory, "ca");
+        await Assert.That(Directory.Exists(authorityDirectory)).IsFalse();
+
+        await proxy.SendAsync(new PrepareCertificateAuthority(), timeout.Token);
+        var prepared = await proxy.NextAsync<InspectionChanged>(_ => true, timeout.Token);
+        var authority = prepared.Authority!;
+        await Assert.That(prepared.Enabled).IsFalse();
+        await Assert.That(authority.CertificatePath).StartsWith(authorityDirectory);
+        await Assert.That(authority.Sha256Fingerprint.Length).IsEqualTo(64);
+        await Assert.That(authority.NotAfter > DateTimeOffset.UtcNow.AddYears(4)).IsTrue();
+        await Assert.That(Directory.GetFiles(authorityDirectory).Length).IsEqualTo(2);
+
+        using (var root = X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(authority.CertificatePath, timeout.Token)))
+        {
+            await Assert.That(root.Thumbprint).IsEqualTo(authority.Thumbprint);
+            await Assert.That(root.HasPrivateKey).IsFalse();
+            var constraints = root.Extensions.OfType<X509BasicConstraintsExtension>().Single();
+            await Assert.That(constraints.CertificateAuthority).IsTrue();
+        }
+
+        // Inspection reuses the prepared authority rather than creating another.
+        using (var overtureRoot = await proxy.EnableInspectionAsync(timeout.Token))
+        {
+            await Assert.That(overtureRoot.Thumbprint).IsEqualTo(authority.Thumbprint);
+        }
+
+        await proxy.SendAsync(new DeleteCertificateAuthority(), timeout.Token);
+        var deleted = await proxy.NextAsync<InspectionChanged>(_ => true, timeout.Token);
+        await Assert.That(deleted.Authority).IsNull();
+        await Assert.That(deleted.Enabled).IsFalse();
+        await Assert.That(deleted.Error).IsNull();
+        await Assert.That(Directory.Exists(authorityDirectory) && Directory.EnumerateFiles(authorityDirectory).Any()).IsFalse();
+
+        // Without the authority, HTTPS is relayed without decrypting again.
+        using (var client = proxy.CreateClient())
+        {
+            await Assert.That(await client.GetStringAsync(origin.Https("/json"), timeout.Token)).Contains("hello");
+        }
+
+        var tunnel = await proxy.WaitForCaptureAsync(
+            capture => capture.Kind == CaptureKind.Tunnel && capture.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(tunnel.TunnelReason).IsEqualTo(ConnectTunnel.NotInspectedReason);
+    }
+
+    private static CancellationTokenSource Timeout(CancellationToken cancellationToken)
+    {
+        var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        return timeout;
+    }
+}

@@ -32,6 +32,7 @@ var outbox = new CaptureOutbox();
 var endpoints = new ProxyEndpoints();
 builder.Services.AddSingleton(outbox);
 builder.Services.AddSingleton(endpoints);
+builder.Services.AddSingleton<InspectionPolicy>();
 builder.Services.AddSingleton<ConnectTunnel>();
 
 ListenOptions? proxyListener = null;
@@ -75,6 +76,7 @@ builder.Services.AddSingleton<HttpForwarder>();
 await using var app = builder.Build();
 var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Overture.Proxy");
 var forwarder = app.Services.GetRequiredService<HttpForwarder>();
+var inspection = app.Services.GetRequiredService<InspectionPolicy>();
 app.Run(context => context.Connection.LocalPort == endpoints.SamplePort && endpoints.SamplePort != 0
     ? SampleServer.HandleAsync(context)
     : forwarder.ForwardAsync(context));
@@ -92,6 +94,7 @@ try
     await ProxyFraming.WriteEventAsync(
         eventOutput, new ProxyListening(endpoints.ProxyPort, endpoints.SamplePort), shutdown.Token);
     await ProxyFraming.WriteEventAsync(eventOutput, new RecordingChanged(outbox.IsRecording), shutdown.Token);
+    await ProxyFraming.WriteEventAsync(eventOutput, inspection.Initialize(), shutdown.Token);
 
     // Closing stdin stops the child even if the desktop process exits unexpectedly.
     var commands = ReadCommandsAsync(shutdown.Token);
@@ -132,6 +135,15 @@ async Task ReadCommandsAsync(CancellationToken cancellationToken)
             case SetRecording setRecording:
                 outbox.SetRecording(setRecording.IsRecording);
                 ProxyLog.RecordingChanged(logger, setRecording.IsRecording ? "resumed" : "paused");
+                break;
+            case ConfigureInspection configure:
+                outbox.Enqueue(inspection.Configure(configure.Enabled, configure.ExcludedHosts));
+                break;
+            case PrepareCertificateAuthority:
+                outbox.Enqueue(inspection.Prepare());
+                break;
+            case DeleteCertificateAuthority:
+                outbox.Enqueue(inspection.Delete());
                 break;
         }
     }

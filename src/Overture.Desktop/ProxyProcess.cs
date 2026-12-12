@@ -17,7 +17,9 @@ internal sealed class ProxyProcess : IAsyncDisposable
 
     /// <param name="logger">Receives the desktop's own diagnostics about the child process.</param>
     /// <param name="diagnostics">Receives the proxy's structured JSON log lines from stderr.</param>
-    public ProxyProcess(ILogger logger, Action<string> diagnostics)
+    /// <param name="environment">Environment variables to set for the proxy, such as a separate data folder.</param>
+    public ProxyProcess(
+        ILogger logger, Action<string> diagnostics, IReadOnlyDictionary<string, string?>? environment = null)
     {
         _logger = logger;
         _diagnostics = diagnostics;
@@ -32,6 +34,10 @@ internal sealed class ProxyProcess : IAsyncDisposable
             RedirectStandardError = true,
             StandardErrorEncoding = Encoding.UTF8
         };
+        foreach (var (name, value) in environment ?? new Dictionary<string, string?>())
+        {
+            startInfo.Environment[name] = value;
+        }
 
         _process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Could not launch the proxy host.");

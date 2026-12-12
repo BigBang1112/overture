@@ -41,6 +41,16 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
 
     public TimeSpan? ConnectTime { get; set; }
 
+    public TimeSpan? TlsTime { get; set; }
+
+    public bool IsInspected { get; set; }
+
+    public CapturedTls? ClientTls { get; set; }
+
+    public CapturedTls? UpstreamTls { get; set; }
+
+    public string? Note { get; set; }
+
     public bool ConnectionReused { get; set; }
 
     public TimeSpan? TimeToFirstByte { get; private set; }
@@ -108,6 +118,7 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
             Timings = new CaptureTimings
             {
                 ConnectMilliseconds = ConnectTime?.TotalMilliseconds,
+                TlsHandshakeMilliseconds = TlsTime?.TotalMilliseconds,
                 ConnectionReused = ConnectionReused,
                 TimeToFirstByteMilliseconds = TimeToFirstByte?.TotalMilliseconds,
                 DownloadMilliseconds = Download?.TotalMilliseconds,
@@ -115,6 +126,10 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
             },
             Failure = Failure,
             TunnelReason = TunnelReason,
+            IsInspected = IsInspected,
+            ClientTls = ClientTls,
+            UpstreamTls = UpstreamTls,
+            Note = Note,
             BytesSent = BytesSent,
             BytesReceived = BytesReceived
         });

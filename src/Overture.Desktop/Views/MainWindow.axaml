@@ -62,7 +62,7 @@
     </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="Auto,Auto,*" Margin="16" RowSpacing="12">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="16" RowSpacing="12">
     <!-- Listening, recording and HTTPS inspection are separate states, so each gets its own group. -->
     <Border Padding="14,10" CornerRadius="{StaticResource CapturePanelRadius}"
             Background="{DynamicResource CaptureSurface}"
@@ -95,8 +95,12 @@
             </StackPanel>
             <StackPanel Spacing="4">
               <TextBlock Classes="label" Text="HTTPS inspection" />
-              <TextBlock Text="{Binding HttpsInspectionText}" FontWeight="SemiBold" MinHeight="32"
-                         VerticalAlignment="Center" Padding="0,6" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock x:Name="InspectionStatus" Text="{Binding Inspection.StatusText}" FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <Button x:Name="InspectionPanelButton" Content="{Binding Inspection.PanelButtonText}"
+                        Click="OnInspectionPanelClick" />
+              </StackPanel>
             </StackPanel>
           </WrapPanel>
           <Button Grid.Column="1" Content="Open log folder" Click="OnOpenLogFolderClick" VerticalAlignment="Top" />
@@ -106,11 +110,89 @@
       </StackPanel>
     </Border>
 
-    <TextBox Grid.Row="1" x:Name="FilterBox" Text="{Binding FilterText}"
+    <!-- One-time setup, then management, of the certificate authority that HTTPS inspection needs. -->
+    <Border Grid.Row="1" x:Name="InspectionPanel" DataContext="{Binding Inspection}"
+            x:DataType="views:InspectionViewModel" IsVisible="{Binding IsPanelOpen}" Padding="16,12"
+            CornerRadius="{StaticResource CapturePanelRadius}" Background="{DynamicResource CaptureSurface}"
+            BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1">
+      <ScrollViewer MaxHeight="360">
+        <!-- The right margin keeps the overlay scroll bar off the buttons and text box. -->
+        <StackPanel Spacing="10" Margin="0,0,16,0">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Text="Inspect HTTPS traffic" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Hide" Click="OnInspectionPanelClick" />
+          </Grid>
+          <TextBlock x:Name="InspectionMessage" Text="{Binding Message}" TextWrapping="Wrap" FontWeight="SemiBold"
+                     IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+          <StackPanel Spacing="10" IsVisible="{Binding NeedsSetup}">
+            <TextBlock TextWrapping="Wrap" MaxWidth="780" HorizontalAlignment="Left"
+                       Text="To show HTTPS requests, Overture decrypts them with a certificate authority it creates on this computer. Your clients need to trust it once. Its private key stays in Overture's data folder. Until you set this up, HTTPS passes through encrypted, and hosts you exclude stay encrypted afterwards." />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button x:Name="SetUpInspectionButton" Classes="accent" Content="{Binding SetUpButtonText}"
+                      Click="OnSetUpInspectionClick" IsEnabled="{Binding CanAct}" />
+              <Button x:Name="DismissInspectionButton" Content="Not now" Click="OnDismissInspectionClick" />
+            </StackPanel>
+          </StackPanel>
+
+          <Grid IsVisible="{Binding HasAuthority}" ColumnDefinitions="*,*" ColumnSpacing="28">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="label" Text="Status" />
+              <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <Button x:Name="ToggleInspectionButton" Content="{Binding ToggleText}"
+                      Click="OnToggleInspectionClick" IsEnabled="{Binding CanAct}" />
+              <TextBlock Classes="label" Text="Trust" Margin="0,6,0,0" />
+              <TextBlock x:Name="TrustStatus" Text="{Binding TrustText}" FontWeight="SemiBold" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Classes="accent" Content="Trust certificate" Click="OnTrustCertificateClick"
+                        IsVisible="{Binding ShowTrustButton}" />
+                <Button Content="Check again" Click="OnCheckTrustClick" />
+              </StackPanel>
+              <SelectableTextBlock Text="{Binding TrustInstructions}" TextWrapping="Wrap"
+                                   IsVisible="{Binding ShowTrustInstructions}" />
+              <TextBlock Classes="label" Text="{Binding OtherClientsText}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Spacing="8">
+              <TextBlock Classes="label" Text="Excluded hosts" />
+              <TextBox x:Name="ExcludedHostsBox" Text="{Binding ExcludedHostsText}" AcceptsReturn="True"
+                       MinHeight="64" PlaceholderText="One per line, such as api.example.com or *.example.com"
+                       FontFamily="{StaticResource CaptureMonospace}"
+                       AutomationProperties.Name="Hosts excluded from HTTPS inspection" />
+              <Button x:Name="SaveExclusionsButton" Content="Save exclusions" Click="OnSaveExclusionsClick"
+                      IsEnabled="{Binding CanAct}" />
+              <TextBlock Classes="label" Text="Certificate" Margin="0,6,0,0" />
+              <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12"
+                    RowSpacing="4">
+                <TextBlock Classes="label" Text="Subject" />
+                <SelectableTextBlock Grid.Column="1" Text="{Binding Subject}" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="1" Classes="label" Text="SHA-256" />
+                <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Fingerprint}" TextWrapping="Wrap"
+                                     FontFamily="{StaticResource CaptureMonospace}" FontSize="13" />
+                <TextBlock Grid.Row="2" Classes="label" Text="Expires" />
+                <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ExpiresText}" />
+                <TextBlock Grid.Row="3" Classes="label" Text="File" />
+                <SelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CertificatePath}"
+                                     TextWrapping="Wrap" FontFamily="{StaticResource CaptureMonospace}" FontSize="13" />
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Content="Open certificate folder" Click="OnOpenCertificateFolderClick" />
+                <Button x:Name="RemoveCertificateButton" Content="Remove certificate"
+                        Click="OnRemoveCertificateClick" IsEnabled="{Binding CanAct}" />
+              </StackPanel>
+              <SelectableTextBlock Text="{Binding RemovalInstructions}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource CaptureMuted}" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <TextBox Grid.Row="2" x:Name="FilterBox" Text="{Binding FilterText}"
              PlaceholderText="Filter by method, URL, status, or failure"
              AutomationProperties.Name="Filter captures" />
 
-    <Grid Grid.Row="2" ColumnDefinitions="3*,12,2*">
+    <Grid Grid.Row="3" ColumnDefinitions="3*,12,2*">
       <Border CornerRadius="{StaticResource CapturePanelRadius}" Background="{DynamicResource CaptureSurface}"
               BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1" ClipToBounds="True">
         <Grid RowDefinitions="Auto,*,Auto">

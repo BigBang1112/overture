@@ -1,0 +1,35 @@
+using Overture.Contracts;
+using Overture.Desktop.Inspection;
+
+namespace Overture.Tests;
+
+/// <summary>Stands in for the system trust store, which tests must never change.</summary>
+internal sealed class FakeCertificateTrust : ICertificateTrust
+{
+    private readonly HashSet<string> _trusted = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool CanChangeTrust => true;
+
+    public int TrustRequests { get; private set; }
+
+    public int RemovalRequests { get; private set; }
+
+    public Task<bool> IsTrustedAsync(CertificateAuthorityInfo authority, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(_trusted.Contains(authority.Thumbprint));
+    }
+
+    public Task<bool> TrustAsync(CertificateAuthorityInfo authority, CancellationToken cancellationToken)
+    {
+        TrustRequests++;
+        _trusted.Add(authority.Thumbprint);
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> RemoveTrustAsync(CertificateAuthorityInfo authority, CancellationToken cancellationToken)
+    {
+        RemovalRequests++;
+        _trusted.Remove(authority.Thumbprint);
+        return Task.FromResult(true);
+    }
+}

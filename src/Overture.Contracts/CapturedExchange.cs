@@ -37,6 +37,18 @@ public sealed record CapturedExchange : ProxyEvent
     /// <summary>Why a connection was relayed without decryption.</summary>
     public string? TunnelReason { get; init; }
 
+    /// <summary>Whether HTTPS inspection decrypted this exchange or tunnel.</summary>
+    public bool IsInspected { get; init; }
+
+    /// <summary>TLS between the client and Overture, for inspected HTTPS.</summary>
+    public CapturedTls? ClientTls { get; init; }
+
+    /// <summary>TLS between Overture and the server, for inspected HTTPS.</summary>
+    public CapturedTls? UpstreamTls { get; init; }
+
+    /// <summary>Anything else the inspector should say about this capture.</summary>
+    public string? Note { get; init; }
+
     public long? BytesSent { get; init; }
 
     public long? BytesReceived { get; init; }

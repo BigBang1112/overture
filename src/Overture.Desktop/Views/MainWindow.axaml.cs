@@ -8,12 +8,15 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts;
+using Overture.Desktop.Inspection;
+using Overture.Desktop.Settings;
 
 namespace Overture.Desktop.Views;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly CaptureViewModel _captures = new();
+    private readonly CaptureViewModel _captures;
+    private readonly InspectionViewModel _inspection;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly ILogger _logger;
     private readonly Action<string> _childDiagnostics;
@@ -22,14 +25,23 @@ public sealed partial class MainWindow : Window
     private bool _capturing;
 
     public MainWindow()
+        : this(null)
     {
-        InitializeComponent();
-        DataContext = _captures;
+    }
 
+    /// <param name="trust">Replaces the system trust store, so tests never change it.</param>
+    internal MainWindow(ICertificateTrust? trust)
+    {
         var app = Application.Current as App;
         _logger = app?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
         _childDiagnostics = app?.ChildDiagnostics ?? (_ => { });
         _logFolder = app?.LogFolder ?? Logging.LogDirectory.Resolve();
+        _inspection = new InspectionViewModel(
+            new SettingsStore(_logger), trust ?? new SystemCertificateTrust(_logger), _logger);
+        _captures = new CaptureViewModel(_inspection);
+
+        InitializeComponent();
+        DataContext = _captures;
     }
 
     /// <summary>Sends one request through the proxy to the built-in sample server and reports the outcome.</summary>
@@ -92,6 +104,7 @@ public sealed partial class MainWindow : Window
         {
             await using var proxy = new ProxyProcess(_logger, _childDiagnostics);
             _proxy = proxy;
+            _inspection.Connect(proxy.SendAsync, cancellationToken);
             await proxy.ReadEventsAsync(Receive, cancellationToken);
             _captures.Disconnect("Stopped · the proxy exited");
         }
@@ -106,6 +119,7 @@ public sealed partial class MainWindow : Window
         finally
         {
             _proxy = null;
+            _inspection.Disconnect();
             _capturing = false;
             if (cancellationToken.IsCancellationRequested)
             {
@@ -123,6 +137,9 @@ public sealed partial class MainWindow : Window
                 break;
             case CapturesDropped dropped:
                 DesktopLog.CapturesDropped(_logger, dropped.Count);
+                break;
+            case InspectionChanged changed:
+                _inspection.ApplyAsync(changed).Forget(_logger);
                 break;
         }
 
@@ -147,6 +164,64 @@ public sealed partial class MainWindow : Window
         {
             _captures.Notice = $"Could not open the log folder. It is at {_logFolder}";
         }
+    }
+
+    private async Task OpenCertificateFolderAsync()
+    {
+        if (_inspection.CertificatePath is not { } path || Path.GetDirectoryName(path) is not { } folder)
+        {
+            return;
+        }
+
+        if (!await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder)))
+        {
+            _captures.Notice = $"Could not open the certificate folder. It is at {folder}";
+        }
+    }
+
+    private void OnInspectionPanelClick(object? sender, RoutedEventArgs e)
+    {
+        _inspection.IsPanelOpen = !_inspection.IsPanelOpen;
+    }
+
+    private void OnSetUpInspectionClick(object? sender, RoutedEventArgs e)
+    {
+        _inspection.SetUpAsync().Forget(_logger);
+    }
+
+    private void OnDismissInspectionClick(object? sender, RoutedEventArgs e)
+    {
+        _inspection.DismissSetup();
+    }
+
+    private void OnToggleInspectionClick(object? sender, RoutedEventArgs e)
+    {
+        _inspection.SetEnabledAsync(!_inspection.IsEnabled).Forget(_logger);
+    }
+
+    private void OnTrustCertificateClick(object? sender, RoutedEventArgs e)
+    {
+        _inspection.TrustAsync().Forget(_logger);
+    }
+
+    private void OnCheckTrustClick(object? sender, RoutedEventArgs e)
+    {
+        _inspection.CheckTrustAsync().Forget(_logger);
+    }
+
+    private void OnSaveExclusionsClick(object? sender, RoutedEventArgs e)
+    {
+        _inspection.SaveExclusionsAsync().Forget(_logger);
+    }
+
+    private void OnOpenCertificateFolderClick(object? sender, RoutedEventArgs e)
+    {
+        OpenCertificateFolderAsync().Forget(_logger);
+    }
+
+    private void OnRemoveCertificateClick(object? sender, RoutedEventArgs e)
+    {
+        _inspection.RemoveAsync().Forget(_logger);
     }
 
     private void OnCopyProxyAddressClick(object? sender, RoutedEventArgs e)

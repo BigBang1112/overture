@@ -130,6 +130,11 @@ internal sealed class InspectorViewModel
             fields.Add(new InspectorField("Why tunneled", reason));
         }
 
+        if (capture.Note is { } note)
+        {
+            fields.Add(new InspectorField("Note", note));
+        }
+
         fields.Add(new InspectorField(
             "Started", capture.StartedAt.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.CurrentCulture)));
 
@@ -142,6 +147,8 @@ internal sealed class InspectorViewModel
         {
             fields.Add(new InspectorField("Connection", "Reused an existing connection"));
         }
+
+        AddTlsFields(fields, capture);
 
         if (timings.TimeToFirstByteMilliseconds is { } firstByte)
         {
@@ -182,6 +189,50 @@ internal sealed class InspectorViewModel
         }
 
         return fields;
+    }
+
+    private static void AddTlsFields(List<InspectorField> fields, CapturedExchange capture)
+    {
+        if (capture.Kind == CaptureKind.Http && capture.IsInspected)
+        {
+            fields.Add(new InspectorField("HTTPS", "Decrypted by Overture"));
+        }
+
+        if (capture.ClientTls is { } client)
+        {
+            fields.Add(new InspectorField("Client TLS", DescribeTls(client)));
+        }
+
+        if (capture.UpstreamTls is { } upstream)
+        {
+            fields.Add(new InspectorField("Server TLS", DescribeTls(upstream)));
+        }
+
+        if (capture.Timings.TlsHandshakeMilliseconds is { } handshake)
+        {
+            fields.Add(new InspectorField("TLS handshake", FormatDuration(handshake)));
+        }
+
+        if (capture.ClientTls is not null || capture.UpstreamTls is not null)
+        {
+            fields.Add(new InspectorField(
+                "Key exchange",
+                "Not reported by the platform, so post-quantum key agreement can't be confirmed."));
+        }
+    }
+
+    private static string DescribeTls(CapturedTls tls)
+    {
+        var protocol = tls.Protocol switch
+        {
+            "Tls13" => "TLS 1.3",
+            "Tls12" => "TLS 1.2",
+            "Tls11" => "TLS 1.1",
+            "Tls" => "TLS 1.0",
+            var other => other
+        };
+
+        return $"{protocol}, {tls.CipherSuite}";
     }
 
     private static void AddBodyField(List<InspectorField> fields, string label, CapturedBody? body, BodyPreview preview)

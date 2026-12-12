@@ -2,8 +2,10 @@ using System.Buffers;
 using System.Diagnostics;
 using System.IO.Pipelines;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using System.Security.Authentication;
 using System.Text;
 using Microsoft.AspNetCore.Connections;
 using Overture.Contracts;
@@ -15,11 +17,19 @@ namespace Overture.Proxy;
 /// body as an ordinary message body, so tunnels are taken over before it sees the connection; every other
 /// connection passes through untouched.
 /// </summary>
-internal sealed class ConnectTunnel(CaptureOutbox outbox, ILogger<ConnectTunnel> logger)
+internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspection, ILogger<ConnectTunnel> logger)
 {
     public const string NotInspectedReason =
         "HTTPS inspection is off, so Overture relayed this connection without decrypting it. " +
         "The requests inside the tunnel are not visible.";
+
+    public const string NotTlsReason =
+        "The client did not start TLS in this tunnel, so Overture relayed it without inspecting it.";
+
+    public const string InspectedNote =
+        "HTTPS inspection decrypted this tunnel. Its requests appear as separate captures.";
+
+    private static readonly TimeSpan ClientHandshakeTimeout = TimeSpan.FromSeconds(10);
 
     private const int MaxRequestHeadSize = 16 * 1024;
     private const int RelayBufferSize = 16 * 1024;
@@ -179,7 +189,7 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, ILogger<ConnectTunnel>
 
         if (isConnect)
         {
-            await TunnelAsync(connection);
+            await TunnelAsync(connection, next);
         }
         else
         {
@@ -206,7 +216,7 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, ILogger<ConnectTunnel>
         }
     }
 
-    private async Task TunnelAsync(ConnectionContext connection)
+    private async Task TunnelAsync(ConnectionContext connection, ConnectionDelegate next)
     {
         var input = connection.Transport.Input;
         var output = connection.Transport.Output;
@@ -240,21 +250,54 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, ILogger<ConnectTunnel>
             }
 
             capture?.Publish(CaptureState.InProgress);
-            using var socket = await ConnectAsync(host, port, capture, output, closed);
+            var socket = await ConnectAsync(host, port, capture, output, closed);
             if (socket is null)
             {
                 return;
             }
 
-            await WriteResponseAsync(output, "HTTP/1.1 200 Connection Established\r\n\r\n", closed);
-            if (capture is not null)
+            try
             {
-                capture.StatusCode = 200;
-                capture.TunnelReason = NotInspectedReason;
-                capture.Publish(CaptureState.InProgress);
-            }
+                await WriteResponseAsync(output, "HTTP/1.1 200 Connection Established\r\n\r\n", closed);
+                if (capture is not null)
+                {
+                    capture.StatusCode = 200;
+                }
 
-            await RelayAsync(input, output, socket, capture, closed);
+                var snapshot = inspection.Current;
+                string reason;
+                if (!snapshot.Enabled || snapshot.Authority is null)
+                {
+                    reason = NotInspectedReason;
+                }
+                else if (InspectionPolicy.IsExcluded(snapshot.ExcludedHosts, host))
+                {
+                    reason = $"{host} is excluded from HTTPS inspection, so Overture relayed this connection without decrypting it.";
+                }
+                else if (!await StartsWithTlsAsync(input, closed))
+                {
+                    reason = NotTlsReason;
+                }
+                else
+                {
+                    var handedOver = socket;
+                    socket = null;
+                    await InspectAsync(connection, next, host, port, snapshot.Authority, handedOver, capture);
+                    return;
+                }
+
+                if (capture is not null)
+                {
+                    capture.TunnelReason = reason;
+                    capture.Publish(CaptureState.InProgress);
+                }
+
+                await RelayAsync(input, output, socket, capture, closed);
+            }
+            finally
+            {
+                socket?.Dispose();
+            }
         }
         catch (Exception exception) when (exception is IOException or SocketException or OperationCanceledException or ConnectionResetException)
         {
@@ -273,6 +316,139 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, ILogger<ConnectTunnel>
                 capture.Failure = "The proxy failed while relaying the tunnel.";
                 capture.Publish(CaptureState.Failed);
             }
+        }
+    }
+
+    /// <summary>Waits for the client's first byte and reports whether it starts a TLS handshake record.</summary>
+    private static async Task<bool> StartsWithTlsAsync(PipeReader input, CancellationToken cancellationToken)
+    {
+        var result = await input.ReadAsync(cancellationToken);
+        var startsWithTls = !result.Buffer.IsEmpty && result.Buffer.FirstSpan[0] == 0x16;
+        input.AdvanceTo(result.Buffer.Start);
+        return startsWithTls;
+    }
+
+    /// <summary>
+    /// Waits for the first decrypted bytes. A client that rejects Overture's certificate often does so only after
+    /// the server side of a TLS 1.3 handshake has completed, and then sends an alert instead of a request.
+    /// </summary>
+    private static async Task<bool> ClientAcceptedAsync(PipeReader input, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await input.ReadAsync(cancellationToken);
+            input.AdvanceTo(result.Buffer.Start);
+            return true;
+        }
+        catch (Exception exception) when (exception is AuthenticationException or IOException)
+        {
+            return false;
+        }
+    }
+
+    private static void FailClientTls(ExchangeCapture? capture, string host)
+    {
+        if (capture is null)
+        {
+            return;
+        }
+
+        capture.Note = null;
+        capture.Failure =
+            "The TLS handshake with the client failed. If the client does not trust Overture's certificate, " +
+            $"trust it in that client, or exclude {host} from HTTPS inspection.";
+        capture.Publish(CaptureState.Failed);
+    }
+
+    private static ValueTask<SslServerAuthenticationOptions> SelectServerOptions(
+        SslStream stream, SslClientHelloInfo clientHello, object? state, CancellationToken cancellationToken)
+    {
+        var (authority, connectHost) = ((CertificateAuthority, string))state!;
+
+        // Prefer the name the client asked for in SNI; clients connecting to an IP address send none.
+        var host = string.IsNullOrEmpty(clientHello.ServerName) ? connectHost : clientHello.ServerName;
+        return ValueTask.FromResult(new SslServerAuthenticationOptions
+        {
+            ServerCertificateContext = authority.GetContext(host),
+            ApplicationProtocols = [SslApplicationProtocol.Http11],
+            ClientCertificateRequired = false
+        });
+    }
+
+    /// <summary>
+    /// Terminates the client's TLS with a certificate from the local authority, then hands the decrypted stream back
+    /// to Kestrel's HTTP layer so each request inside the tunnel is forwarded and captured like plain HTTP.
+    /// </summary>
+    private async Task InspectAsync(
+        ConnectionContext connection,
+        ConnectionDelegate next,
+        string host,
+        int port,
+        CertificateAuthority authority,
+        Socket upstream,
+        ExchangeCapture? capture)
+    {
+        var original = connection.Transport;
+        var clientStream = new DuplexPipeStream(original);
+        var tls = new SslStream(clientStream, leaveInnerStreamOpen: true);
+        try
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(connection.ConnectionClosed);
+                timeout.CancelAfter(ClientHandshakeTimeout);
+                await tls.AuthenticateAsServerAsync(SelectServerOptions, (authority, host), timeout.Token);
+            }
+            catch (Exception exception) when (exception is AuthenticationException or IOException or OperationCanceledException)
+            {
+                upstream.Dispose();
+                FailClientTls(capture, host);
+                return;
+            }
+
+            var clientTls = new CapturedTls(tls.SslProtocol.ToString(), tls.NegotiatedCipherSuite.ToString());
+            using var tunnel = new InspectedTunnel(host, port, clientTls, upstream, capture?.ConnectTime);
+            if (capture is not null)
+            {
+                capture.IsInspected = true;
+                capture.ClientTls = clientTls;
+                capture.Note = InspectedNote;
+                capture.Publish(CaptureState.InProgress);
+            }
+
+            var decrypted = new StreamDuplexPipe(tls);
+            if (!await ClientAcceptedAsync(decrypted.Input, connection.ConnectionClosed))
+            {
+                await decrypted.Input.CompleteAsync();
+                await decrypted.Output.CompleteAsync();
+                FailClientTls(capture, host);
+                return;
+            }
+
+            connection.Transport = decrypted;
+            connection.Items[InspectedTunnel.ItemKey] = tunnel;
+            try
+            {
+                await next(connection);
+            }
+            finally
+            {
+                connection.Transport = original;
+                connection.Items.Remove(InspectedTunnel.ItemKey);
+                await decrypted.Input.CompleteAsync();
+                await decrypted.Output.CompleteAsync();
+                if (capture is not null)
+                {
+                    capture.BytesSent = clientStream.BytesRead;
+                    capture.BytesReceived = clientStream.BytesWritten;
+                    capture.Publish(CaptureState.Completed);
+                }
+            }
+        }
+        finally
+        {
+            await tls.DisposeAsync();
+            await clientStream.DisposeAsync();
         }
     }
 

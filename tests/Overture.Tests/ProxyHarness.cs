@@ -1,5 +1,8 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts;
@@ -15,9 +18,13 @@ internal sealed class ProxyHarness : IAsyncDisposable
     private readonly Channel<ProxyEvent> _events = Channel.CreateUnbounded<ProxyEvent>();
     private readonly Task _reading;
 
-    private ProxyHarness()
+    private ProxyHarness(string dataDirectory)
     {
-        _process = new ProxyProcess(NullLogger.Instance, Diagnostics.Enqueue);
+        DataDirectory = dataDirectory;
+        _process = new ProxyProcess(
+            NullLogger.Instance,
+            Diagnostics.Enqueue,
+            new Dictionary<string, string?> { [OvertureDirectories.DataOverrideVariable] = dataDirectory });
         _reading = _process.ReadEventsAsync(message => _events.Writer.TryWrite(message), _stop.Token);
     }
 
@@ -27,42 +34,42 @@ internal sealed class ProxyHarness : IAsyncDisposable
     /// <summary>Every event read so far, in order.</summary>
     public List<ProxyEvent> Seen { get; } = [];
 
+    /// <summary>Issuers of the server certificates that clients from <see cref="CreateClient"/> were shown.</summary>
+    public ConcurrentQueue<string> PresentedIssuers { get; } = new();
+
+    /// <summary>This proxy's own data folder, where it keeps its certificate authority.</summary>
+    public string DataDirectory { get; }
+
     public ProxyListening Listening { get; private set; } = null!;
 
     public Uri ProxyAddress => new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", Listening.Port).Uri;
 
     public static async Task<ProxyHarness> StartAsync(CancellationToken cancellationToken)
     {
-        var harness = new ProxyHarness();
+        var harness = new ProxyHarness(TestEnvironment.CreateDataDirectory());
         harness.Listening = await harness.NextAsync<ProxyListening>(_ => true, cancellationToken);
         return harness;
     }
 
-    public HttpClient CreateClient(LoopbackOrigin origin)
+    /// <summary>A client that uses this proxy; see <see cref="TestClients.Create"/>.</summary>
+    public HttpClient CreateClient(X509Certificate2? overtureRoot = null, SslProtocols protocols = SslProtocols.None)
     {
-        SocketsHttpHandler? handler = null;
-        try
-        {
-            handler = new SocketsHttpHandler
-            {
-                Proxy = new WebProxy(ProxyAddress, BypassOnLocal: false),
-                UseProxy = true,
-                UseCookies = false,
-                AllowAutoRedirect = false
-            };
+        return TestClients.Create(ProxyAddress, overtureRoot, protocols, PresentedIssuers);
+    }
 
-            // Test-only trust: accept exactly the origin's throwaway certificate.
-            var thumbprint = origin.Certificate.GetCertHashString();
-            handler.SslOptions.RemoteCertificateValidationCallback =
-                (_, certificate, _, _) => certificate?.GetCertHashString() == thumbprint;
-            var client = new HttpClient(handler);
-            handler = null;
-            return client;
-        }
-        finally
-        {
-            handler?.Dispose();
-        }
+    public RemoteCertificateValidationCallback CreateValidator(X509Certificate2? overtureRoot)
+    {
+        return TestClients.CreateValidator(overtureRoot, PresentedIssuers);
+    }
+
+    /// <summary>Turns on HTTPS inspection, which creates the authority, and returns its certificate.</summary>
+    public async Task<X509Certificate2> EnableInspectionAsync(
+        CancellationToken cancellationToken, params IReadOnlyList<string> excludedHosts)
+    {
+        await SendAsync(new ConfigureInspection(true, excludedHosts), cancellationToken);
+        var changed = await NextAsync<InspectionChanged>(change => change.Enabled || change.Error is not null, cancellationToken);
+        var authority = changed.Authority ?? throw new InvalidOperationException(changed.Error);
+        return X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(authority.CertificatePath, cancellationToken));
     }
 
     public Task SendAsync(ProxyCommand command, CancellationToken cancellationToken)

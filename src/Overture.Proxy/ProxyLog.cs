@@ -26,4 +26,16 @@ internal static partial class ProxyLog
 
     [LoggerMessage(7, LogLevel.Error, "Desktop channel failed with {ExceptionType}")]
     public static partial void ChannelFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(8, LogLevel.Information, "HTTPS inspection {State} with {ExcludedHostCount} excluded hosts")]
+    public static partial void InspectionChanged(ILogger logger, string state, int excludedHostCount);
+
+    [LoggerMessage(9, LogLevel.Information, "Created a new local certificate authority")]
+    public static partial void AuthorityCreated(ILogger logger);
+
+    [LoggerMessage(10, LogLevel.Information, "Deleted the local certificate authority")]
+    public static partial void AuthorityDeleted(ILogger logger);
+
+    [LoggerMessage(11, LogLevel.Error, "Certificate authority storage failed with {ExceptionType}")]
+    public static partial void AuthorityStorageFailed(ILogger logger, string? exceptionType);
 }

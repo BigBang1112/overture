@@ -35,4 +35,10 @@ internal static partial class DesktopLog
 
     [LoggerMessage(10, LogLevel.Warning, "Test capture failed with {ExceptionType}")]
     public static partial void TestCaptureFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(11, LogLevel.Warning, "Reading or writing settings failed with {ExceptionType}")]
+    public static partial void SettingsFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(12, LogLevel.Warning, "Changing certificate trust failed with {ExceptionType}")]
+    public static partial void TrustChangeFailed(ILogger logger, string? exceptionType);
 }

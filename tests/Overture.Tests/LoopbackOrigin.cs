@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Net;
+using System.Net.WebSockets;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
@@ -33,9 +34,11 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
 
     public Uri HttpsBase { get; }
 
-    public static async Task<LoopbackOrigin> StartAsync(CancellationToken cancellationToken)
+    /// <param name="certificate">The HTTPS certificate, which the origin disposes; by default one the test root signs.</param>
+    public static async Task<LoopbackOrigin> StartAsync(
+        CancellationToken cancellationToken, X509Certificate2? certificate = null)
     {
-        var certificate = TestCertificate.Create();
+        certificate ??= TestCertificate.Create();
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options =>
@@ -45,6 +48,7 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
         });
 
         var app = builder.Build();
+        app.UseWebSockets();
         app.Run(HandleAsync);
         await app.StartAsync(cancellationToken);
         return new LoopbackOrigin(app, certificate);
@@ -72,6 +76,10 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
         var response = context.Response;
         switch (request.Path.Value)
         {
+            case "/ws" when context.WebSockets.IsWebSocketRequest:
+                await EchoWebSocketAsync(context);
+                return;
+
             case "/sample":
                 if (request.QueryString.Value != SampleQuery ||
                     request.Headers["X-Request"] != "capture-test" ||
@@ -126,6 +134,24 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
             default:
                 await response.WriteAsync("ok", context.RequestAborted);
                 return;
+        }
+    }
+
+    /// <summary>Echoes text messages back until the client closes.</summary>
+    private static async Task EchoWebSocketAsync(HttpContext context)
+    {
+        using var socket = await context.WebSockets.AcceptWebSocketAsync();
+        var buffer = new byte[4096];
+        while (true)
+        {
+            var result = await socket.ReceiveAsync(buffer, context.RequestAborted);
+            if (result.MessageType == WebSocketMessageType.Close)
+            {
+                await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, context.RequestAborted);
+                return;
+            }
+
+            await socket.SendAsync(buffer.AsMemory(0, result.Count), result.MessageType, result.EndOfMessage, context.RequestAborted);
         }
     }
 }

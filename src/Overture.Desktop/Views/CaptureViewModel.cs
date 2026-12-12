@@ -17,8 +17,9 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     private long _retainedBytes;
     private long _discarded;
 
-    public CaptureViewModel()
+    public CaptureViewModel(InspectionViewModel inspection)
     {
+        Inspection = inspection;
         Sessions = new ReadOnlyObservableCollection<SessionViewModel>(_visible);
     }
 
@@ -57,7 +58,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     public string RecordingActionText => IsRecording ? "Pause" : "Resume";
 
-    public string HttpsInspectionText => "Off · HTTPS is tunneled without decryption";
+    public InspectionViewModel Inspection { get; }
 
     public string? Notice
     {
