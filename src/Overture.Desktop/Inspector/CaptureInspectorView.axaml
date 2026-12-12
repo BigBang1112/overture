@@ -131,6 +131,38 @@
                 </StackPanel>
               </ScrollViewer>
             </TabItem>
+            <TabItem x:Name="InspectorRulesTab" Header="Rules"
+                     ToolTip.Tip="What your rules script changed in this exchange.">
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                  <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !HasRuleTraces}"
+                             Text="No rules ran for this exchange. Write and turn on rules in the Rules workspace." />
+                  <ItemsControl x:Name="RuleTraces" ItemsSource="{Binding RuleTraces}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="inspector:RuleTrace">
+                        <StackPanel Spacing="6" Margin="0,0,0,16">
+                          <TextBlock Classes="section-title" Text="{Binding Title}" />
+                          <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Classes.emphasis="{Binding IsProblem}" />
+                          <SelectableTextBlock Text="{Binding Error}" TextWrapping="Wrap"
+                                               IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                          <TextBlock Classes="muted" Text="{Binding ChangesTitle}" IsVisible="{Binding HasChanges}" />
+                          <ItemsControl ItemsSource="{Binding Changes}" IsVisible="{Binding HasChanges}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="x:String">
+                                <SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,3"
+                                                     FontFamily="{StaticResource CaptureMonospace}" />
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <TextBlock Classes="muted" Text="{Binding BodyNote}" TextWrapping="Wrap"
+                                     IsVisible="{Binding BodyNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
             <TabItem x:Name="InspectorHexTab" Header="Hex" ToolTip.Tip="Captured bytes, before content decoding.">
               <TabControl x:Name="HexBodySide" Classes="inspector-tabs" SelectedIndex="1"
                           Padding="0,6,0,0" AutomationProperties.Name="Body to inspect">

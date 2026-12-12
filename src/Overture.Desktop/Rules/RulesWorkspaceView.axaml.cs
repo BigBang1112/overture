@@ -1,7 +1,6 @@
 using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -52,10 +51,6 @@ public sealed partial class RulesWorkspaceView : UserControl
 
     /// <summary>The open completion list, if any; for tests.</summary>
     internal CompletionWindow? Completion => _completion;
-
-    /// <summary>Semibold for a status that reports a problem, so it doesn't rely on color alone.</summary>
-    public static IValueConverter EmphasisWhen { get; } =
-        new FuncValueConverter<bool, FontWeight>(emphasize => emphasize ? FontWeight.SemiBold : FontWeight.Normal);
 
     protected override void OnDataContextChanged(EventArgs e)
     {

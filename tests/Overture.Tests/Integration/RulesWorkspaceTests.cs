@@ -84,6 +84,23 @@ public sealed class RulesWorkspaceTests
                 await Assert.That(await response.Content.ReadAsStringAsync(cancellationToken)).IsEqualTo("edited in the desktop");
             }
 
+            // The capture's inspector says what the rule changed.
+            workspace.SelectedItem = DesktopTests.Find<TabItem>(window, "CaptureTab");
+            window.UpdateLayout();
+            await WaitUntilAsync(() => captures.Sessions.Any(item => item.Capture.RequestRule is not null), cancellationToken);
+            DesktopTests.Find<ListBox>(window, "SessionList").SelectedItem =
+                captures.Sessions.First(item => item.Capture.RequestRule is not null);
+            var inspectorTabs = DesktopTests.Find<TabControl>(window, "Inspector");
+            inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorRulesTab");
+            window.UpdateLayout();
+            var trace = captures.Inspector!.RuleTraces.Single();
+            await Assert.That(trace.Summary).IsEqualTo("OnRequest · version 2 · applied 1 change");
+            await Assert.That(trace.Changes).IsEquivalentTo(new[] { "Set X-Name: edited in the desktop" });
+            await Assert.That(DesktopTests.Find<ItemsControl>(inspectorTabs, "RuleTraces").IsEffectivelyVisible).IsTrue();
+            await Assert.That(captures.Inspector.Fields).Contains(new Desktop.Inspector.InspectorField("Rules", "OnRequest applied 1 change"));
+            workspace.SelectedItem = DesktopTests.Find<TabItem>(window, "RulesTab");
+            window.UpdateLayout();
+
             // Typing a dot offers the members of what is before it; Enter inserts the highlighted one.
             editor.Text = "void OnRequest(Request request) { request }";
             editor.CaretOffset = editor.Text.IndexOf(" }", StringComparison.Ordinal);

@@ -38,12 +38,18 @@ internal sealed class InspectorViewModel
             : capture.DetailsOmitted ? "The body was omitted from this capture." : null;
         RequestHex = new HexBodyPreview(capture.RequestBody, unavailable);
         ResponseHex = new HexBodyPreview(capture.ResponseBody, unavailable);
+        RuleTraces = BuildRuleTraces(capture);
         Fields = BuildFields(capture, request, response);
     }
 
     public string Title { get; }
 
     public IReadOnlyList<InspectorField> Fields { get; }
+
+    /// <summary>What the request and response rules did, in that order, for the rules that ran.</summary>
+    public IReadOnlyList<RuleTrace> RuleTraces { get; }
+
+    public bool HasRuleTraces => RuleTraces.Count > 0;
 
     public IReadOnlyList<CapturedHeader> RequestHeaders { get; }
 
@@ -179,6 +185,16 @@ internal sealed class InspectorViewModel
             fields.Add(new InspectorField("Note", note));
         }
 
+        var rules = new[]
+        {
+            capture.RequestRule is { } requestRule ? RuleTrace.Brief(requestRule, "OnRequest") : null,
+            capture.ResponseRule is { } responseRule ? RuleTrace.Brief(responseRule, "OnResponse") : null
+        }.OfType<string>().ToArray();
+        if (rules.Length > 0)
+        {
+            fields.Add(new InspectorField("Rules", string.Join("; ", rules)));
+        }
+
         fields.Add(new InspectorField(
             "Started", capture.StartedAt.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.CurrentCulture)));
 
@@ -233,6 +249,22 @@ internal sealed class InspectorViewModel
         }
 
         return fields;
+    }
+
+    private static List<RuleTrace> BuildRuleTraces(CapturedExchange capture)
+    {
+        var traces = new List<RuleTrace>();
+        if (capture.RequestRule is { } request)
+        {
+            traces.Add(RuleTrace.Create(request, "request", "OnRequest", capture.RequestBody));
+        }
+
+        if (capture.ResponseRule is { } response)
+        {
+            traces.Add(RuleTrace.Create(response, "response", "OnResponse", capture.ResponseBody));
+        }
+
+        return traces;
     }
 
     private static void AddTlsFields(List<InspectorField> fields, CapturedExchange capture)

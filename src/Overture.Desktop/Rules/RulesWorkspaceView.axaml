@@ -12,8 +12,7 @@
               Command="{Binding SaveCommand}" ToolTip.Tip="Save the script and, when rules are on, apply it (Ctrl+S)" />
       <TextBlock Grid.Column="2" x:Name="RulesStatus" Text="{Binding StatusText}" Margin="16,0,0,0"
                  VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
-                 Classes.muted="{Binding !HasStatusError}"
-                 FontWeight="{Binding HasStatusError, Converter={x:Static rules:RulesWorkspaceView.EmphasisWhen}}" />
+                 Classes.muted="{Binding !HasStatusError}" Classes.emphasis="{Binding HasStatusError}" />
     </Grid>
 
     <Border Grid.Row="1" Classes="workspace-panel" ClipToBounds="True">

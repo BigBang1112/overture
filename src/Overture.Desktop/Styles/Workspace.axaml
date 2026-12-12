@@ -12,6 +12,10 @@
   <Style Selector="TextBlock.section-title">
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
+  <!-- Marks a problem without relying on color. -->
+  <Style Selector="TextBlock.emphasis">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
   <Style Selector="TextBlock.muted">
     <Setter Property="Foreground" Value="{DynamicResource CaptureMuted}" />
   </Style>
