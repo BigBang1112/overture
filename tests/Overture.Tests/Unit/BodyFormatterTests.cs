@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using System.Text;
-using Overture.Contracts;
-using Overture.Desktop.Views;
+using Overture.Contracts.Captures;
+using Overture.Desktop.Inspector;
 using Overture.Tests.Support;
 
 namespace Overture.Tests.Unit;

@@ -6,6 +6,9 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts;
+using Overture.Contracts.Captures;
+using Overture.Contracts.Ipc.Commands;
+using Overture.Contracts.Ipc.Events;
 using Overture.Desktop;
 
 namespace Overture.Tests.Support;

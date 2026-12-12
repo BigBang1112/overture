@@ -9,6 +9,9 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts;
+using Overture.Contracts.Ipc.Commands;
+using Overture.Contracts.Ipc.Events;
+using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
 using Overture.Desktop.Settings;
 

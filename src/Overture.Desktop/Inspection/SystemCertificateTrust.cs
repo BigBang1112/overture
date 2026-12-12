@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using Overture.Contracts;
+using Overture.Contracts.Ipc.Events;
 
 namespace Overture.Desktop.Inspection;
 

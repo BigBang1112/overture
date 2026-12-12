@@ -3,8 +3,11 @@ using System.Net;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using Overture.Contracts;
-using Overture.Proxy;
+using Overture.Contracts.Captures;
+using Overture.Contracts.Ipc.Commands;
+using Overture.Contracts.Ipc.Events;
+using Overture.Proxy.Http;
+using Overture.Proxy.Tunnels;
 using Overture.Tests.Support;
 
 namespace Overture.Tests.Integration;

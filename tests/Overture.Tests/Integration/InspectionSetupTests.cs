@@ -4,6 +4,9 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Overture.Contracts;
+using Overture.Contracts.Captures;
+using Overture.Desktop.Capture;
+using Overture.Desktop.Inspection;
 using Overture.Desktop.Views;
 using Overture.Tests.Support;
 

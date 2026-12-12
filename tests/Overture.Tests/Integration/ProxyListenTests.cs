@@ -1,6 +1,6 @@
 using System.Net.Sockets;
 using System.Net;
-using Overture.Contracts;
+using Overture.Contracts.Ipc.Events;
 using Overture.Tests.Support;
 
 namespace Overture.Tests.Integration;

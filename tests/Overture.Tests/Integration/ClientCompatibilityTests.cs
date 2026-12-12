@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using Overture.Contracts;
+using Overture.Contracts.Captures;
 using Overture.Tests.Support;
 using TUnit.Assertions.Enums;
 

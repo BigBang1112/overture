@@ -1,4 +1,4 @@
-using Overture.Proxy;
+using Overture.Proxy.Tunnels;
 using Overture.Tests.Support;
 
 namespace Overture.Tests.Unit;

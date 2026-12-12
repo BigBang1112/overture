@@ -1,4 +1,4 @@
-using Overture.Contracts;
+using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Inspection;
 
 namespace Overture.Tests.Support;

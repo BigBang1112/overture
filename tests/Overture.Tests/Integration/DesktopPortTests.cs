@@ -2,6 +2,8 @@ using System.Net.Sockets;
 using System.Net;
 using Avalonia.Headless;
 using Overture.Contracts;
+using Overture.Contracts.Captures;
+using Overture.Desktop.Capture;
 using Overture.Desktop.Views;
 using Overture.Tests.Support;
 

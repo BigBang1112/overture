@@ -3,6 +3,9 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Overture.Contracts;
+using Overture.Contracts.Ipc;
+using Overture.Contracts.Ipc.Commands;
+using Overture.Contracts.Ipc.Events;
 
 namespace Overture.Desktop;
 

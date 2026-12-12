@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using Overture.Contracts;
+using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Inspection;
 using Overture.Tests.Support;
 

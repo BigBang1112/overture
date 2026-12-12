@@ -1,7 +1,7 @@
 using System.Globalization;
 using Overture.Contracts;
 using Overture.Desktop.Logging;
-using Overture.Proxy;
+using Overture.Proxy.Tunnels;
 
 namespace Overture.Tests.Support;
 

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
-using Overture.Contracts;
+using Overture.Contracts.Captures;
+using Overture.Contracts.Ipc.Commands;
+using Overture.Contracts.Ipc.Events;
 using Overture.Tests.Support;
 
 namespace Overture.Tests.Integration;

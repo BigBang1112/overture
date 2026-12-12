@@ -1,5 +1,5 @@
 using System.Text;
-using Overture.Proxy;
+using Overture.Proxy.Http;
 using Overture.Tests.Support;
 
 namespace Overture.Tests.Unit;

@@ -1,0 +1,211 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using Overture.Contracts.Captures;
+using Overture.Proxy.Capture;
+using Overture.Proxy.Http;
+using Overture.Proxy.Transport;
+
+namespace Overture.Proxy.Tunnels;
+
+internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspection, ILogger logger, ProxyEndpoints endpoints)
+{
+    public const string NotInspectedReason =
+        "HTTPS inspection is off, so Overture relayed this connection without decrypting it. " +
+        "The requests inside the tunnel are not visible.";
+
+    public const string NotTlsReason =
+        "The client did not start TLS in this tunnel, so Overture relayed it without inspecting it.";
+
+    public const string InspectedNote =
+        "HTTPS inspection decrypted this tunnel. Its requests appear as separate captures.";
+
+    public async Task HandleAsync(
+        HttpConnection client, HttpRequestHead request, HttpForwarder forwarder, CancellationToken cancellationToken)
+    {
+        var capture = outbox.IsRecording
+            ? new ExchangeCapture(outbox, CaptureKind.Tunnel, "CONNECT", request.Target)
+            {
+                RequestHeaders = request.Wire.CaptureHeaders()
+            }
+            : null;
+
+        if (!TryResolveAuthority(request, out var address))
+        {
+            await HttpErrorResponse.WriteAsync(
+                client.Stream, capture, 400, "The CONNECT request was malformed.", cancellationToken);
+            return;
+        }
+
+        if (endpoints.TargetsProxy(address))
+        {
+            await HttpErrorResponse.WriteAsync(
+                client.Stream, capture, 508, "The request targets the proxy itself.", cancellationToken);
+            return;
+        }
+
+        capture?.Publish(CaptureState.InProgress);
+        Socket? socket = null;
+        try
+        {
+            var (connected, elapsed) = await UpstreamConnector.ConnectSocketAsync(address.IdnHost, address.Port, cancellationToken);
+            socket = connected;
+            if (endpoints.TargetsProxy(socket))
+            {
+                await HttpErrorResponse.WriteAsync(
+                    client.Stream, capture, 508, "The request targets the proxy itself.", cancellationToken);
+                return;
+            }
+
+            if (capture is not null)
+            {
+                capture.ConnectTime = elapsed;
+            }
+
+            await client.Stream.WriteAsync("HTTP/1.1 200 Connection Established\r\n\r\n"u8.ToArray(), cancellationToken);
+            await client.Stream.FlushAsync(cancellationToken);
+            if (capture is not null)
+            {
+                capture.StatusCode = 200;
+            }
+
+            var snapshot = inspection.Current;
+            string reason;
+            if (!snapshot.Enabled || snapshot.Authority is null)
+            {
+                reason = NotInspectedReason;
+            }
+            else if (InspectionPolicy.IsExcluded(snapshot.ExcludedHosts, address.IdnHost))
+            {
+                reason = $"{address.IdnHost} is excluded from HTTPS inspection, so Overture relayed this connection without decrypting it.";
+            }
+            else if (!await HttpPipe.StartsWithTlsAsync(client.Input, cancellationToken))
+            {
+                reason = NotTlsReason;
+            }
+            else
+            {
+                await InspectAsync(client, forwarder, address, snapshot.Authority, socket, elapsed, capture, cancellationToken);
+                return;
+            }
+
+            if (capture is not null)
+            {
+                capture.TunnelReason = reason;
+                capture.Publish(CaptureState.InProgress);
+            }
+
+            await using var stream = new NetworkStream(socket, ownsSocket: false);
+            await using var upstream = new HttpConnection(socket, stream);
+            await ByteRelay.RunAsync(client, upstream, capture, allowHalfClose: true, cancellationToken);
+        }
+        catch (SocketException exception) when (socket is null)
+        {
+            await HttpErrorResponse.WriteAsync(
+                client.Stream, capture, 502, FailureDescriptions.DescribeConnection(exception.SocketErrorCode), cancellationToken);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            await HttpErrorResponse.WriteAsync(
+                client.Stream, capture, 502, "Connecting to the server timed out.", cancellationToken);
+        }
+        catch (Exception exception) when (exception is IOException or SocketException or OperationCanceledException)
+        {
+            HttpErrorResponse.Fail(capture, "The client closed the connection before the tunnel finished.");
+        }
+        catch (Exception exception)
+        {
+            ProxyLog.TunnelFailed(logger, exception.GetType().FullName);
+            HttpErrorResponse.Fail(capture, "The proxy failed while relaying the tunnel.");
+        }
+        finally
+        {
+            socket?.Dispose();
+        }
+    }
+
+    private static bool TryResolveAuthority(HttpRequestHead request, [NotNullWhen(true)] out Uri? address)
+    {
+        address = null;
+        return !request.Wire.IsChunked && request.Wire.ContentLength is null or 0 &&
+            !request.Target.Contains('/') && !request.Target.Contains('?') &&
+            Uri.TryCreate("tcp://" + request.Target, UriKind.Absolute, out address) &&
+            address.Port is > 0 and <= 65535 && address.UserInfo.Length == 0 &&
+            address.HostNameType is UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6;
+    }
+
+    private static ValueTask<SslServerAuthenticationOptions> SelectServerOptions(
+        SslStream stream, SslClientHelloInfo clientHello, object? state, CancellationToken cancellationToken)
+    {
+        var (authority, connectHost) = ((CertificateAuthority, string))state!;
+        var host = string.IsNullOrEmpty(clientHello.ServerName) ? connectHost : clientHello.ServerName;
+        return ValueTask.FromResult(new SslServerAuthenticationOptions
+        {
+            ServerCertificateContext = authority.GetContext(host),
+            ApplicationProtocols = [SslApplicationProtocol.Http11],
+            ClientCertificateRequired = false
+        });
+    }
+
+    private static async Task InspectAsync(
+        HttpConnection client, HttpForwarder forwarder, Uri address, CertificateAuthority authority,
+        Socket upstream, TimeSpan connectTime, ExchangeCapture? capture, CancellationToken cancellationToken)
+    {
+        using var buffered = new BufferedConnectionStream(client.Input, client.Stream);
+        await using var tls = new SslStream(buffered, leaveInnerStreamOpen: true);
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            await tls.AuthenticateAsServerAsync(SelectServerOptions, (authority, address.IdnHost), timeout.Token);
+
+            // A client can finish its part of a TLS 1.3 handshake, then reject our certificate before sending HTTP.
+            await using var decrypted = new HttpConnection(client.Socket, tls);
+            var first = await decrypted.Input.ReadAsync(timeout.Token);
+            var empty = first.Buffer.IsEmpty;
+            decrypted.Input.AdvanceTo(first.Buffer.Start);
+            if (empty)
+            {
+                FailClientTls(capture, address.IdnHost);
+                return;
+            }
+
+            var clientTls = new CapturedTls(tls.SslProtocol.ToString(), tls.NegotiatedCipherSuite.ToString());
+            using var tunnel = new InspectedTunnel(address.IdnHost, address.Port, clientTls, upstream, connectTime);
+            if (capture is not null)
+            {
+                capture.IsInspected = true;
+                capture.ClientTls = clientTls;
+                capture.Note = InspectedNote;
+                capture.Publish(CaptureState.InProgress);
+            }
+
+            // Preserve both read-ahead buffers. The same HTTP engine reads plaintext or TLS.
+            await forwarder.ServeAsync(decrypted, tunnel, cancellationToken);
+            if (capture is not null)
+            {
+                capture.BytesSent = buffered.BytesRead;
+                capture.BytesReceived = buffered.BytesWritten;
+                capture.Publish(CaptureState.Completed);
+            }
+        }
+        catch (Exception exception) when (exception is AuthenticationException or IOException or OperationCanceledException)
+        {
+            FailClientTls(capture, address.IdnHost);
+        }
+    }
+
+    private static void FailClientTls(ExchangeCapture? capture, string host)
+    {
+        if (capture is null)
+        {
+            return;
+        }
+
+        capture.Note = null;
+        HttpErrorResponse.Fail(capture,
+            "The TLS handshake with the client failed. If the client does not trust Overture's certificate, " +
+            $"trust it in that client, or exclude {host} from HTTPS inspection.");
+    }
+}

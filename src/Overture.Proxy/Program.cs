@@ -4,7 +4,15 @@ using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Logging.Console;
 using Overture.Contracts;
+using Overture.Contracts.Captures;
+using Overture.Contracts.Ipc;
+using Overture.Contracts.Ipc.Commands;
+using Overture.Contracts.Ipc.Events;
 using Overture.Proxy;
+using Overture.Proxy.Capture;
+using Overture.Proxy.Http;
+using Overture.Proxy.Transport;
+using Overture.Proxy.Tunnels;
 
 var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
 {

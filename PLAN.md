@@ -56,7 +56,7 @@ Use the [C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) over [stdio
 
 **C# layout:** Follow [Microsoft’s C# conventions](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions): four spaces (no tabs), Allman braces, and one statement or declaration per line. Leave blank lines between methods and logical steps; wrap long expressions at natural breaks. In `.editorconfig`, use [`csharp_new_line_before_open_brace = all`](https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/style-rules/csharp-formatting-options) set `csharp_preserve_single_line_statements` to `false`, and set `csharp_preserve_single_line_blocks` to `true` so simple auto-properties stay on one line, such as `public int Port { get; set; }`. Put accessors with bodies, and all other blocks, on their own lines. Apply formatting with [`dotnet format whitespace`](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-format).
 
-**Class design:** Use one handwritten C# type per file, including records and test helpers. Generated code is exempt. Declare non-static concrete classes `sealed` by default. Leave a class open only when it is a deliberate extension point or a framework needs to subclass it.
+**Class design:** Use one handwritten C# type per file, including records and test helpers. Namespaces must match the project root namespace and folder path. Generated code is exempt. Declare non-static concrete classes `sealed` by default. Leave a class open only when it is a deliberate extension point or a framework needs to subclass it.
 
 **Build-blocking analyzers:** Use stable package versions compatible with the .NET 11 SDK and mark analyzer package references `PrivateAssets="all"`.
 

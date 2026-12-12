@@ -6,7 +6,8 @@ using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
-using Overture.Contracts;
+using Overture.Contracts.Captures;
+using Overture.Desktop.Capture;
 using Overture.Desktop.Views;
 using Overture.Tests.Support;
 
