@@ -11,6 +11,7 @@ using Overture.Desktop.Agents;
 using Overture.Desktop.Inspection;
 using Overture.Desktop.Inspector;
 using Overture.Desktop.Sharing;
+using Overture.Desktop.Updates;
 
 namespace Overture.Desktop.Capture;
 
@@ -106,6 +107,9 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     /// <summary>What agents may see, edited in Settings.</summary>
     public AgentSettingsViewModel? Agents { get; init; }
+
+    /// <summary>Updates of an installed copy, in Settings and the banner when one is ready.</summary>
+    public UpdatesViewModel? Updates { get; init; }
 
     public string? Notice
     {

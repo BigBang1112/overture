@@ -19,6 +19,7 @@ using Overture.Desktop.Inspection;
 using Overture.Desktop.Rules;
 using Overture.Desktop.Settings;
 using Overture.Desktop.Sharing;
+using Overture.Desktop.Updates;
 
 namespace Overture.Desktop.Views;
 
@@ -31,6 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly SharingSettingsViewModel _sharing;
     private readonly AgentEndpoint _agentEndpoint;
     private readonly AgentSettingsViewModel _agentSettings;
+    private readonly UpdatesViewModel _updates;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly CancellationTokenSource _agentsStop = new();
     private readonly CaptureStorage _storage = CaptureStorage.ForThisProcess();
@@ -43,17 +45,20 @@ public sealed partial class MainWindow : Window
     private bool _restartRequested;
     private bool _confirmingClose;
     private bool _rulesSettled;
+    private bool _restartToUpdate;
+    private bool _systemShutdown;
 
     /// <summary>The state to return to from minimized: normal, maximized, or full screen.</summary>
     private WindowState _restoredState = WindowState.Normal;
 
     public MainWindow()
-        : this(null)
+        : this(null, GitHubUpdates.ForThisCopy())
     {
     }
 
     /// <param name="trust">Replaces the system trust store, so tests never change it.</param>
-    internal MainWindow(ICertificateTrust? trust)
+    /// <param name="updates">Updates of this copy; null when it can't update itself, as in tests.</param>
+    internal MainWindow(ICertificateTrust? trust, IAppUpdates? updates = null)
     {
         var app = Application.Current as App;
         _logger = app?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
@@ -83,7 +88,8 @@ public sealed partial class MainWindow : Window
             new UiCommand(StopSharingSelected)))
         {
             Sharing = _sharing,
-            Agents = _agentSettings = new AgentSettingsViewModel(_settings, activity)
+            Agents = _agentSettings = new AgentSettingsViewModel(_settings, activity),
+            Updates = _updates = new UpdatesViewModel(_settings, updates, RestartToUpdate, _logger)
         };
         var agents = new AgentService(
             _captures, _settings, _sharing.CreateRedactor, new AgentActions(SetRecordingForAgentAsync, ShowCapture), activity);
@@ -162,6 +168,7 @@ public sealed partial class MainWindow : Window
         {
             CaptureAsync(_shutdown.Token).Forget(_logger);
             _agentEndpoint.RunAsync(_agentsStop.Token).Forget(_logger);
+            _updates.RunAsync(UpdatesViewModel.FirstCheckDelay, UpdatesViewModel.CheckInterval, _shutdown.Token).Forget(_logger);
         }
     }
 
@@ -177,6 +184,10 @@ public sealed partial class MainWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
+        if (e.CloseReason == WindowCloseReason.OSShutdown)
+        {
+            _systemShutdown = true;
+        }
 
         // The system shutting down does not wait for an answer, so only a close the user can still cancel asks.
         if (!e.Cancel && !_rulesSettled && _rules.IsDirty && e.CloseReason != WindowCloseReason.OSShutdown)
@@ -204,6 +215,14 @@ public sealed partial class MainWindow : Window
 
         // The proxy has exited by now, so no body file is still open.
         _storage.Dispose();
+
+        // The installer replaces the app's files once this process exits. Not while the system shuts down, which may
+        // stop it halfway; the update stays downloaded and installs on the next quit.
+        if (!_systemShutdown)
+        {
+            _updates.InstallAfterExit(_restartToUpdate);
+        }
+
         base.OnClosed(e);
     }
 
@@ -221,6 +240,7 @@ public sealed partial class MainWindow : Window
             var choice = await new UnsavedRulesDialog().ShowDialog<UnsavedRulesChoice>(this);
             if (choice == UnsavedRulesChoice.Cancel)
             {
+                _restartToUpdate = false;
                 return;
             }
 
@@ -231,6 +251,7 @@ public sealed partial class MainWindow : Window
                 // The window stays open on a failed save, on the workspace that says why, so the edits are not lost.
                 if (_rules.IsDirty)
                 {
+                    _restartToUpdate = false;
                     WorkspaceTabs.SelectedItem = RulesTab;
                     return;
                 }
@@ -523,6 +544,13 @@ public sealed partial class MainWindow : Window
             CaptureWorkspace.FocusFilter();
             e.Handled = true;
         }
+    }
+
+    /// <summary>Closes so the ready update installs and starts; unsaved rules are asked about first, as on any close.</summary>
+    private void RestartToUpdate()
+    {
+        _restartToUpdate = true;
+        Close();
     }
 
     private void ShowSettings()

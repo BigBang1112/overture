@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:updates="using:Overture.Desktop.Updates"
+             x:Class="Overture.Desktop.Updates.UpdateSettingsView"
+             x:DataType="updates:UpdatesViewModel">
+  <Border Classes="workspace-panel" Padding="16">
+    <StackPanel Spacing="8">
+      <TextBlock Classes="pane-title" Text="Updates" />
+      <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding CanUpdate}"
+                 Text="Overture looks for new releases on GitHub and downloads them in the background. A downloaded update installs when you quit Overture." />
+      <TextBlock x:Name="UpdateStatusText" Text="{Binding StatusText}" TextWrapping="Wrap"
+                 AutomationProperties.LiveSetting="Polite" />
+      <StackPanel Spacing="8" IsVisible="{Binding CanUpdate}">
+        <CheckBox x:Name="CheckForUpdatesBox" IsChecked="{Binding CheckAutomatically}"
+                  Content="Check for updates automatically" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button x:Name="CheckForUpdatesButton" Content="Check now" Command="{Binding CheckNow}"
+                  IsEnabled="{Binding CanCheckNow}" AutomationProperties.Name="Check for updates now" />
+          <Button x:Name="RestartToUpdateButton" Content="Restart to update" Command="{Binding Restart}"
+                  IsVisible="{Binding IsReady}" />
+        </StackPanel>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

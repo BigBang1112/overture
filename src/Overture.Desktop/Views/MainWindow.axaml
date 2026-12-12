@@ -11,7 +11,7 @@
         MinWidth="640" MinHeight="460"
         Background="{DynamicResource CaptureBackground}"
         Foreground="{DynamicResource CaptureText}">
-  <Grid RowDefinitions="*,Auto">
+  <Grid RowDefinitions="*,Auto,Auto">
     <TabControl x:Name="WorkspaceTabs" Classes="workspace-navigation"
                 AutomationProperties.Name="Overture workspace">
       <TabItem x:Name="CaptureTab" Header="Capture">
@@ -25,7 +25,19 @@
       </TabItem>
     </TabControl>
 
-    <Border Grid.Row="1" Padding="20,9" Background="{DynamicResource CaptureSurface}"
+    <Border Grid.Row="1" x:Name="UpdateBanner" Padding="20,7" Background="{DynamicResource CaptureSurface}"
+            BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0"
+            IsVisible="{Binding Updates.IsBannerVisible, FallbackValue=False}">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Text="{Binding Updates.BannerText}" TextWrapping="Wrap" VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite" />
+        <Button Grid.Column="1" x:Name="BannerRestartButton" Content="Restart to update" Command="{Binding Updates.Restart}" />
+        <Button Grid.Column="2" Content="Later" Command="{Binding Updates.Dismiss}"
+                AutomationProperties.Name="Install the update when Overture quits" />
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="2" Padding="20,9" Background="{DynamicResource CaptureSurface}"
             BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0"
             IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
       <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />

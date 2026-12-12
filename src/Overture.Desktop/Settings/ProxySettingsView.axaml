@@ -5,6 +5,7 @@
              xmlns:inspection="using:Overture.Desktop.Inspection"
              xmlns:settings="using:Overture.Desktop.Settings"
              xmlns:sharing="using:Overture.Desktop.Sharing"
+             xmlns:updates="using:Overture.Desktop.Updates"
              x:Class="Overture.Desktop.Settings.ProxySettingsView"
              x:DataType="capture:CaptureViewModel">
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -32,6 +33,8 @@
       <sharing:SharingSettingsView DataContext="{Binding Sharing}" />
 
       <agents:AgentSettingsView DataContext="{Binding Agents}" />
+
+      <updates:UpdateSettingsView DataContext="{Binding Updates}" />
 
       <Border Classes="workspace-panel" Padding="16">
         <StackPanel Spacing="8">

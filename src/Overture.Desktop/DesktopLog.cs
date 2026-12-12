@@ -59,4 +59,16 @@ internal static partial class DesktopLog
 
     [LoggerMessage(18, LogLevel.Warning, "Another Overture app holds the lock but didn't come to the front ({Reason}), so this one exited")]
     public static partial void RunningDesktopDidNotAnswer(ILogger logger, string reason);
+
+    [LoggerMessage(19, LogLevel.Information, "Checking for updates failed with {ExceptionType}")]
+    public static partial void UpdateCheckFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(20, LogLevel.Information, "Downloaded update {Version}")]
+    public static partial void UpdateDownloaded(ILogger logger, string version);
+
+    [LoggerMessage(21, LogLevel.Information, "Installing update {Version} after exit, restarting: {Restart}")]
+    public static partial void InstallingUpdate(ILogger logger, string version, bool restart);
+
+    [LoggerMessage(22, LogLevel.Warning, "Starting the update installer failed with {ExceptionType}")]
+    public static partial void UpdateInstallFailed(ILogger logger, string? exceptionType);
 }

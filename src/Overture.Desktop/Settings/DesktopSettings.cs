@@ -29,4 +29,7 @@ internal sealed record DesktopSettings
 
     /// <summary>Whether agents may pause and resume recording and select requests.</summary>
     public bool AgentControl { get; init; }
+
+    /// <summary>Whether an installed copy looks for new releases by itself.</summary>
+    public bool CheckForUpdates { get; init; } = true;
 }
