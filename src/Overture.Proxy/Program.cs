@@ -11,6 +11,7 @@ using Overture.Contracts.Ipc.Events;
 using Overture.Proxy;
 using Overture.Proxy.Capture;
 using Overture.Proxy.Http;
+using Overture.Proxy.Rules;
 using Overture.Proxy.Transport;
 using Overture.Proxy.Tunnels;
 
@@ -87,9 +88,11 @@ catch (Exception exception) when (exception is IOException or SocketException or
 
 endpoints.ProxyPort = ((IPEndPoint)proxyListener.LocalEndpoint).Port;
 endpoints.SamplePort = sampleListener!.IPEndPoint!.Port;
-var forwarder = new HttpForwarder(outbox, endpoints, inspection, logger);
+await using var rules = new RuleHost(outbox.Enqueue, logger);
+var forwarder = new HttpForwarder(outbox, endpoints, inspection, rules, logger);
 var server = new ProxySocketServer(proxyListener, forwarder, logger);
 var serving = server.RunAsync(shutdown.Token);
+var runningRules = rules.RunAsync(shutdown.Token);
 try
 {
     ProxyLog.Listening(logger, endpoints.ProxyPort, endpoints.SamplePort);
@@ -132,6 +135,7 @@ finally
     try
     {
         await serving;
+        await runningRules;
     }
     catch (SocketException exception)
     {
@@ -175,6 +179,10 @@ async Task ReadCommandsAsync(CancellationToken cancellationToken)
                 break;
             case DeleteCertificateAuthority:
                 outbox.Enqueue(inspection.Delete());
+                break;
+            case ConfigureRules configure:
+                // Compiling takes a while; the rules host loads scripts in order without holding up other commands.
+                rules.Configure(configure.Script);
                 break;
         }
     }

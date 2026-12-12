@@ -92,6 +92,13 @@ internal sealed class ProxyHarness : IAsyncDisposable
         return X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(authority.CertificatePath, cancellationToken));
     }
 
+    /// <summary>Loads a rules script, or turns rules off with <see langword="null"/>, and returns the result.</summary>
+    public async Task<RulesChanged> ConfigureRulesAsync(string? script, CancellationToken cancellationToken)
+    {
+        await SendAsync(new ConfigureRules(script), cancellationToken);
+        return await NextAsync<RulesChanged>(_ => true, cancellationToken);
+    }
+
     public Task SendAsync(ProxyCommand command, CancellationToken cancellationToken)
     {
         return _process.SendAsync(command, cancellationToken);

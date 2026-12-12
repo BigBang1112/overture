@@ -10,4 +10,5 @@ namespace Overture.Contracts.Ipc.Events;
 [JsonDerivedType(typeof(InspectionChanged), "inspection")]
 [JsonDerivedType(typeof(CapturedExchange), "capture")]
 [JsonDerivedType(typeof(CapturesDropped), "dropped")]
+[JsonDerivedType(typeof(RulesChanged), "rules")]
 public abstract record ProxyEvent;

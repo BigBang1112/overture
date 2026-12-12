@@ -2,14 +2,17 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
 using Overture.Contracts.Captures;
+using Overture.Contracts.Ipc.Worker;
+using Overture.Contracts.Rules;
 using Overture.Proxy.Capture;
+using Overture.Proxy.Rules;
 using Overture.Proxy.Transport;
 using Overture.Proxy.Tunnels;
 
 namespace Overture.Proxy.Http;
 
 internal sealed class HttpForwarder(
-    CaptureOutbox outbox, ProxyEndpoints endpoints, InspectionPolicy inspection, ILogger logger)
+    CaptureOutbox outbox, ProxyEndpoints endpoints, InspectionPolicy inspection, RuleHost rules, ILogger logger)
 {
     public const string UpgradedNote =
         "The connection switched protocols. Overture relays the upgraded traffic without inspecting it.";
@@ -63,6 +66,17 @@ internal sealed class HttpForwarder(
                     await HttpErrorResponse.WriteAsync(
                         client.Stream, capture, 508, "The request targets the proxy itself.", cancellationToken);
                     return;
+                }
+
+                if (rules.HasRequestRule)
+                {
+                    var (edited, run) = await RunRequestRuleAsync(request, address, cancellationToken);
+                    request = edited;
+                    if (capture is not null && run is not null)
+                    {
+                        capture.RequestRule = run;
+                        capture.RequestHeaders = request.Wire.CaptureHeaders();
+                    }
                 }
 
                 capture?.Publish(CaptureState.InProgress);
@@ -141,6 +155,31 @@ internal sealed class HttpForwarder(
         }
 
         return Uri.TryCreate(target, UriKind.Absolute, out var address) ? address.AbsoluteUri : target;
+    }
+
+    /// <summary>Runs the request rule and applies its edits, or keeps the original request if they can't all apply.</summary>
+    private async Task<(HttpRequestHead Request, CapturedRuleRun? Run)> RunRequestRuleAsync(
+        HttpRequestHead request, Uri address, CancellationToken cancellationToken)
+    {
+        var run = await rules.RunRequestRuleAsync(
+            new RuleRequest(request.Method, address.AbsoluteUri, request.Wire.CaptureHeaders()), cancellationToken);
+        if (run is not { Outcome: RuleOutcome.Applied, Edits.Count: > 0 })
+        {
+            return (request, run);
+        }
+
+        try
+        {
+            return (request with { Wire = request.Wire.WithEdits(run.Edits) }, run);
+        }
+        catch (HttpWireException exception)
+        {
+            return (request, run with
+            {
+                Outcome = RuleOutcome.InvalidEdit,
+                Error = exception.Message + " None of the rule's edits were applied, and the original request was forwarded."
+            });
+        }
     }
 
     private async Task<HttpRequestHead?> ReadRequestAsync(HttpConnection client, CancellationToken cancellationToken)

@@ -42,6 +42,13 @@ public static class ProxyFraming
 
     public static ValueTask WriteCommandAsync(Stream stream, ProxyCommand message, CancellationToken cancellationToken)
     {
+        return WriteAsync(stream, message, cancellationToken);
+    }
+
+    /// <summary>Writes one frame; <typeparamref name="TMessage"/> is the polymorphic base type of the channel.</summary>
+    public static ValueTask WriteAsync<TMessage>(Stream stream, TMessage message, CancellationToken cancellationToken)
+        where TMessage : class
+    {
         return WritePayloadAsync(stream, JsonSerializer.SerializeToUtf8Bytes(message, SerializerOptions), cancellationToken);
     }
 
@@ -60,7 +67,8 @@ public static class ProxyFraming
         await stream.FlushAsync(cancellationToken);
     }
 
-    private static async ValueTask<TMessage?> ReadAsync<TMessage>(Stream stream, CancellationToken cancellationToken)
+    /// <summary>Reads one frame, or returns <see langword="null"/> when the stream ends between frames.</summary>
+    public static async ValueTask<TMessage?> ReadAsync<TMessage>(Stream stream, CancellationToken cancellationToken)
         where TMessage : class
     {
         var header = new byte[sizeof(int)];

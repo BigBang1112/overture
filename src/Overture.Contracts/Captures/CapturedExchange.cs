@@ -1,4 +1,5 @@
 using Overture.Contracts.Ipc.Events;
+using Overture.Contracts.Rules;
 
 namespace Overture.Contracts.Captures;
 
@@ -47,6 +48,9 @@ public sealed record CapturedExchange : ProxyEvent
 
     /// <summary>TLS between Overture and the server, for inspected HTTPS.</summary>
     public CapturedTls? UpstreamTls { get; init; }
+
+    /// <summary>What the request rule did, when rules ran for this exchange.</summary>
+    public CapturedRuleRun? RequestRule { get; init; }
 
     /// <summary>Anything else the inspector should say about this capture.</summary>
     public string? Note { get; init; }

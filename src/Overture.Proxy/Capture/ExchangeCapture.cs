@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Overture.Contracts.Captures;
+using Overture.Contracts.Rules;
 
 namespace Overture.Proxy.Capture;
 
@@ -49,6 +50,8 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
     public CapturedTls? UpstreamTls { get; set; }
 
     public string? Note { get; set; }
+
+    public CapturedRuleRun? RequestRule { get; set; }
 
     public bool ConnectionReused { get; set; }
 
@@ -100,6 +103,7 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
             IsInspected = IsInspected,
             ClientTls = ClientTls,
             UpstreamTls = UpstreamTls,
+            RequestRule = RequestRule,
             Note = Note,
             BytesSent = BytesSent,
             BytesReceived = BytesReceived

@@ -41,4 +41,25 @@ internal static partial class ProxyLog
 
     [LoggerMessage(12, LogLevel.Error, "Could not listen on loopback port {Port}: {ExceptionType}")]
     public static partial void ListenFailed(ILogger logger, int port, string? exceptionType);
+
+    [LoggerMessage(13, LogLevel.Information, "Rules worker started with process id {ProcessId}")]
+    public static partial void RuleWorkerStarted(ILogger logger, int processId);
+
+    [LoggerMessage(14, LogLevel.Information, "Rules worker exited with code {ExitCode}")]
+    public static partial void RuleWorkerExited(ILogger logger, int exitCode);
+
+    [LoggerMessage(15, LogLevel.Warning, "Restarting the rules worker because {Reason}")]
+    public static partial void RuleWorkerRestarting(ILogger logger, string reason);
+
+    [LoggerMessage(16, LogLevel.Error, "Rules worker failed: {Failure}")]
+    public static partial void RuleWorkerFailed(ILogger logger, string? failure);
+
+    [LoggerMessage(17, LogLevel.Error, "Rules worker channel failed with {ExceptionType}")]
+    public static partial void RuleWorkerChannelFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(18, LogLevel.Information, "Rules script version {Version} loaded: {Succeeded}")]
+    public static partial void RulesLoaded(ILogger logger, int version, bool succeeded);
+
+    [LoggerMessage(19, LogLevel.Information, "Rules turned off")]
+    public static partial void RulesStopped(ILogger logger);
 }

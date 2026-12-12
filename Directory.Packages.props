@@ -9,6 +9,8 @@
     <PackageVersion Include="Avalonia.Headless" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="AvaloniaHex" Version="[0.1.13]" />
+    <!-- Match the Roslyn in the pinned SDK so scripts and the editor see the same C# version. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="5.12.0" />
     <PackageVersion Include="TUnit" Version="1.91.1" />
     <GlobalPackageReference Include="Meziantou.Analyzer" Version="[3.0.344]"
                             IncludeAssets="build;analyzers" PrivateAssets="all" />

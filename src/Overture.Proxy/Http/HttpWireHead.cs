@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Pipelines;
 using System.Text;
 using Overture.Contracts.Captures;
+using Overture.Contracts.Rules;
 
 namespace Overture.Proxy.Http;
 
@@ -10,6 +11,14 @@ internal sealed class HttpWireHead
 {
     private const int MaxHeadBytes = 64 * 1024;
     private const int MaxStartLine = 16 * 1024;
+    private const int MaxHeaders = 256;
+
+    /// <summary>Fields that frame, route or manage the connection of a message, which rules cannot edit.</summary>
+    private static readonly HashSet<string> ProtectedFields = new(
+        ["Host", "Content-Length", "Transfer-Encoding", "Connection", "Proxy-Connection", "Keep-Alive", "Upgrade",
+         "TE", "Trailer", "Expect", "Proxy-Authorization"],
+        StringComparer.OrdinalIgnoreCase);
+
     private readonly byte[] _startLine;
     private readonly byte[] _blankLine;
     private readonly List<HttpWireHeader> _headers;
@@ -83,13 +92,58 @@ internal sealed class HttpWireHead
                 return new HttpWireHead(start, line, headers);
             }
 
-            if (headers.Count == 256)
+            if (headers.Count == MaxHeaders)
             {
                 throw new HttpWireException("The message has too many HTTP headers.");
             }
 
             headers.Add(HttpWireHeader.Parse(line));
         }
+    }
+
+    /// <summary>Returns a copy of this head with a rule's header edits applied in order.</summary>
+    /// <exception cref="HttpWireException">An edit is not allowed. All edits are checked before any is applied.</exception>
+    public HttpWireHead WithEdits(IReadOnlyList<HeaderEdit> edits)
+    {
+        var headers = new List<HttpWireHeader>(_headers);
+        foreach (var edit in edits)
+        {
+            if (ProtectedFields.Contains(edit.Name))
+            {
+                throw new HttpWireException(
+                    $"Rules cannot change the {edit.Name} field, which frames or routes the message.");
+            }
+
+            var index = headers.FindIndex(header => string.Equals(header.Name, edit.Name, StringComparison.OrdinalIgnoreCase));
+            switch (edit.Kind)
+            {
+                case HeaderEditKind.Remove:
+                    headers.RemoveAll(header => string.Equals(header.Name, edit.Name, StringComparison.OrdinalIgnoreCase));
+                    break;
+                case HeaderEditKind.Set:
+                    var replacement = CreateField(edit);
+                    headers.RemoveAll(header => string.Equals(header.Name, edit.Name, StringComparison.OrdinalIgnoreCase));
+                    headers.Insert(index < 0 ? headers.Count : index, replacement);
+                    break;
+                case HeaderEditKind.Add:
+                    headers.Add(CreateField(edit));
+                    break;
+                default:
+                    throw new HttpWireException($"Unknown header edit {edit.Kind}.");
+            }
+        }
+
+        if (headers.Count > MaxHeaders)
+        {
+            throw new HttpWireException($"The edited message would have more than {MaxHeaders} header fields.");
+        }
+
+        if (_startLine.Length + _blankLine.Length + headers.Sum(header => header.Raw.Length) > MaxHeadBytes)
+        {
+            throw new HttpWireException($"The edited header section would exceed {MaxHeadBytes / 1024} KB.");
+        }
+
+        return new HttpWireHead(_startLine, _blankLine, headers);
     }
 
     public IEnumerable<string> Values(string name)
@@ -147,6 +201,27 @@ internal sealed class HttpWireHead
         head.Write(_blankLine);
         await output.WriteAsync(head.WrittenMemory, cancellationToken);
         await output.FlushAsync(cancellationToken);
+    }
+
+    private static HttpWireHeader CreateField(HeaderEdit edit)
+    {
+        if (!HttpWireHeader.IsToken(Encoding.UTF8.GetBytes(edit.Name)))
+        {
+            throw new HttpWireException($"\"{edit.Name}\" is not a valid header field name.");
+        }
+
+        if (edit.Value is null)
+        {
+            throw new HttpWireException($"The edit to {edit.Name} has no value.");
+        }
+
+        var value = Encoding.UTF8.GetBytes(edit.Value);
+        if (HttpWireHeader.HasInvalidValueBytes(value))
+        {
+            throw new HttpWireException($"The new value of {edit.Name} contains line breaks or other control characters.");
+        }
+
+        return HttpWireHeader.Parse([.. Encoding.ASCII.GetBytes(edit.Name + ": "), .. value, .. "\r\n"u8]);
     }
 
     private static bool IsForwardedConnectionOption(string value)

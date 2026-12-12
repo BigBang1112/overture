@@ -4,6 +4,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
+    <InternalsVisibleTo Include="Overture.Tests" />
   </ItemGroup>
 </Project>
