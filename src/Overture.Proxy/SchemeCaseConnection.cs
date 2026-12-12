@@ -56,11 +56,16 @@ internal static class SchemeCaseConnection
                 }
             }
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ConnectionResetException)
+        catch (Exception exception) when (exception is IOException or OperationCanceledException or InvalidOperationException)
         {
+            // The client reset or Kestrel aborted the connection; ConnectionAbortedException is an
+            // OperationCanceledException. Hand the failure to the parser, which reports it as a closed connection.
             failure = exception;
         }
-
-        await output.CompleteAsync(failure);
+        finally
+        {
+            // Always end the parser's input, or it would wait for more bytes that can never arrive.
+            await output.CompleteAsync(failure);
+        }
     }
 }

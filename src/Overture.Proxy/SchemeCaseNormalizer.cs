@@ -12,7 +12,8 @@ namespace Overture.Proxy;
 /// <remarks>
 /// It follows HTTP/1.1 message framing so that only request lines change and bodies pass through untouched. The
 /// rewrite keeps every byte in place, so lengths never change. When the framing can't be followed, such as after a
-/// protocol upgrade or an unparsable header, it stops changing anything.
+/// protocol upgrade or an unparsable header, it stops changing anything. Like Kestrel, it accepts lines that end in
+/// a bare LF as well as CRLF, so both read the same requests.
 /// </remarks>
 internal sealed class SchemeCaseNormalizer
 {
@@ -20,10 +21,10 @@ internal sealed class SchemeCaseNormalizer
     private const int MaxHeadSize = 64 * 1024;
     private const int MaxLineSize = 1024;
     private const int MaxPeekSize = 64;
-    private static ReadOnlySpan<byte> HeadTerminator => "\r\n\r\n"u8;
 
     private readonly List<byte> _buffer = [];
     private bool _methodStarted;
+    private int _lineStart;
     private long _remaining;
 
     public RequestFramingState State { get; private set; } = RequestFramingState.Method;
@@ -105,7 +106,7 @@ internal sealed class SchemeCaseNormalizer
 
                 case RequestFramingState.Head:
                     Append(data[index]);
-                    if (EndsWith(HeadTerminator))
+                    if (data[index] == (byte)'\n' && EndOfLine())
                     {
                         CompleteHead();
                     }
@@ -118,7 +119,6 @@ internal sealed class SchemeCaseNormalizer
 
                 case RequestFramingState.Body:
                 case RequestFramingState.ChunkData:
-                case RequestFramingState.ChunkDataEnd:
                     var skipped = (int)Math.Min(_remaining, data.Length - index);
                     index += skipped - 1;
                     _remaining -= skipped;
@@ -136,6 +136,21 @@ internal sealed class SchemeCaseNormalizer
                         CompleteChunkSize();
                     }
                     else if (_buffer.Count > MaxLineSize)
+                    {
+                        State = RequestFramingState.PassThrough;
+                    }
+
+                    break;
+
+                case RequestFramingState.ChunkDataEnd:
+                    // Chunk data ends with CRLF, or a bare LF.
+                    Append(data[index]);
+                    if (data[index] == (byte)'\n')
+                    {
+                        _buffer.Clear();
+                        State = RequestFramingState.ChunkSize;
+                    }
+                    else if (data[index] != (byte)'\r' || _buffer.Count > 1)
                     {
                         State = RequestFramingState.PassThrough;
                     }
@@ -185,27 +200,22 @@ internal sealed class SchemeCaseNormalizer
         return true;
     }
 
-    private bool EndsWith(ReadOnlySpan<byte> suffix)
+    /// <summary>
+    /// Called when the head's latest line has just ended. Returns true when that line was empty, which ends the head,
+    /// and otherwise starts the next line.
+    /// </summary>
+    private bool EndOfLine()
     {
-        if (_buffer.Count < suffix.Length)
-        {
-            return false;
-        }
-
-        for (var index = 0; index < suffix.Length; index++)
-        {
-            if (_buffer[_buffer.Count - suffix.Length + index] != suffix[index])
-            {
-                return false;
-            }
-        }
-
-        return true;
+        var length = _buffer.Count - 1 - _lineStart;
+        var empty = length == 0 || (length == 1 && _buffer[_lineStart] == (byte)'\r');
+        _lineStart = _buffer.Count;
+        return empty;
     }
 
     private void StartRequest()
     {
         _buffer.Clear();
+        _lineStart = 0;
         _methodStarted = false;
         State = RequestFramingState.Method;
     }
@@ -213,8 +223,12 @@ internal sealed class SchemeCaseNormalizer
     /// <summary>Works out how the request's body is framed (RFC 9112 section 6.3).</summary>
     private void CompleteHead()
     {
-        var lines = Encoding.Latin1.GetString(_buffer.ToArray()).Split("\r\n");
+        var lines = Encoding.Latin1.GetString(_buffer.ToArray())
+            .Split('\n')
+            .Select(line => line.TrimEnd('\r'))
+            .ToArray();
         _buffer.Clear();
+        _lineStart = 0;
         var method = lines[0].Split(' ')[0];
         string? transferEncoding = null;
         string? contentLength = null;
@@ -318,12 +332,8 @@ internal sealed class SchemeCaseNormalizer
         switch (State)
         {
             case RequestFramingState.ChunkData:
-                // Each chunk's data ends with CRLF.
-                _remaining = 2;
+                _buffer.Clear();
                 State = RequestFramingState.ChunkDataEnd;
-                break;
-            case RequestFramingState.ChunkDataEnd:
-                State = RequestFramingState.ChunkSize;
                 break;
             default:
                 StartRequest();

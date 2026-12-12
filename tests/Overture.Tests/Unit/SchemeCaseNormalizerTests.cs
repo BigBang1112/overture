@@ -94,6 +94,43 @@ public sealed class SchemeCaseNormalizerTests
     }
 
     [Test]
+    public async Task Process_BareLineFeedEndings_FollowsFramingLikeCrlf()
+    {
+        // Arrange
+        var normalizer = new SchemeCaseNormalizer();
+        const string body = "GET HTTP://inside.body/ HTTP/1.1\n\n";
+        var input =
+            $"POST HTTP://a/ HTTP/1.1\nContent-Length: {body.Length}\n\n{body}" +
+            "POST HTTP://a/ HTTP/1.1\r\nTransfer-Encoding: chunked\n\r\n4\nHTTP\n0\n\n" +
+            "GET HTTP://a/ HTTP/1.1\n\n";
+
+        // Act
+        var result = Normalize(normalizer, input);
+
+        // Assert
+        await Assert.That(result).IsEqualTo(
+            $"POST http://a/ HTTP/1.1\nContent-Length: {body.Length}\n\n{body}" +
+            "POST http://a/ HTTP/1.1\r\nTransfer-Encoding: chunked\n\r\n4\nHTTP\n0\n\n" +
+            "GET http://a/ HTTP/1.1\n\n");
+        await Assert.That(normalizer.State).IsEqualTo(RequestFramingState.Method);
+    }
+
+    [Test]
+    public async Task Process_ChunkDataNotFollowedByLineEnd_PassesTheRestThrough()
+    {
+        // Arrange
+        var normalizer = new SchemeCaseNormalizer();
+        var input = "POST HTTP://a/ HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nHTTP://\r\n0\r\n\r\n" + UppercaseGet;
+
+        // Act
+        var result = Normalize(normalizer, input);
+
+        // Assert
+        await Assert.That(result).IsEqualTo(input.Replace("POST HTTP://", "POST http://", StringComparison.Ordinal));
+        await Assert.That(normalizer.State).IsEqualTo(RequestFramingState.PassThrough);
+    }
+
+    [Test]
     [Arguments("GET HTTP://a/ HTTP/1.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")]
     [Arguments("POST HTTP://a/ HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n")]
     [Arguments("POST HTTP://a/ HTTP/1.1\r\nContent-Length: nope\r\n\r\n")]
