@@ -18,12 +18,8 @@ public sealed class InspectionSetupTests
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
 
-        // Start as a first run: no saved settings and no certificate authority.
-        var data = OvertureDirectories.Data;
-        if (Directory.Exists(data))
-        {
-            Directory.Delete(data, recursive: true);
-        }
+        // Start as a first run: no saved choices and no certificate authority.
+        DesktopTests.UseFreshSettings();
 
         var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
         try

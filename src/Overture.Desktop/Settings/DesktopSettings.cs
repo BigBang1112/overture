@@ -3,6 +3,9 @@ namespace Overture.Desktop.Settings;
 /// <summary>Choices the desktop remembers between runs.</summary>
 internal sealed record DesktopSettings
 {
+    /// <summary>The loopback port clients use as their proxy.</summary>
+    public int ProxyPort { get; init; } = Contracts.ProxyPort.Default;
+
     public bool InspectionEnabled { get; init; }
 
     public IReadOnlyList<string> ExcludedHosts { get; init; } = [];

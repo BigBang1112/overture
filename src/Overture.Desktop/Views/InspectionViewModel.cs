@@ -38,10 +38,10 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     private readonly SettingsStore _store;
     private readonly ICertificateTrust _trust;
     private readonly ILogger _logger;
-    private DesktopSettings _settings;
     private Func<ProxyCommand, CancellationToken, Task>? _send;
     private CancellationToken _cancellation;
     private bool _initialized;
+    private bool _offeredSetup;
     private bool _setUpRequested;
     private bool _isEnabled;
     private bool _isAvailable;
@@ -54,8 +54,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         _store = store;
         _trust = trust;
         _logger = logger;
-        _settings = store.Load();
-        ExcludedHostsText = string.Join('\n', _settings.ExcludedHosts);
+        ExcludedHostsText = string.Join('\n', store.Current.ExcludedHosts);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -183,7 +182,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         }
 
         Changed();
-        Save(_settings with { InspectionEnabled = changed.Enabled, ExcludedHosts = changed.ExcludedHosts });
+        _store.Update(settings => settings with { InspectionEnabled = changed.Enabled, ExcludedHosts = changed.ExcludedHosts });
         ExcludedHostsText = string.Join('\n', changed.ExcludedHosts);
 
         if (_setUpRequested)
@@ -211,7 +210,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     public void DismissSetup()
     {
         IsPanelOpen = false;
-        Save(_settings with { InspectionSetupDismissed = true });
+        _store.Update(settings => settings with { InspectionSetupDismissed = true });
     }
 
     public async Task SetEnabledAsync(bool enabled)
@@ -291,24 +290,27 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         return text.Split(['\n', '\r', ',', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
     }
 
+    /// <summary>Applies the saved choice to a newly started proxy, which begins with inspection off.</summary>
     private async Task RestoreAsync(InspectionChanged changed)
     {
-        var enable = _settings.InspectionEnabled && changed.Authority is not null;
-        if (_settings.InspectionEnabled && changed.Authority is null)
+        var settings = _store.Current;
+        var enable = settings.InspectionEnabled && changed.Authority is not null;
+        if (settings.InspectionEnabled && changed.Authority is null)
         {
             Message = "Overture's certificate is missing, so HTTPS inspection is off. Set it up again to inspect HTTPS.";
             IsPanelOpen = true;
-            Save(_settings with { InspectionEnabled = false });
+            _store.Update(current => current with { InspectionEnabled = false });
         }
-        else if (changed.Authority is null && !_settings.InspectionSetupDismissed)
+        else if (changed.Authority is null && !settings.InspectionSetupDismissed && !_offeredSetup)
         {
-            // First run: offer the one-time setup next to the capture list.
+            // First run: offer the one-time setup next to the capture list, once per session.
             IsPanelOpen = true;
         }
 
-        if (enable || _settings.ExcludedHosts.Count > 0)
+        _offeredSetup = true;
+        if (enable || settings.ExcludedHosts.Count > 0)
         {
-            await SendAsync(new ConfigureInspection(enable, _settings.ExcludedHosts));
+            await SendAsync(new ConfigureInspection(enable, settings.ExcludedHosts));
         }
 
         await RefreshTrustAsync();
@@ -375,15 +377,6 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
             Changed();
             Message = "The proxy is not running.";
             return false;
-        }
-    }
-
-    private void Save(DesktopSettings settings)
-    {
-        if (settings != _settings)
-        {
-            _settings = settings;
-            _store.Save(settings);
         }
     }
 

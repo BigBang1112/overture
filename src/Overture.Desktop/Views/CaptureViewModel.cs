@@ -16,6 +16,9 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     private readonly ObservableCollection<SessionViewModel> _visible = [];
     private long _retainedBytes;
     private long _discarded;
+    private long _idOffset;
+    private long _lastId;
+    private string? _listenFailure;
 
     public CaptureViewModel(InspectionViewModel inspection)
     {
@@ -35,6 +38,26 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     }
 
     public int? SamplePort { get; private set; }
+
+    /// <summary>The port the current or last proxy run was asked to listen on.</summary>
+    public int Port
+    {
+        get;
+        private set => SetField(ref field, value);
+    }
+
+    /// <summary>The port being edited, applied with <c>MainWindow.ChangePort</c>.</summary>
+    public string PortText
+    {
+        get;
+        set => SetField(ref field, value ?? string.Empty);
+    } = string.Empty;
+
+    public string? PortError
+    {
+        get;
+        set => SetField(ref field, value);
+    }
 
     public string ListeningText
     {
@@ -121,6 +144,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             case ProxyListening { Port: > 0 and <= 65535, SamplePort: > 0 and <= 65535 } listening:
                 ProxyAddress = new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", listening.Port).Uri.AbsoluteUri;
                 SamplePort = listening.SamplePort;
+                Port = listening.Port;
                 ListeningText = "Listening";
                 break;
 
@@ -128,8 +152,15 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
                 IsRecording = recording.IsRecording;
                 break;
 
+            case ListenFailed failed:
+                _listenFailure = $"Stopped · port {failed.Port} is unavailable";
+                Notice = failed.Reason;
+                break;
+
             case CapturedExchange capture:
-                Upsert(capture);
+                // Each proxy run numbers captures from the start, so earlier runs' captures keep their own ids.
+                _lastId = Math.Max(_lastId, capture.Id + _idOffset);
+                Upsert(capture with { Id = capture.Id + _idOffset });
                 break;
 
             case CapturesDropped dropped:
@@ -138,11 +169,28 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Prepares for a new proxy process, keeping the captures of earlier ones.</summary>
+    public void BeginRun(int port)
+    {
+        _idOffset = _lastId;
+        if (_listenFailure is not null)
+        {
+            Notice = null;
+            _listenFailure = null;
+        }
+
+        Port = port;
+        PortText = port.ToString(CultureInfo.InvariantCulture);
+        ProxyAddress = null;
+        SamplePort = null;
+        ListeningText = "Starting…";
+    }
+
     public void Disconnect(string status)
     {
         ProxyAddress = null;
         SamplePort = null;
-        ListeningText = status;
+        ListeningText = _listenFailure ?? status;
     }
 
     private void Upsert(CapturedExchange capture)

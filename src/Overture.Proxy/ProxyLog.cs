@@ -38,4 +38,7 @@ internal static partial class ProxyLog
 
     [LoggerMessage(11, LogLevel.Error, "Certificate authority storage failed with {ExceptionType}")]
     public static partial void AuthorityStorageFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(12, LogLevel.Error, "Could not listen on loopback port {Port}: {ExceptionType}")]
+    public static partial void ListenFailed(ILogger logger, int port, string? exceptionType);
 }

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
@@ -17,12 +18,15 @@ public sealed partial class MainWindow : Window
 {
     private readonly CaptureViewModel _captures;
     private readonly InspectionViewModel _inspection;
+    private readonly SettingsStore _settings;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly ILogger _logger;
     private readonly Action<string> _childDiagnostics;
     private readonly string _logFolder;
     private ProxyProcess? _proxy;
+    private CancellationTokenSource? _run;
     private bool _capturing;
+    private bool _restartRequested;
 
     public MainWindow()
         : this(null)
@@ -36,8 +40,8 @@ public sealed partial class MainWindow : Window
         _logger = app?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
         _childDiagnostics = app?.ChildDiagnostics ?? (_ => { });
         _logFolder = app?.LogFolder ?? Logging.LogDirectory.Resolve();
-        _inspection = new InspectionViewModel(
-            new SettingsStore(_logger), trust ?? new SystemCertificateTrust(_logger), _logger);
+        _settings = new SettingsStore(_logger);
+        _inspection = new InspectionViewModel(_settings, trust ?? new SystemCertificateTrust(_logger), _logger);
         _captures = new CaptureViewModel(_inspection);
 
         InitializeComponent();
@@ -64,6 +68,37 @@ public sealed partial class MainWindow : Window
         if (_proxy is { } proxy)
         {
             await proxy.SendAsync(new SetRecording(isRecording), _shutdown.Token);
+        }
+    }
+
+    /// <summary>
+    /// Saves a new proxy port and restarts the proxy on it. Captures and HTTPS inspection settings carry over.
+    /// Applying the same port again retries after the proxy could not listen.
+    /// </summary>
+    internal void ChangePort(int port)
+    {
+        if (!ProxyPort.IsValid(port))
+        {
+            _captures.PortError = "Enter a port from 1 to 65535.";
+            return;
+        }
+
+        _captures.PortError = null;
+        _settings.Update(settings => settings with { ProxyPort = port });
+        if (!_capturing)
+        {
+            if (!_shutdown.IsCancellationRequested)
+            {
+                CaptureAsync(_shutdown.Token).Forget(_logger);
+            }
+
+            return;
+        }
+
+        if (port != _captures.Port && _run is { } run)
+        {
+            _restartRequested = true;
+            run.Cancel();
         }
     }
 
@@ -102,13 +137,42 @@ public sealed partial class MainWindow : Window
         _capturing = true;
         try
         {
-            await using var proxy = new ProxyProcess(_logger, _childDiagnostics);
-            _proxy = proxy;
-            _inspection.Connect(proxy.SendAsync, cancellationToken);
-            await proxy.ReadEventsAsync(Receive, cancellationToken);
-            _captures.Disconnect("Stopped · the proxy exited");
+            do
+            {
+                _restartRequested = false;
+                await RunProxyAsync(cancellationToken);
+            }
+            while (_restartRequested && !cancellationToken.IsCancellationRequested);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        finally
+        {
+            _capturing = false;
+            if (cancellationToken.IsCancellationRequested)
+            {
+                Dispatcher.UIThread.Post(Close);
+            }
+        }
+    }
+
+    /// <summary>Runs one proxy process until it exits, the window closes, or the port changes.</summary>
+    private async Task RunProxyAsync(CancellationToken cancellationToken)
+    {
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _run = run;
+        var port = _settings.Current.ProxyPort;
+        _captures.BeginRun(port);
+        try
+        {
+            await using var proxy = new ProxyProcess(_logger, _childDiagnostics, port);
+            _proxy = proxy;
+            _inspection.Connect(proxy.SendAsync, run.Token);
+            await proxy.ReadEventsAsync(Receive, run.Token);
+            if (!run.IsCancellationRequested)
+            {
+                _captures.Disconnect("Stopped · the proxy exited");
+            }
+        }
+        catch (OperationCanceledException) when (run.IsCancellationRequested)
         {
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or Win32Exception or InvalidOperationException or JsonException)
@@ -119,12 +183,8 @@ public sealed partial class MainWindow : Window
         finally
         {
             _proxy = null;
+            _run = null;
             _inspection.Disconnect();
-            _capturing = false;
-            if (cancellationToken.IsCancellationRequested)
-            {
-                Dispatcher.UIThread.Post(Close);
-            }
         }
     }
 
@@ -134,6 +194,9 @@ public sealed partial class MainWindow : Window
         {
             case ProxyListening listening:
                 DesktopLog.ProxyListening(_logger, listening.Port);
+                break;
+            case ListenFailed failed:
+                DesktopLog.ProxyListenFailed(_logger, failed.Port);
                 break;
             case CapturesDropped dropped:
                 DesktopLog.CapturesDropped(_logger, dropped.Count);
@@ -176,6 +239,22 @@ public sealed partial class MainWindow : Window
         if (!await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder)))
         {
             _captures.Notice = $"Could not open the certificate folder. It is at {folder}";
+        }
+    }
+
+    private void OnApplyPortClick(object? sender, RoutedEventArgs e)
+    {
+        if (int.TryParse(_captures.PortText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var port))
+        {
+            ChangePort(port);
+            if (_captures.PortError is null)
+            {
+                PortButton.Flyout?.Hide();
+            }
+        }
+        else
+        {
+            _captures.PortError = "Enter a port from 1 to 65535.";
         }
     }
 

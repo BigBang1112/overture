@@ -41,4 +41,7 @@ internal static partial class DesktopLog
 
     [LoggerMessage(12, LogLevel.Warning, "Changing certificate trust failed with {ExceptionType}")]
     public static partial void TrustChangeFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(13, LogLevel.Warning, "Proxy could not listen on loopback port {ProxyPort}")]
+    public static partial void ProxyListenFailed(ILogger logger, int proxyPort);
 }

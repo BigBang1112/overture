@@ -20,6 +20,7 @@ public sealed class HttpCaptureTests
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        DesktopTests.UseFreshSettings();
 
         var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
         try

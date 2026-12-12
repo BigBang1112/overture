@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Sockets;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Logging.Console;
 using Overture.Contracts;
@@ -28,6 +30,7 @@ builder.Services.Configure<ConsoleLoggerOptions>(options =>
     options.MaxQueueLength = 1024;
 });
 
+var portIsValid = ProxyPort.TryParseArguments(args, out var requestedPort);
 var outbox = new CaptureOutbox();
 var endpoints = new ProxyEndpoints();
 builder.Services.AddSingleton(outbox);
@@ -46,7 +49,7 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MinRequestBodyDataRate = null;
     options.Limits.MinResponseDataRate = null;
 
-    options.Listen(IPAddress.Loopback, 0, endpoint =>
+    options.Listen(IPAddress.Loopback, requestedPort, endpoint =>
     {
         proxyListener = endpoint;
         endpoint.Protocols = HttpProtocols.Http1;
@@ -84,7 +87,24 @@ app.Run(context => context.Connection.LocalPort == endpoints.SamplePort && endpo
 using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
 using var parentInput = Console.OpenStandardInput();
 using var eventOutput = Console.OpenStandardOutput();
-await app.StartAsync(shutdown.Token);
+if (!portIsValid)
+{
+    await ProxyFraming.WriteEventAsync(
+        eventOutput, new ListenFailed(requestedPort, "The proxy port must be a number from 1 to 65535."), shutdown.Token);
+    return 2;
+}
+
+try
+{
+    await app.StartAsync(shutdown.Token);
+}
+catch (Exception exception) when (exception is IOException or SocketException or AddressInUseException)
+{
+    ProxyLog.ListenFailed(logger, requestedPort, exception.GetType().FullName);
+    await ProxyFraming.WriteEventAsync(
+        eventOutput, new ListenFailed(requestedPort, DescribeListenFailure(exception, requestedPort)), shutdown.Token);
+    return 1;
+}
 
 try
 {
@@ -124,6 +144,20 @@ finally
 {
     await shutdown.CancelAsync();
     await app.StopAsync();
+}
+
+return 0;
+
+static string DescribeListenFailure(Exception exception, int port)
+{
+    var inUse = exception is AddressInUseException ||
+        exception.InnerException is AddressInUseException ||
+        exception is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse } ||
+        exception.InnerException is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse };
+    return inUse
+        ? $"Port {port} is already in use by another program. Close it, or choose another port for Overture."
+        : $"Overture could not listen on port {port}. The system may reserve it, or it may need administrator " +
+          "rights. Choose another port.";
 }
 
 async Task ReadCommandsAsync(CancellationToken cancellationToken)

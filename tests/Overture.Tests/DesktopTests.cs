@@ -1,3 +1,8 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using Overture.Contracts;
+
 namespace Overture.Tests;
 
 internal static class DesktopTests
@@ -7,4 +12,30 @@ internal static class DesktopTests
     /// time.
     /// </summary>
     public const string Key = "desktop";
+
+    /// <summary>
+    /// Starts the desktop from fresh settings on a free port, so tests never take Overture's default port from a
+    /// copy the developer is running.
+    /// </summary>
+    public static void UseFreshSettings()
+    {
+        var data = OvertureDirectories.Data;
+        if (Directory.Exists(data))
+        {
+            Directory.Delete(data, recursive: true);
+        }
+
+        Directory.CreateDirectory(data);
+        File.WriteAllText(
+            Path.Combine(data, "settings.json"),
+            JsonSerializer.Serialize(new { proxyPort = FreePort() }));
+    }
+
+    /// <summary>A loopback port that was free a moment ago.</summary>
+    public static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
 }

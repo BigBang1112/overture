@@ -3,8 +3,11 @@ using Overture.Contracts;
 
 namespace Overture.Desktop.Settings;
 
-/// <summary>Reads and writes <see cref="DesktopSettings"/> as JSON in Overture's data folder.</summary>
-internal sealed class SettingsStore(ILogger logger)
+/// <summary>
+/// Holds the desktop's settings and saves every change as JSON in Overture's data folder. Everything that changes
+/// settings goes through one store, so changes to different settings never overwrite each other.
+/// </summary>
+internal sealed class SettingsStore
 {
     private const string FileName = "settings.json";
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
@@ -12,14 +15,35 @@ internal sealed class SettingsStore(ILogger logger)
         WriteIndented = true
     };
 
+    private readonly ILogger _logger;
+
+    public SettingsStore(ILogger logger)
+    {
+        _logger = logger;
+        Current = Load();
+    }
+
     public string FilePath { get; } = Path.Combine(OvertureDirectories.Data, FileName);
 
-    public DesktopSettings Load()
+    public DesktopSettings Current { get; private set; }
+
+    public void Update(Func<DesktopSettings, DesktopSettings> change)
+    {
+        var changed = change(Current);
+        if (changed != Current)
+        {
+            Current = changed;
+            Save(changed);
+        }
+    }
+
+    private DesktopSettings Load()
     {
         try
         {
             using var stream = File.OpenRead(FilePath);
-            return JsonSerializer.Deserialize<DesktopSettings>(stream, SerializerOptions) ?? new DesktopSettings();
+            var settings = JsonSerializer.Deserialize<DesktopSettings>(stream, SerializerOptions) ?? new DesktopSettings();
+            return ProxyPort.IsValid(settings.ProxyPort) ? settings : settings with { ProxyPort = ProxyPort.Default };
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -27,12 +51,12 @@ internal sealed class SettingsStore(ILogger logger)
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            DesktopLog.SettingsFailed(logger, exception.GetType().FullName);
+            DesktopLog.SettingsFailed(_logger, exception.GetType().FullName);
             return new DesktopSettings();
         }
     }
 
-    public void Save(DesktopSettings settings)
+    private void Save(DesktopSettings settings)
     {
         try
         {
@@ -43,7 +67,7 @@ internal sealed class SettingsStore(ILogger logger)
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            DesktopLog.SettingsFailed(logger, exception.GetType().FullName);
+            DesktopLog.SettingsFailed(_logger, exception.GetType().FullName);
         }
     }
 }

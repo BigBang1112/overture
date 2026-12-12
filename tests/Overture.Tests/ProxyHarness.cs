@@ -18,12 +18,13 @@ internal sealed class ProxyHarness : IAsyncDisposable
     private readonly Channel<ProxyEvent> _events = Channel.CreateUnbounded<ProxyEvent>();
     private readonly Task _reading;
 
-    private ProxyHarness(string dataDirectory)
+    private ProxyHarness(string dataDirectory, int port)
     {
         DataDirectory = dataDirectory;
         _process = new ProxyProcess(
             NullLogger.Instance,
             Diagnostics.Enqueue,
+            port,
             new Dictionary<string, string?> { [OvertureDirectories.DataOverrideVariable] = dataDirectory });
         _reading = _process.ReadEventsAsync(message => _events.Writer.TryWrite(message), _stop.Token);
     }
@@ -44,11 +45,26 @@ internal sealed class ProxyHarness : IAsyncDisposable
 
     public Uri ProxyAddress => new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", Listening.Port).Uri;
 
-    public static async Task<ProxyHarness> StartAsync(CancellationToken cancellationToken)
+    /// <summary>Starts a proxy and waits until it listens, by default on any free port.</summary>
+    public static async Task<ProxyHarness> StartAsync(CancellationToken cancellationToken, int port = 0)
     {
-        var harness = new ProxyHarness(TestEnvironment.CreateDataDirectory());
-        harness.Listening = await harness.NextAsync<ProxyListening>(_ => true, cancellationToken);
-        return harness;
+        var harness = Launch(port);
+        try
+        {
+            harness.Listening = await harness.NextAsync<ProxyListening>(_ => true, cancellationToken);
+            return harness;
+        }
+        catch
+        {
+            await harness.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>Starts a proxy without waiting for it to listen.</summary>
+    public static ProxyHarness Launch(int port)
+    {
+        return new ProxyHarness(TestEnvironment.CreateDataDirectory(), port);
     }
 
     /// <summary>A client that uses this proxy; see <see cref="TestClients.Create"/>.</summary>

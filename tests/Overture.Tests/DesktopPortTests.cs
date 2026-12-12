@@ -1,0 +1,91 @@
+using System.Net;
+using System.Net.Sockets;
+using Avalonia.Headless;
+using Overture.Contracts;
+using Overture.Desktop.Views;
+
+namespace Overture.Tests;
+
+[NotInParallel(DesktopTests.Key)]
+public sealed class DesktopPortTests
+{
+    [Test]
+    public async Task ChangingThePortRestartsTheProxyAndKeepsCaptures(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        DesktopTests.UseFreshSettings();
+
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        try
+        {
+            await session.Dispatch(() => VerifyPortChangesAsync(timeout.Token), timeout.Token);
+        }
+        finally
+        {
+            await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, CancellationToken cancellationToken)
+    {
+        while (!condition())
+        {
+            await Task.Delay(20, cancellationToken);
+        }
+    }
+
+    private static async Task<bool> VerifyPortChangesAsync(CancellationToken cancellationToken)
+    {
+        var window = new MainWindow(new FakeCertificateTrust());
+        var captures = (CaptureViewModel)window.DataContext!;
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.TrySetResult();
+        window.Show();
+
+        try
+        {
+            // The desktop listens on the saved port.
+            var savedPort = captures.Port;
+            await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
+            await Assert.That(captures.ProxyAddress).IsEqualTo($"http://127.0.0.1:{savedPort}/");
+            await window.TestCaptureAsync();
+            await WaitUntilAsync(() => captures.Sessions.Count == 1 && captures.Sessions[0].Capture.State == CaptureState.Completed, cancellationToken);
+
+            // A port in use is explained, and nothing else is picked silently.
+            using (var occupant = new TcpListener(IPAddress.Loopback, 0))
+            {
+                occupant.Start();
+                var busyPort = ((IPEndPoint)occupant.LocalEndpoint).Port;
+                window.ChangePort(busyPort);
+                await WaitUntilAsync(() => captures.ListeningText.StartsWith("Stopped", StringComparison.Ordinal), cancellationToken);
+                await Assert.That(captures.ListeningText).IsEqualTo($"Stopped · port {busyPort} is unavailable");
+                await Assert.That(captures.Notice).Contains("already in use");
+                await Assert.That(captures.ProxyAddress).IsNull();
+            }
+
+            // Choosing another port restarts the proxy and keeps the earlier captures.
+            var newPort = DesktopTests.FreePort();
+            window.ChangePort(newPort);
+            await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
+            await Assert.That(captures.ProxyAddress).IsEqualTo($"http://127.0.0.1:{newPort}/");
+            await Assert.That(captures.Notice).IsNull();
+            await window.TestCaptureAsync();
+            await WaitUntilAsync(() => captures.Sessions.Count == 2 && captures.Sessions.All(item => item.Capture.State == CaptureState.Completed), cancellationToken);
+            await Assert.That(captures.Sessions.Select(item => item.Capture.Id).Distinct().Count()).IsEqualTo(2);
+
+            window.ChangePort(0);
+            await Assert.That(captures.PortError).IsEqualTo("Enter a port from 1 to 65535.");
+        }
+        finally
+        {
+            window.Close();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(6), CancellationToken.None);
+        }
+
+        // The new port is remembered for the next run.
+        var settings = await File.ReadAllTextAsync(Path.Combine(OvertureDirectories.Data, "settings.json"), cancellationToken);
+        await Assert.That(settings).Contains($"\"proxyPort\": {captures.Port}");
+        return true;
+    }
+}

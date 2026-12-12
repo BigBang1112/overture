@@ -81,6 +81,23 @@
                         IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <Button x:Name="TestCaptureButton" Content="Test capture" Click="OnTestCaptureClick"
                         IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <Button x:Name="PortButton" Content="Change port">
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                      <StackPanel Spacing="8" Width="300">
+                        <TextBlock Classes="label" Text="Proxy port" />
+                        <TextBox x:Name="PortBox" Text="{Binding PortText}" MaxLength="5"
+                                 FontFamily="{StaticResource CaptureMonospace}"
+                                 AutomationProperties.Name="Proxy port" />
+                        <TextBlock Text="{Binding PortError}" TextWrapping="Wrap" FontWeight="SemiBold"
+                                   IsVisible="{Binding PortError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <TextBlock Classes="label" TextWrapping="Wrap"
+                                   Text="Applying restarts the proxy on this port and keeps your captures. Point your clients at the new address." />
+                        <Button Classes="accent" Content="Apply" Click="OnApplyPortClick" />
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
               </StackPanel>
             </StackPanel>
             <StackPanel Spacing="4">
