@@ -28,9 +28,9 @@ public sealed class ProxyCaptureTests
 
         var first = await proxy.WaitForCaptureAsync(
             capture => capture.Method == "POST" && capture.State == CaptureState.Completed, timeout.Token);
-        await Assert.That(Encoding.UTF8.GetString(first.RequestBody!.Preview)).IsEqualTo(payload);
-        await Assert.That(first.RequestBody.IsComplete).IsTrue();
-        await Assert.That(Encoding.UTF8.GetString(first.ResponseBody!.Preview)).Contains("\"received\"");
+        await Assert.That(await CapturedBodies.TextAsync(first.RequestBody!)).IsEqualTo(payload);
+        await Assert.That(first.RequestBody!.IsComplete).IsTrue();
+        await Assert.That(await CapturedBodies.TextAsync(first.ResponseBody!)).Contains("\"received\"");
         await Assert.That(first.RequestHeaders.Any(header => header is { Name: "Content-Type" })).IsTrue();
         await Assert.That(first.ResponseHeaders.Any(header => header.Name == "Content-Type")).IsTrue();
         await Assert.That(first.Timings.ConnectMilliseconds).IsNotNull();
@@ -47,7 +47,7 @@ public sealed class ProxyCaptureTests
     }
 
     [Test]
-    public async Task LargeBodiesAreForwardedWholeAndPreviewedTruncated(CancellationToken cancellationToken)
+    public async Task LargeBodiesAreForwardedAndCapturedWhole(CancellationToken cancellationToken)
     {
         using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
@@ -59,8 +59,9 @@ public sealed class ProxyCaptureTests
 
         var capture = await proxy.WaitForCaptureAsync(item => item.State == CaptureState.Completed, timeout.Token);
         await Assert.That(capture.ResponseBody!.Length).IsEqualTo(LoopbackOrigin.LargeBodySize);
-        await Assert.That(capture.ResponseBody.Preview.Length).IsEqualTo(64 * 1024);
-        await Assert.That(capture.ResponseBody.IsTruncated).IsTrue();
+        await Assert.That(capture.ResponseBody.StorageFailed).IsFalse();
+        var stored = await CapturedBodies.BytesAsync(capture.ResponseBody);
+        await Assert.That(stored.AsSpan().SequenceEqual(body)).IsTrue();
     }
 
     [Test]
@@ -170,7 +171,7 @@ public sealed class ProxyCaptureTests
             capture => capture.Url.EndsWith("/stream", StringComparison.Ordinal) && capture.State == CaptureState.Failed,
             timeout.Token);
         await Assert.That(aborted.Failure).IsEqualTo("The client closed the connection before the response finished.");
-        await Assert.That(Encoding.UTF8.GetString(aborted.ResponseBody!.Preview)).IsEqualTo(LoopbackOrigin.StreamedChunk);
-        await Assert.That(aborted.ResponseBody.IsComplete).IsFalse();
+        await Assert.That(await CapturedBodies.TextAsync(aborted.ResponseBody!)).IsEqualTo(LoopbackOrigin.StreamedChunk);
+        await Assert.That(aborted.ResponseBody!.IsComplete).IsFalse();
     }
 }

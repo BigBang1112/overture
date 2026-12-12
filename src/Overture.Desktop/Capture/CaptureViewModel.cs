@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
+using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Inspection;
@@ -12,21 +13,21 @@ namespace Overture.Desktop.Capture;
 
 internal sealed class CaptureViewModel : INotifyPropertyChanged
 {
-    public const int RequestLimit = 500;
-    public const long RetainedBytesLimit = 64 * 1024 * 1024;
-
     private readonly List<RequestViewModel> _all = [];
     private readonly Dictionary<long, RequestViewModel> _byId = [];
-    private readonly ObservableCollection<RequestViewModel> _visible = [];
-    private long _retainedBytes;
-    private long _discarded;
+    private readonly RequestCollection _visible = [];
+    private readonly ILogger _logger;
+    private long _bodyBytes;
+    private long _dropped;
     private long _idOffset;
     private long _lastId;
     private long _clearedThrough;
+    private CancellationTokenSource? _inspectorLoading;
     private string? _listenFailure;
 
-    public CaptureViewModel(InspectionViewModel inspection, CaptureCommands? commands = null)
+    public CaptureViewModel(InspectionViewModel inspection, CaptureCommands? commands = null, ILogger? logger = null)
     {
+        _logger = logger ?? NullLogger.Instance;
         Inspection = inspection;
         Commands = commands;
         Requests = new ReadOnlyObservableCollection<RequestViewModel>(_visible);
@@ -122,7 +123,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         {
             if (SetField(ref field, value))
             {
-                Inspector = value is null ? null : InspectorViewModel.Create(value.Capture);
+                ShowInspector(value?.Capture);
             }
         }
     }
@@ -149,7 +150,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     public bool HasRequests => _all.Count > 0;
 
-    /// <summary>How many requests are listed, and how many were discarded to stay within the capture limits.</summary>
+    /// <summary>How many requests are listed, and how much body data they hold on disk.</summary>
     public string SummaryText
     {
         get
@@ -157,27 +158,36 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             var count = FilterText.Length == 0
                 ? string.Create(CultureInfo.CurrentCulture, $"{_all.Count} {(_all.Count == 1 ? "request" : "requests")}")
                 : string.Create(CultureInfo.CurrentCulture, $"{_visible.Count} of {_all.Count} requests");
-            return _discarded == 0
+            if (_bodyBytes > 0)
+            {
+                count += $" · {BodyFormatter.FormatSize(_bodyBytes)} of bodies";
+            }
+
+            return _dropped == 0
                 ? count
-                : string.Create(CultureInfo.CurrentCulture, $"{count} · {_discarded} discarded");
+                : string.Create(CultureInfo.CurrentCulture, $"{count} · {_dropped} dropped");
         }
     }
 
-    public string SummaryTip => string.Create(
-        CultureInfo.CurrentCulture,
-        $"Overture keeps the newest {RequestLimit} requests, up to {RetainedBytesLimit / (1024 * 1024)} MB, and always keeps the selected one. Older requests are discarded, and so are requests that arrive faster than the app can show them.");
+    public string SummaryTip => _dropped == 0
+        ? "Overture keeps every request and its complete bodies until you clear the list or close the app. " +
+          "Bodies are kept on disk, not in memory."
+        : "Overture keeps every request and its complete bodies until you clear the list or close the app. " +
+          "Dropped requests arrived while the app had stopped reading from the proxy.";
 
     /// <summary>Removes every request. Snapshots of exchanges still in progress are ignored when they arrive.</summary>
     public void Clear()
     {
         _clearedThrough = _lastId;
         SelectedRequest = null;
+        var cleared = _all.Select(request => request.Capture).ToArray();
         _all.Clear();
         _byId.Clear();
-        _visible.Clear();
-        _retainedBytes = 0;
-        _discarded = 0;
+        _visible.ReplaceAll([]);
+        _bodyBytes = 0;
+        _dropped = 0;
         NotifyCounts();
+        CaptureStorage.DeleteBodiesAsync(cleared).Forget(_logger);
     }
 
     public void Apply(ProxyEvent message)
@@ -211,7 +221,8 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
                 break;
 
             case CapturesDropped dropped:
-                CountDiscarded(dropped.Count);
+                _dropped += dropped.Count;
+                Notify(nameof(SummaryText), nameof(SummaryTip));
                 break;
         }
     }
@@ -245,9 +256,9 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         if (_byId.TryGetValue(capture.Id, out var existing))
         {
             var wasVisible = existing.Matches(FilterText);
-            _retainedBytes -= existing.RetainedBytes;
+            _bodyBytes -= existing.BodyBytes;
             existing.Update(capture);
-            _retainedBytes += existing.RetainedBytes;
+            _bodyBytes += existing.BodyBytes;
 
             // Only this row joins or leaves the list, so the rest keep their place on screen.
             var isVisible = existing.Matches(FilterText);
@@ -266,7 +277,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
             if (ReferenceEquals(existing, SelectedRequest))
             {
-                Inspector = InspectorViewModel.Create(capture);
+                ShowInspector(capture);
             }
         }
         else
@@ -274,7 +285,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             var request = new RequestViewModel(capture);
             _all.Insert(PositionOf(_all, request), request);
             _byId.Add(capture.Id, request);
-            _retainedBytes += request.RetainedBytes;
+            _bodyBytes += request.BodyBytes;
             if (request.Matches(FilterText))
             {
                 _visible.Insert(PositionOf(_visible, request), request);
@@ -282,7 +293,6 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             }
         }
 
-        Evict();
         NotifyCounts();
     }
 
@@ -298,51 +308,36 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         return index;
     }
 
-    /// <summary>Discards the oldest requests over the limits, keeping the selected one.</summary>
-    private void Evict()
-    {
-        var evicted = 0;
-        while (_all.Count > 1 && (_all.Count > RequestLimit || _retainedBytes > RetainedBytesLimit))
-        {
-            var oldest = ReferenceEquals(_all[0], SelectedRequest) ? _all[1] : _all[0];
-            _all.Remove(oldest);
-            _byId.Remove(oldest.Capture.Id);
-            _visible.Remove(oldest);
-            _retainedBytes -= oldest.RetainedBytes;
-            evicted++;
-        }
-
-        if (evicted > 0)
-        {
-            CountDiscarded(evicted);
-        }
-    }
-
     private void Refilter()
     {
         var selected = SelectedRequest;
-        _visible.Clear();
-        foreach (var request in _all)
+        var filter = FilterText;
+        _visible.ReplaceAll(_all.Where(request => request.Matches(filter)));
+        SelectedRequest = selected is not null && selected.Matches(filter) ? selected : null;
+        NotifyCounts();
+    }
+
+    /// <summary>Shows a snapshot in the inspector and loads its bodies from disk in the background.</summary>
+    private void ShowInspector(CapturedExchange? capture)
+    {
+        _inspectorLoading?.Cancel();
+        _inspectorLoading?.Dispose();
+        _inspectorLoading = null;
+        if (capture is null)
         {
-            if (request.Matches(FilterText))
-            {
-                _visible.Add(request);
-            }
+            Inspector = null;
+            return;
         }
 
-        SelectedRequest = selected is not null && _visible.Contains(selected) ? selected : null;
-        NotifyCounts();
+        var inspector = InspectorViewModel.Create(capture, _logger);
+        _inspectorLoading = new CancellationTokenSource();
+        Inspector = inspector;
+        inspector.StartLoading(_inspectorLoading.Token).Forget(_logger);
     }
 
     private void NotifyCounts()
     {
         Notify(nameof(IsEmpty), nameof(EmptyText), nameof(HasRequests), nameof(SummaryText));
-    }
-
-    private void CountDiscarded(long count)
-    {
-        _discarded += count;
-        Notify(nameof(SummaryText));
     }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string property = "")

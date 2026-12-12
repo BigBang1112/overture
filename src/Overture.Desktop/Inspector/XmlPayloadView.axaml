@@ -4,13 +4,13 @@
              x:Class="Overture.Desktop.Inspector.XmlPayloadView"
              x:DataType="inspector:XmlBodyPreview">
   <StackPanel Spacing="6">
-    <TextBox Classes="payload" x:Name="FormattedXml" Text="{Binding Formatted, Mode=OneWay}"
-             MinHeight="64" MaxHeight="240" AutomationProperties.Name="Formatted XML" />
+    <inspector:PayloadEditor x:Name="FormattedXml" Payload="{Binding Formatted}"
+                             Height="240" AutomationProperties.Name="Formatted XML" />
     <StackPanel Spacing="6" IsVisible="{Binding HasTrailingData}">
       <TextBlock Classes="section-title" Text="{Binding TrailingLabel}" />
-      <TextBox Classes="payload" x:Name="TrailingXmlData" Text="{Binding TrailingData, Mode=OneWay}"
-               IsVisible="{Binding !HasTrailingBytes}"
-               MaxHeight="144" AutomationProperties.Name="{Binding TrailingLabel}" />
+      <inspector:PayloadEditor x:Name="TrailingXmlData" Payload="{Binding TrailingData}"
+                               IsVisible="{Binding !HasTrailingBytes}"
+                               Height="144" AutomationProperties.Name="{Binding TrailingLabel}" />
       <inspector:CaptureHexEditor x:Name="TrailingXmlHexEditor" Bytes="{Binding TrailingBytes}"
                                    StartOffset="{Binding TrailingOffset}" IsVisible="{Binding HasTrailingBytes}"
                                    Height="144" AutomationProperties.Name="{Binding TrailingLabel}" />

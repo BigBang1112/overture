@@ -6,7 +6,7 @@
   <Grid RowDefinitions="Auto,*" RowSpacing="6">
     <TextBlock Classes="muted" Text="{Binding Note}" TextWrapping="Wrap"
                IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}" />
-    <inspector:CaptureHexEditor Grid.Row="1" x:Name="BodyHexEditor" Bytes="{Binding Bytes}" IsVisible="{Binding HasBytes}"
+    <inspector:CaptureHexEditor Grid.Row="1" x:Name="BodyHexEditor" Body="{Binding Body}" IsVisible="{Binding HasBytes}"
                                  AutomationProperties.Name="Body bytes as hex and ASCII" />
   </Grid>
 </UserControl>

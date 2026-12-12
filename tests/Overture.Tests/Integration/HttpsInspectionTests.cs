@@ -41,7 +41,7 @@ public sealed class HttpsInspectionTests
         await Assert.That(first.Kind).IsEqualTo(CaptureKind.Http);
         await Assert.That(first.IsInspected).IsTrue();
         await Assert.That(first.StatusCode).IsEqualTo(200);
-        await Assert.That(Encoding.UTF8.GetString(first.ResponseBody!.Preview)).Contains("hello");
+        await Assert.That(await CapturedBodies.TextAsync(first.ResponseBody!)).Contains("hello");
         await Assert.That(first.ClientTls!.Protocol).StartsWith("Tls");
         await Assert.That(first.UpstreamTls!.Protocol).StartsWith("Tls");
         await Assert.That(first.UpstreamTls!.CipherSuite).StartsWith("TLS_");
@@ -56,7 +56,7 @@ public sealed class HttpsInspectionTests
 
         var postCapture = await proxy.WaitForCaptureAsync(
             capture => capture.Method == "POST" && capture.State == CaptureState.Completed, timeout.Token);
-        await Assert.That(Encoding.UTF8.GetString(postCapture.RequestBody!.Preview)).IsEqualTo("secret body");
+        await Assert.That(await CapturedBodies.TextAsync(postCapture.RequestBody!)).IsEqualTo("secret body");
 
         // Disposing the client closes the tunnel, which completes its own capture.
         var tunnel = await proxy.WaitForCaptureAsync(

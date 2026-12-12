@@ -33,8 +33,8 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
         ? InspectorViewModel.FormatDuration(total)
         : "…";
 
-    /// <summary>An estimate of the memory this capture holds, for the desktop's capture budget.</summary>
-    public long RetainedBytes => EstimateSize(Capture);
+    /// <summary>The body bytes this request holds on disk.</summary>
+    public long BodyBytes => (Capture.RequestBody?.Length ?? 0) + (Capture.ResponseBody?.Length ?? 0);
 
     public void Update(CapturedExchange snapshot)
     {
@@ -49,18 +49,5 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
             Url.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
             StatusText.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
             Capture.Failure?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true;
-    }
-
-    private static long EstimateSize(CapturedExchange capture)
-    {
-        long size = 512 + (capture.Url.Length * 2);
-        size += capture.RequestBody?.Preview.Length ?? 0;
-        size += capture.ResponseBody?.Preview.Length ?? 0;
-        foreach (var header in capture.RequestHeaders.Concat(capture.ResponseHeaders))
-        {
-            size += 64 + ((header.Name.Length + header.Value.Length) * 2);
-        }
-
-        return size;
     }
 }

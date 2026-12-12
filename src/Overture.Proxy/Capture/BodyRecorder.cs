@@ -2,34 +2,45 @@ using Overture.Contracts.Captures;
 
 namespace Overture.Proxy.Capture;
 
-/// <summary>Keeps the first bytes of a body and counts the rest, without holding up the transfer.</summary>
-internal sealed class BodyRecorder(int previewLimit)
+/// <summary>
+/// Writes every byte of a body to its file as it passes through. Writes go to the file cache, so recording keeps
+/// up with forwarding; if the disk fails, forwarding continues and the capture says the body is incomplete.
+/// </summary>
+internal sealed class BodyRecorder(string path)
 {
     private readonly Lock _gate = new();
-    private byte[] _preview = [];
-    private int _previewLength;
+    private FileStream? _file;
     private long _length;
     private bool _isComplete;
+    private bool _created;
+    private bool _failed;
+    private bool _closed;
 
     public void Record(ReadOnlySpan<byte> data)
     {
+        if (data.IsEmpty)
+        {
+            return;
+        }
+
         lock (_gate)
         {
             _length += data.Length;
-            var take = Math.Min(previewLimit - _previewLength, data.Length);
-            if (take <= 0)
+            if (_failed || _closed)
             {
+                _failed = true;
                 return;
             }
 
-            if (_previewLength + take > _preview.Length)
+            try
             {
-                var size = Math.Clamp(Math.Max(_preview.Length * 2, _previewLength + take), 4096, previewLimit);
-                Array.Resize(ref _preview, size);
+                _file ??= Create();
+                _file.Write(data);
             }
-
-            data[..take].CopyTo(_preview.AsSpan(_previewLength));
-            _previewLength += take;
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Fail();
+            }
         }
     }
 
@@ -38,14 +49,65 @@ internal sealed class BodyRecorder(int previewLimit)
         lock (_gate)
         {
             _isComplete = true;
+            Flush();
         }
     }
 
+    /// <summary>Flushes the bytes so far to the file, so readers find all of <see cref="CapturedBody.Length"/>.</summary>
     public CapturedBody Snapshot()
     {
         lock (_gate)
         {
-            return new CapturedBody(_preview.AsSpan(0, _previewLength).ToArray(), _length, _isComplete);
+            Flush();
+            return new CapturedBody(_length, _isComplete, _created ? path : null) { StorageFailed = _failed };
         }
+    }
+
+    /// <summary>Closes the file once the exchange is over; later bytes are counted as not stored.</summary>
+    public void Close()
+    {
+        lock (_gate)
+        {
+            Flush();
+            _file?.Dispose();
+            _file = null;
+            _closed = true;
+        }
+    }
+
+    private FileStream Create()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var file = new FileStream(
+            path, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete, 64 * 1024);
+        _created = true;
+        return file;
+    }
+
+    private void Flush()
+    {
+        try
+        {
+            _file?.Flush();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Fail();
+        }
+    }
+
+    private void Fail()
+    {
+        _failed = true;
+        try
+        {
+            _file?.Dispose();
+        }
+        catch (IOException)
+        {
+            // Disposing flushes again; the failure is already recorded.
+        }
+
+        _file = null;
     }
 }

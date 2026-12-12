@@ -43,8 +43,8 @@ public sealed class ClientCompatibilityTests
         await Assert.That(await client.ReadToEndAsync(timeout.Token)).IsEqualTo(response);
 
         var capture = await proxy.WaitForCaptureAsync(item => item.State == CaptureState.Completed, timeout.Token);
-        await Assert.That(Encoding.UTF8.GetString(capture.RequestBody!.Preview)).IsEqualTo("A\0B");
-        await Assert.That(Encoding.UTF8.GetString(capture.ResponseBody!.Preview)).IsEqualTo("A\0B");
+        await Assert.That(await CapturedBodies.TextAsync(capture.RequestBody!)).IsEqualTo("A\0B");
+        await Assert.That(await CapturedBodies.TextAsync(capture.ResponseBody!)).IsEqualTo("A\0B");
     }
 
     [Test]
@@ -63,7 +63,7 @@ public sealed class ClientCompatibilityTests
         await connection.SendAsync("test", timeout.Token);
         await Assert.That(await connection.ReadToEndAsync(timeout.Token)).StartsWith("HTTP/1.1 200 ");
         var capture = await proxy.WaitForCaptureAsync(item => item.State == CaptureState.Completed, timeout.Token);
-        await Assert.That(Encoding.UTF8.GetString(capture.RequestBody!.Preview)).IsEqualTo("test");
+        await Assert.That(await CapturedBodies.TextAsync(capture.RequestBody!)).IsEqualTo("test");
     }
 
     [Test]

@@ -26,11 +26,15 @@ public sealed class CaptureViewModelTests
             State = CaptureState.Completed,
             StatusCode = 200,
             ResponseHeaders = [new CapturedHeader("Content-Type", "text/plain; charset=utf-8")],
-            ResponseBody = new CapturedBody(response, response.Length, IsComplete: true)
+            ResponseBody = CapturedBodies.Write(response, "completed-capture")
         };
 
         // Act
         view.Apply(completed);
+        while (!view.Inspector!.Loading.IsCompleted)
+        {
+            await Task.Delay(10);
+        }
 
         // Assert
         await Assert.That(view.Requests.Count).IsEqualTo(1);
@@ -94,7 +98,7 @@ public sealed class CaptureViewModelTests
     }
 
     [Test]
-    public async Task Apply_SelectedRequestIsOldestOverLimit_KeepsSelectedRequest()
+    public async Task Apply_ManyRequests_KeepsEveryRequest()
     {
         // Arrange
         var view = CreateView();
@@ -103,16 +107,37 @@ public sealed class CaptureViewModelTests
         view.SelectedRequest = selected;
 
         // Act
-        for (var id = 2; id <= CaptureViewModel.RequestLimit + 1; id++)
+        for (var id = 2; id <= 2_000; id++)
         {
             view.Apply(CreateCapture(id));
         }
 
         // Assert
-        await Assert.That(view.Requests.Count).IsEqualTo(CaptureViewModel.RequestLimit);
+        await Assert.That(view.Requests.Count).IsEqualTo(2_000);
         await Assert.That(ReferenceEquals(view.Requests[0], selected)).IsTrue();
-        await Assert.That(view.Requests[1].Capture.Id).IsEqualTo(3);
-        await Assert.That(view.SummaryText).IsEqualTo($"{CaptureViewModel.RequestLimit} requests · 1 discarded");
+        await Assert.That(view.SummaryText).IsEqualTo("2000 requests");
+    }
+
+    [Test]
+    public async Task Clear_RequestsWithBodies_DeletesBodyFiles()
+    {
+        // Arrange
+        var view = CreateView();
+        var body = CapturedBodies.Write("to be cleared"u8.ToArray(), "cleared-body");
+        view.Apply(CreateCapture() with { State = CaptureState.Completed, StatusCode = 200, ResponseBody = body });
+
+        // Act
+        view.Clear();
+
+        // Assert
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (File.Exists(body.File) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        await Assert.That(File.Exists(body.File)).IsFalse();
+        await Assert.That(view.SummaryText).IsEqualTo("0 requests");
     }
 
     [Test]

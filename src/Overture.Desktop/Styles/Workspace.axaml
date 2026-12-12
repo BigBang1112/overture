@@ -1,4 +1,5 @@
-<Styles xmlns="https://github.com/avaloniaui">
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:edit="using:AvaloniaEdit">
   <Style Selector="Border.workspace-panel">
     <Setter Property="Background" Value="{DynamicResource CaptureSurface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CaptureDivider}" />
@@ -45,6 +46,17 @@
   <Style Selector="TextBlock.request-status.error">
     <Setter Property="Foreground" Value="{DynamicResource CaptureError}" />
   </Style>
+  <!-- PayloadEditor keeps TextEditor's style key, so it is styled through this class. -->
+  <Style Selector="edit|TextEditor.payload">
+    <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Background" Value="{DynamicResource TextControlBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+
   <Style Selector="Border.jump-latest">
     <Setter Property="CornerRadius" Value="16" />
     <Setter Property="BoxShadow" Value="0 2 8 0 #40000000" />

@@ -1,50 +1,46 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Captures;
 
 namespace Overture.Desktop.Inspector;
 
-/// <summary>The inspector's view of one capture snapshot.</summary>
-internal sealed class InspectorViewModel
+/// <summary>
+/// The inspector's view of one capture snapshot. Everything but the bodies shows at once; the bodies load from disk
+/// in the background and fill in the text views when they are ready.
+/// </summary>
+internal sealed class InspectorViewModel : INotifyPropertyChanged
 {
-    private InspectorViewModel(CapturedExchange capture)
+    private const string LoadingNote = "Loading the body…";
+    private readonly CapturedExchange _capture;
+    private readonly ILogger _logger;
+    private CancellationToken _cancellation;
+    private bool _loaded;
+
+    private InspectorViewModel(CapturedExchange capture, ILogger logger)
     {
+        _capture = capture;
+        _logger = logger;
         Title = $"{capture.Method} {capture.Url}";
         RequestHeaders = capture.RequestHeaders;
         ResponseHeaders = capture.ResponseHeaders;
-
-        var request = BodyFormatter.Format(capture.RequestBody, capture.RequestHeaders);
-        var response = BodyFormatter.Format(capture.ResponseBody, capture.ResponseHeaders);
         var tunneled = capture.Kind == CaptureKind.Tunnel;
-
-        RequestRaw = BuildRaw(RequestLine(capture), capture.RequestHeaders, request);
-        ResponseRaw = capture.StatusCode is null
-            ? "No response yet."
-            : BuildRaw(StatusLine(capture), capture.ResponseHeaders, response);
-        RequestNote = request.Note;
-        ResponseNote = tunneled ? capture.TunnelReason : response.Note;
-        RequestJson = DescribeJson(request, "request");
-        ResponseJson = tunneled ? "Tunneled traffic is encrypted, so there is no JSON to show." : DescribeJson(response, "response");
-        HasRequestJson = request.Json is not null;
-        HasResponseJson = !tunneled && response.Json is not null;
-        RequestXml = request.Xml;
-        ResponseXml = tunneled ? null : response.Xml;
-        RequestXmlNotice = DescribeXml(request.Xml, capture.RequestBody, "request");
-        ResponseXmlNotice = tunneled
-            ? "Tunneled traffic is encrypted, so there is no XML to show."
-            : DescribeXml(response.Xml, capture.ResponseBody, "response");
-        var unavailable = tunneled ? "Tunneled traffic is encrypted and wasn't captured."
-            : capture.DetailsOmitted ? "The body was omitted from this capture." : null;
+        var unavailable = tunneled ? "Tunneled traffic is encrypted and wasn't captured." : null;
         RequestHex = new HexBodyPreview(capture.RequestBody, unavailable);
         ResponseHex = new HexBodyPreview(capture.ResponseBody, unavailable);
         RuleTraces = BuildRuleTraces(capture);
-        Fields = BuildFields(capture, request, response);
+        ShowLargeBodiesCommand = new UiCommand(() => LoadBodiesAsync(force: true).Forget(_logger));
+        Show(Placeholder(capture.RequestBody, capture.RequestHeaders), Placeholder(capture.ResponseBody, capture.ResponseHeaders));
+        _loaded = !NeedsLoading(capture.RequestBody) && !NeedsLoading(capture.ResponseBody);
     }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 
     public string Title { get; }
 
-    public IReadOnlyList<InspectorField> Fields { get; }
+    public IReadOnlyList<InspectorField> Fields { get; private set; } = [];
 
     /// <summary>What the request and response rules did, in that order, for the rules that ran.</summary>
     public IReadOnlyList<RuleTrace> RuleTraces { get; }
@@ -59,41 +55,56 @@ internal sealed class InspectorViewModel
 
     public bool HasResponseHeaders => ResponseHeaders.Count > 0;
 
-    public string RequestRaw { get; }
+    public string RequestRaw { get; private set; } = string.Empty;
 
-    public string ResponseRaw { get; }
+    public string ResponseRaw { get; private set; } = string.Empty;
 
-    public string? RequestNote { get; }
+    public string? RequestNote { get; private set; }
 
-    public string? ResponseNote { get; }
+    public string? ResponseNote { get; private set; }
 
-    public string RequestJson { get; }
+    public string RequestJson { get; private set; } = string.Empty;
 
-    public string ResponseJson { get; }
+    public string ResponseJson { get; private set; } = string.Empty;
 
-    public bool HasRequestJson { get; }
+    public bool HasRequestJson { get; private set; }
 
-    public bool HasResponseJson { get; }
+    public bool HasResponseJson { get; private set; }
 
-    public XmlBodyPreview? RequestXml { get; }
+    public XmlBodyPreview? RequestXml { get; private set; }
 
-    public XmlBodyPreview? ResponseXml { get; }
+    public XmlBodyPreview? ResponseXml { get; private set; }
 
     public bool HasRequestXml => RequestXml?.Formatted is not null;
 
     public bool HasResponseXml => ResponseXml?.Formatted is not null;
 
-    public string RequestXmlNotice { get; }
+    public string RequestXmlNotice { get; private set; } = string.Empty;
 
-    public string ResponseXmlNotice { get; }
+    public string ResponseXmlNotice { get; private set; } = string.Empty;
 
     public HexBodyPreview RequestHex { get; }
 
     public HexBodyPreview ResponseHex { get; }
 
-    public static InspectorViewModel Create(CapturedExchange capture)
+    /// <summary>Whether a body is too large to show as text until the user asks.</summary>
+    public bool HasDeferredBodies { get; private set; }
+
+    public UiCommand ShowLargeBodiesCommand { get; }
+
+    /// <summary>The body loading in progress, for tests; complete when there is nothing to load.</summary>
+    public Task Loading { get; private set; } = Task.CompletedTask;
+
+    public static InspectorViewModel Create(CapturedExchange capture, ILogger? logger = null)
     {
-        return new InspectorViewModel(capture);
+        return new InspectorViewModel(capture, logger ?? NullLogger.Instance);
+    }
+
+    /// <summary>Loads the bodies from disk; cancel when another capture replaces this one.</summary>
+    public Task StartLoading(CancellationToken cancellationToken)
+    {
+        _cancellation = cancellationToken;
+        return _loaded ? Task.CompletedTask : LoadBodiesAsync(force: false);
     }
 
     public static string FormatDuration(double milliseconds)
@@ -101,6 +112,75 @@ internal sealed class InspectorViewModel
         return milliseconds < 1000
             ? string.Create(CultureInfo.CurrentCulture, $"{milliseconds:0} ms")
             : string.Create(CultureInfo.CurrentCulture, $"{milliseconds / 1000:0.0#} s");
+    }
+
+    private static bool NeedsLoading(CapturedBody? body)
+    {
+        return body is { Length: > 0 };
+    }
+
+    private static BodyPreview Placeholder(CapturedBody? body, IReadOnlyList<CapturedHeader> headers)
+    {
+        return NeedsLoading(body)
+            ? new BodyPreview(null, null, LoadingNote, LooksLikeJson: false)
+            : BodyFormatter.Format(body, [], headers);
+    }
+
+    private static async Task<BodyPreview> LoadSideAsync(
+        CapturedBody? body, IReadOnlyList<CapturedHeader> headers, bool force, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await BodyFormatter.LoadAsync(body, headers, force, cancellationToken);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new BodyPreview(null, null, "Overture couldn't read this body from disk.", LooksLikeJson: false);
+        }
+    }
+
+    private Task LoadBodiesAsync(bool force)
+    {
+        Loading = LoadAsync(force, _cancellation);
+        return Loading;
+    }
+
+    private async Task LoadAsync(bool force, CancellationToken cancellationToken)
+    {
+        var request = LoadSideAsync(_capture.RequestBody, _capture.RequestHeaders, force, cancellationToken);
+        var response = LoadSideAsync(_capture.ResponseBody, _capture.ResponseHeaders, force, cancellationToken);
+        await Task.WhenAll(request, response);
+        cancellationToken.ThrowIfCancellationRequested();
+        _loaded = true;
+        Show(await request, await response);
+    }
+
+    /// <summary>Fills the body views, and the overview fields that describe the bodies.</summary>
+    private void Show(BodyPreview request, BodyPreview response)
+    {
+        var capture = _capture;
+        var tunneled = capture.Kind == CaptureKind.Tunnel;
+        RequestRaw = BuildRaw(RequestLine(capture), capture.RequestHeaders, request);
+        ResponseRaw = capture.StatusCode is null
+            ? "No response yet."
+            : BuildRaw(StatusLine(capture), capture.ResponseHeaders, response);
+        RequestNote = request.Note;
+        ResponseNote = tunneled ? capture.TunnelReason : response.Note;
+        RequestJson = DescribeJson(request, capture.RequestBody, "request");
+        ResponseJson = tunneled
+            ? "Tunneled traffic is encrypted, so there is no JSON to show."
+            : DescribeJson(response, capture.ResponseBody, "response");
+        HasRequestJson = request.Json is not null;
+        HasResponseJson = !tunneled && response.Json is not null;
+        RequestXml = request.Xml;
+        ResponseXml = tunneled ? null : response.Xml;
+        RequestXmlNotice = DescribeXml(request, capture.RequestBody, "request");
+        ResponseXmlNotice = tunneled
+            ? "Tunneled traffic is encrypted, so there is no XML to show."
+            : DescribeXml(response, capture.ResponseBody, "response");
+        HasDeferredBodies = request.IsDeferred || response.IsDeferred;
+        Fields = BuildFields(capture, request, response);
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 
     private static string RequestLine(CapturedExchange capture)
@@ -134,32 +214,52 @@ internal sealed class InspectorViewModel
         return raw.ToString();
     }
 
-    private static string DescribeJson(BodyPreview body, string side)
+    private static string DescribeJson(BodyPreview preview, CapturedBody? body, string side)
     {
-        if (body.Json is { } json)
+        if (preview.Json is { } json)
         {
             return json;
         }
 
-        if (body.LooksLikeJson)
+        if (preview.Note == LoadingNote)
         {
-            return body.Note?.Contains("Showing the first", StringComparison.Ordinal) == true
-                ? $"The {side} body preview is truncated, so it can't be formatted as JSON."
+            return $"Loading the {side} body…";
+        }
+
+        if (preview.IsDeferred)
+        {
+            return $"The {side} body is large. Select Show large bodies as text on the Raw tab to format it.";
+        }
+
+        if (preview.LooksLikeJson)
+        {
+            return body is { IsComplete: false } or { StorageFailed: true }
+                ? $"The {side} body isn't complete, so it can't be formatted as JSON yet."
                 : $"The {side} body is not valid JSON.";
         }
 
         return $"The {side} has no JSON body.";
     }
 
-    private static string DescribeXml(XmlBodyPreview? xml, CapturedBody? body, string side)
+    private static string DescribeXml(BodyPreview preview, CapturedBody? body, string side)
     {
-        if (xml is null)
+        if (preview.Note == LoadingNote)
+        {
+            return $"Loading the {side} body…";
+        }
+
+        if (preview.IsDeferred)
+        {
+            return $"The {side} body is large. Select Show large bodies as text on the Raw tab to format it.";
+        }
+
+        if (preview.Xml is null)
         {
             return $"The {side} has no XML body.";
         }
 
-        return body is { IsTruncated: true } or { IsComplete: false }
-            ? $"The {side} preview doesn't contain a complete XML document. See Raw for the captured data."
+        return body is { IsComplete: false } or { StorageFailed: true }
+            ? $"The {side} body isn't a complete XML document yet. See Raw for what has arrived."
             : $"The {side} XML couldn't be formatted. See Raw for the captured data.";
     }
 
@@ -245,7 +345,7 @@ internal sealed class InspectorViewModel
         if (capture.DetailsOmitted)
         {
             fields.Add(new InspectorField(
-                "Details", "Headers and bodies were left out because this capture was too large to transfer."));
+                "Details", "Headers were left out because they were too large to transfer."));
         }
 
         return fields;

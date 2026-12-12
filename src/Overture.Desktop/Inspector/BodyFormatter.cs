@@ -10,7 +10,17 @@ namespace Overture.Desktop.Inspector;
 
 internal static class BodyFormatter
 {
-    private const int MaxDecodedBytes = 1024 * 1024;
+    /// <summary>
+    /// Bodies up to this size, before or after decoding, show as text right away; larger ones when the user asks,
+    /// since turning hundreds of megabytes into text takes a while and a lot of memory.
+    /// </summary>
+    public const long AutomaticTextLimit = 64L * 1024 * 1024;
+
+    /// <summary>
+    /// Text views stay responsive only with lines of moderate length, so longer lines are broken up for display.
+    /// </summary>
+    public const int DisplayLineLength = 16 * 1024;
+
     private static readonly JsonSerializerOptions IndentedJson = new()
     {
         WriteIndented = true,
@@ -18,7 +28,28 @@ internal static class BodyFormatter
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    public static BodyPreview Format(CapturedBody? body, IReadOnlyList<CapturedHeader> headers)
+    /// <summary>Reads a body from disk and prepares it for the text views.</summary>
+    /// <param name="force">Shows the body as text even when it is larger than <see cref="AutomaticTextLimit"/>.</param>
+    public static async Task<BodyPreview> LoadAsync(
+        CapturedBody? body, IReadOnlyList<CapturedHeader> headers, bool force, CancellationToken cancellationToken)
+    {
+        if (body is null)
+        {
+            return new BodyPreview(null, null, null, LooksLikeJson: false);
+        }
+
+        if (body.Length > AutomaticTextLimit && !force)
+        {
+            return Deferred($"The body is {FormatSize(body.Length)}.");
+        }
+
+        var bytes = await ReadAsync(body, cancellationToken);
+        return await Task.Run(() => Format(body, bytes, headers, force), cancellationToken);
+    }
+
+    /// <summary>Prepares body bytes, as sent on the wire, for the text views.</summary>
+    public static BodyPreview Format(
+        CapturedBody? body, byte[] bytes, IReadOnlyList<CapturedHeader> headers, bool force = false)
     {
         if (body is null)
         {
@@ -32,28 +63,35 @@ internal static class BodyFormatter
         }
 
         var notes = new List<string>();
-        if (body.IsTruncated)
+        if (body.StorageFailed)
         {
-            var soFar = body.IsComplete ? string.Empty : " received so far";
-            notes.Add($"Showing the first {FormatSize(body.Preview.Length)} of {FormatSize(body.Length)}{soFar}.");
+            notes.Add("Overture couldn't write all of this body to disk, so part of it is missing.");
         }
         else if (!body.IsComplete)
         {
-            notes.Add("The body is still transferring.");
+            notes.Add($"The body is still transferring; this is the {FormatSize(bytes.Length)} received so far.");
         }
 
-        var bytes = body.Preview;
         var contentEncoding = FindHeader(headers, "Content-Encoding")?.Trim().ToLowerInvariant();
         if (contentEncoding is { Length: > 0 } and not "identity")
         {
-            if (Decompress(bytes, contentEncoding, out var complete) is not { } decoded)
+            var decoded = Decompress(bytes, contentEncoding, force ? long.MaxValue : AutomaticTextLimit, out var outcome);
+            switch (outcome)
             {
-                notes.Add($"The body uses {contentEncoding} encoding, which Overture can't decode.");
-                return new BodyPreview(null, null, Join(notes), LooksLikeJson: false);
+                case DecodeOutcome.Unsupported:
+                    notes.Add($"The body uses {contentEncoding} encoding, which Overture can't decode.");
+                    return new BodyPreview(null, null, Join(notes), LooksLikeJson: false);
+                case DecodeOutcome.TooLarge:
+                    return Deferred($"The body decodes from {contentEncoding} to more than {FormatSize(AutomaticTextLimit)}.");
+                case DecodeOutcome.Partial:
+                    notes.Add($"Partly decoded from {contentEncoding}; the rest isn't valid {contentEncoding} data yet.");
+                    break;
+                default:
+                    notes.Add($"Decoded from {contentEncoding}.");
+                    break;
             }
 
-            bytes = decoded;
-            notes.Add(complete ? $"Decoded from {contentEncoding}." : $"Partly decoded from {contentEncoding}.");
+            bytes = decoded!;
         }
 
         MediaTypeHeaderValue.TryParse(FindHeader(headers, "Content-Type"), out var contentType);
@@ -64,12 +102,15 @@ internal static class BodyFormatter
         if (mediaType != "text/html" &&
             XmlBodyFormatter.Inspect(bytes, encoding, declaredXml, hasCharset: contentType?.CharSet is not null) is { } xml)
         {
-            return new BodyPreview(xml.RawText, null, Join(notes), LooksLikeJson: false, Xml: xml);
+            var display = BreakLongLines(xml.RawText, out var brokeRaw);
+            var formatted = xml.Formatted is null ? null : BreakLongLines(xml.Formatted, out _);
+            AddLineNote(notes, brokeRaw);
+            return new BodyPreview(display, null, Join(notes), LooksLikeJson: false, Xml: xml with { Formatted = formatted });
         }
 
         if (!IsText(mediaType, bytes))
         {
-            notes.Add($"Binary body ({mediaType ?? "unknown type"}), not shown as text.");
+            notes.Add($"Binary body ({mediaType ?? "unknown type"}), not shown as text. The Hex tab shows its bytes.");
             return new BodyPreview(null, null, Join(notes), LooksLikeJson: false);
         }
 
@@ -77,7 +118,42 @@ internal static class BodyFormatter
         var looksLikeJson = mediaType?.Contains("json", StringComparison.Ordinal) == true ||
             text.TrimStart() is ['{' or '[', ..];
         var json = looksLikeJson ? TryFormatJson(text) : null;
-        return new BodyPreview(text, json, Join(notes), looksLikeJson);
+        var displayText = BreakLongLines(text, out var broke);
+        AddLineNote(notes, broke);
+        return new BodyPreview(displayText, json is null ? null : BreakLongLines(json, out _), Join(notes), looksLikeJson);
+    }
+
+    /// <summary>
+    /// Breaks lines longer than <see cref="DisplayLineLength"/> into pieces for display. Returns the same string
+    /// when no line is that long.
+    /// </summary>
+    public static string BreakLongLines(string text, out bool broke)
+    {
+        broke = false;
+        var lineStart = 0;
+        StringBuilder? result = null;
+        var copied = 0;
+        for (var index = 0; index <= text.Length; index++)
+        {
+            if (index < text.Length && text[index] != '\n')
+            {
+                if (index - lineStart < DisplayLineLength)
+                {
+                    continue;
+                }
+
+                result ??= new StringBuilder(text.Length + (text.Length / DisplayLineLength) + 16);
+                result.Append(text, copied, index - copied).Append('\n');
+                copied = index;
+                lineStart = index;
+                broke = true;
+                continue;
+            }
+
+            lineStart = index + 1;
+        }
+
+        return result is null ? text : result.Append(text, copied, text.Length - copied).ToString();
     }
 
     public static string FormatSize(long bytes)
@@ -108,9 +184,39 @@ internal static class BodyFormatter
         return notes.Count == 0 ? null : string.Join(" ", notes);
     }
 
-    private static byte[]? Decompress(byte[] compressed, string contentEncoding, out bool complete)
+    private static BodyPreview Deferred(string reason)
     {
-        complete = false;
+        return new BodyPreview(
+            null, null, $"{reason} Large bodies show as text when you ask, because that takes a while.",
+            LooksLikeJson: false, IsDeferred: true);
+    }
+
+    private static void AddLineNote(List<string> notes, bool broke)
+    {
+        if (broke)
+        {
+            notes.Add(string.Create(
+                CultureInfo.CurrentCulture,
+                $"Lines longer than {DisplayLineLength:N0} characters are broken up here so the view stays responsive; the Hex tab shows the exact bytes."));
+        }
+    }
+
+    private static async Task<byte[]> ReadAsync(CapturedBody body, CancellationToken cancellationToken)
+    {
+        await using var file = body.OpenRead();
+        if (file is null)
+        {
+            return [];
+        }
+
+        var bytes = new byte[Math.Min(body.Length, Math.Max(0, file.Length))];
+        await file.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, cancellationToken);
+        return bytes;
+    }
+
+    private static byte[]? Decompress(byte[] compressed, string contentEncoding, long limit, out DecodeOutcome outcome)
+    {
+        outcome = DecodeOutcome.Unsupported;
         using var input = new MemoryStream(compressed);
         using Stream? decoder = contentEncoding switch
         {
@@ -126,27 +232,40 @@ internal static class BodyFormatter
         }
 
         using var output = new MemoryStream();
-        var buffer = new byte[16 * 1024];
+        var buffer = new byte[64 * 1024];
         try
         {
-            while (output.Length < MaxDecodedBytes)
+            while (true)
             {
                 var read = decoder.Read(buffer);
                 if (read == 0)
                 {
-                    complete = true;
+                    outcome = DecodeOutcome.Complete;
                     break;
                 }
 
-                output.Write(buffer, 0, (int)Math.Min(read, MaxDecodedBytes - output.Length));
+                if (output.Length + read > limit)
+                {
+                    outcome = DecodeOutcome.TooLarge;
+                    return null;
+                }
+
+                output.Write(buffer, 0, read);
             }
         }
         catch (InvalidDataException)
         {
-            // A truncated preview ends mid-stream; keep what decoded.
+            // A body still transferring, or a damaged one, ends mid-stream; keep what decoded.
+            outcome = DecodeOutcome.Partial;
         }
 
-        return output.Length == 0 && !complete ? null : output.ToArray();
+        if (output.Length == 0 && outcome != DecodeOutcome.Complete)
+        {
+            outcome = DecodeOutcome.Unsupported;
+            return null;
+        }
+
+        return output.ToArray();
     }
 
     private static bool IsText(string? mediaType, byte[] bytes)

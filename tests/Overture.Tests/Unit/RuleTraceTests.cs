@@ -24,7 +24,7 @@ public sealed class RuleTraceTests
         };
 
         // Act
-        var trace = RuleTrace.Create(run, "response", "OnResponse", new CapturedBody([], 10, true));
+        var trace = RuleTrace.Create(run, "response", "OnResponse", new CapturedBody(10, true));
 
         // Assert
         await Assert.That(trace.Title).IsEqualTo("Response rule");
@@ -63,8 +63,8 @@ public sealed class RuleTraceTests
         var run = new CapturedRuleRun(1, RuleOutcome.Applied, [], null) { BodyOffered = false };
 
         // Act
-        var withBody = RuleTrace.Create(run, "request", "OnRequest", new CapturedBody([1], 300_000, true));
-        var withoutBody = RuleTrace.Create(run, "request", "OnRequest", new CapturedBody([], 0, true));
+        var withBody = RuleTrace.Create(run, "request", "OnRequest", new CapturedBody(300_000, true));
+        var withoutBody = RuleTrace.Create(run, "request", "OnRequest", new CapturedBody(0, true));
 
         // Assert
         await Assert.That(withBody.Summary).EndsWith("ran without changes");

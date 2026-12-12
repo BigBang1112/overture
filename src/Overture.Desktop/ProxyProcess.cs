@@ -23,11 +23,16 @@ internal sealed class ProxyProcess : IAsyncDisposable
     /// <param name="diagnostics">Receives the proxy's structured JSON log lines from stderr.</param>
     /// <param name="port">The loopback port to listen on; 0 picks any free port, which only tests use.</param>
     /// <param name="environment">Environment variables to set for the proxy, such as a separate data folder.</param>
+    /// <param name="captureFolder">
+    /// Where the proxy writes captured bodies; the caller removes it. Without one, the proxy uses its own folder and
+    /// removes it when it exits.
+    /// </param>
     public ProxyProcess(
         ILogger logger,
         Action<string> diagnostics,
         int port,
-        IReadOnlyDictionary<string, string?>? environment = null)
+        IReadOnlyDictionary<string, string?>? environment = null,
+        string? captureFolder = null)
     {
         _logger = logger;
         _diagnostics = diagnostics;
@@ -44,6 +49,11 @@ internal sealed class ProxyProcess : IAsyncDisposable
         };
         startInfo.ArgumentList.Add(ProxyPort.Option);
         startInfo.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
+        if (captureFolder is not null)
+        {
+            startInfo.ArgumentList.Add(CaptureFolder.Option);
+            startInfo.ArgumentList.Add(captureFolder);
+        }
         foreach (var (name, value) in environment ?? new Dictionary<string, string?>())
         {
             startInfo.Environment[name] = value;

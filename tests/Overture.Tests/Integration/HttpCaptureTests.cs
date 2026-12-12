@@ -83,6 +83,7 @@ public sealed class HttpCaptureTests
             var list = DesktopTests.Find<ListBox>(window, "RequestList");
             list.SelectedItem = captures.Requests.Single(item => item.Url == target.AbsoluteUri);
             var inspector = captures.Inspector ?? throw new InvalidOperationException("Selecting a row did not open the inspector.");
+            await WaitUntilAsync(() => inspector.Loading.IsCompleted, cancellationToken);
             await Assert.That(inspector.ResponseHeaders.Any(header => header is { Name: "X-Origin", Value: "loopback" })).IsTrue();
             await Assert.That(inspector.ResponseRaw).Contains(LoopbackOrigin.SampleBody.TrimEnd());
 
@@ -100,10 +101,11 @@ public sealed class HttpCaptureTests
                 cancellationToken);
             var selected = captures.Requests.Single(item => item.Url == sampleUrl);
             list.SelectedItem = selected;
+            await WaitUntilAsync(() => captures.Inspector!.Loading.IsCompleted, cancellationToken);
             var inspectorTabs = DesktopTests.Find<TabControl>(window, "Inspector");
             inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorJsonTab");
             window.UpdateLayout();
-            var responseJson = DesktopTests.Find<TextBox>(inspectorTabs, "ResponseJson");
+            var responseJson = DesktopTests.Find<PayloadEditor>(inspectorTabs, "ResponseJson");
             foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
             {
                 window.RequestedThemeVariant = theme;
@@ -176,6 +178,7 @@ public sealed class HttpCaptureTests
                 () => captures.Requests.Any(item => item.Url == xmlTarget.AbsoluteUri && item.Capture.State == CaptureState.Completed),
                 cancellationToken);
             list.SelectedItem = captures.Requests.Single(item => item.Url == xmlTarget.AbsoluteUri);
+            await WaitUntilAsync(() => captures.Inspector!.Loading.IsCompleted, cancellationToken);
             inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorXmlTab");
             window.UpdateLayout();
 
@@ -183,7 +186,7 @@ public sealed class HttpCaptureTests
             {
                 var pane = DesktopTests.Find<Control>(inspectorTabs, name);
                 await Assert.That(pane.IsEffectivelyVisible).IsTrue();
-                var formatted = DesktopTests.Find<TextBox>(pane, "FormattedXml");
+                var formatted = DesktopTests.Find<PayloadEditor>(pane, "FormattedXml");
                 var trailing = DesktopTests.Find<CaptureHexEditor>(pane, "TrailingXmlHexEditor");
                 await Assert.That(formatted.Text).Contains("<item>sample</item>");
                 await Assert.That(formatted.IsReadOnly).IsTrue();

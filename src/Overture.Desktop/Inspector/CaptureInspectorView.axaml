@@ -14,15 +14,6 @@
       </SelectableTextBlock>
     </DataTemplate>
   </UserControl.Resources>
-  <UserControl.Styles>
-    <Style Selector="TextBox.payload">
-      <Setter Property="IsReadOnly" Value="True" />
-      <Setter Property="AcceptsReturn" Value="True" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-      <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
-      <Setter Property="VerticalContentAlignment" Value="Top" />
-    </Style>
-  </UserControl.Styles>
 
   <Border Classes="workspace-panel" ClipToBounds="True">
     <Grid RowDefinitions="Auto,*">
@@ -65,30 +56,33 @@
               </ScrollViewer>
             </TabItem>
             <TabItem Header="Raw">
-              <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,*" RowSpacing="6">
-                <TextBlock Classes="section-title" Text="Request" />
-                <TextBlock Grid.Row="1" Classes="muted" Text="{Binding RequestNote}" TextWrapping="Wrap"
+              <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,*" RowSpacing="6">
+                <Button x:Name="ShowLargeBodiesButton" Content="Show large bodies as text" Margin="0,0,0,4"
+                        Command="{Binding ShowLargeBodiesCommand}" IsVisible="{Binding HasDeferredBodies}"
+                        ToolTip.Tip="Loads every body as text, however large. This can take a while and a lot of memory." />
+                <TextBlock Grid.Row="1" Classes="section-title" Text="Request" />
+                <TextBlock Grid.Row="2" Classes="muted" Text="{Binding RequestNote}" TextWrapping="Wrap"
                            IsVisible="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                <TextBox Grid.Row="2" Classes="payload" x:Name="RequestRaw" Text="{Binding RequestRaw, Mode=OneWay}"
-                         AutomationProperties.Name="Raw request" />
-                <TextBlock Grid.Row="3" Classes="section-title" Text="Response" />
-                <TextBlock Grid.Row="4" Classes="muted" Text="{Binding ResponseNote}" TextWrapping="Wrap"
+                <inspector:PayloadEditor Grid.Row="3" x:Name="RequestRaw" Payload="{Binding RequestRaw}"
+                                         AutomationProperties.Name="Raw request" />
+                <TextBlock Grid.Row="4" Classes="section-title" Text="Response" />
+                <TextBlock Grid.Row="5" Classes="muted" Text="{Binding ResponseNote}" TextWrapping="Wrap"
                            IsVisible="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                <TextBox Grid.Row="5" Classes="payload" x:Name="ResponseRaw" Text="{Binding ResponseRaw, Mode=OneWay}"
-                         AutomationProperties.Name="Raw response" />
+                <inspector:PayloadEditor Grid.Row="6" x:Name="ResponseRaw" Payload="{Binding ResponseRaw}"
+                                         AutomationProperties.Name="Raw response" />
               </Grid>
             </TabItem>
             <TabItem x:Name="InspectorJsonTab" Header="JSON">
               <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
                 <Expander Header="Request JSON" HorizontalAlignment="Stretch" IsVisible="{Binding HasRequestJson}">
-                  <TextBox Classes="payload" x:Name="RequestJson" Text="{Binding RequestJson, Mode=OneWay}"
-                           MaxHeight="144" AutomationProperties.Name="Request JSON" />
+                  <inspector:PayloadEditor x:Name="RequestJson" Payload="{Binding RequestJson}"
+                                           Height="160" AutomationProperties.Name="Request JSON" />
                 </Expander>
                 <TextBlock Classes="muted" Text="{Binding RequestJson}" TextWrapping="Wrap"
                            IsVisible="{Binding !HasRequestJson}" />
                 <TextBlock Grid.Row="1" Classes="section-title" Text="Response" />
-                <TextBox Grid.Row="2" Classes="payload" x:Name="ResponseJson" Text="{Binding ResponseJson, Mode=OneWay}"
-                         IsVisible="{Binding HasResponseJson}" AutomationProperties.Name="Response JSON" />
+                <inspector:PayloadEditor Grid.Row="2" x:Name="ResponseJson" Payload="{Binding ResponseJson}"
+                                         IsVisible="{Binding HasResponseJson}" AutomationProperties.Name="Response JSON" />
                 <TextBlock Grid.Row="2" Classes="muted" Text="{Binding ResponseJson}" TextWrapping="Wrap"
                            IsVisible="{Binding !HasResponseJson}" />
               </Grid>

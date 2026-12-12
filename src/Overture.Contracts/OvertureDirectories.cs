@@ -23,6 +23,9 @@ public static class OvertureDirectories
 
     public static string CertificateAuthority => Path.Combine(Data, "ca");
 
+    /// <summary>Captured bodies, in one folder per running desktop or proxy, removed when it exits.</summary>
+    public static string Captures => Path.Combine(Data, "captures");
+
     /// <summary>The user's C# rules script.</summary>
     public static string RulesScript => Path.Combine(Data, "rules.csx");
 }

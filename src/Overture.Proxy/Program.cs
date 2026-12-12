@@ -32,7 +32,11 @@ builder.Logging.AddJsonConsole(options =>
 builder.Logging.AddFilter<ConsoleLoggerProvider>("Microsoft", LogLevel.None);
 builder.Logging.AddFilter<ConsoleLoggerProvider>("System", LogLevel.None);
 
-var outbox = new CaptureOutbox();
+// The desktop names the folder for captured bodies and removes it; a proxy started on its own uses and removes its own.
+var givenCaptureFolder = CaptureFolder.FromArguments(args);
+var captureFolder = givenCaptureFolder ??
+    Path.Combine(OvertureDirectories.Captures, $"proxy-{Environment.ProcessId}-{Guid.NewGuid():N}");
+var outbox = new CaptureOutbox(captureFolder);
 builder.Services.Configure<ConsoleLoggerOptions>(options =>
 {
     options.LogToStandardErrorThreshold = LogLevel.Trace;
@@ -144,6 +148,10 @@ finally
     finally
     {
         await app.StopAsync();
+        if (givenCaptureFolder is null)
+        {
+            CaptureFolder.TryDelete(captureFolder);
+        }
     }
 }
 
@@ -195,12 +203,11 @@ async Task ReportEventsAsync(CancellationToken cancellationToken)
         var payload = ProxyFraming.SerializeEvent(message);
         if (payload.Length > ProxyFraming.MaxFrameSize && message is CapturedExchange capture)
         {
+            // Bodies are on disk, so only headers can make a snapshot this large.
             payload = ProxyFraming.SerializeEvent(capture with
             {
                 RequestHeaders = [],
                 ResponseHeaders = [],
-                RequestBody = null,
-                ResponseBody = null,
                 DetailsOmitted = true
             });
         }

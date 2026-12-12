@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     private readonly RulesViewModel _rules;
     private readonly SettingsStore _settings;
     private readonly CancellationTokenSource _shutdown = new();
+    private readonly CaptureStorage _storage = CaptureStorage.ForThisProcess();
     private readonly ILogger _logger;
     private readonly Action<string> _childDiagnostics;
     private readonly string _logFolder;
@@ -156,6 +157,9 @@ public sealed partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _shutdown.Dispose();
+
+        // The proxy has exited by now, so no body file is still open.
+        _storage.Dispose();
         base.OnClosed(e);
     }
 
@@ -228,7 +232,8 @@ public sealed partial class MainWindow : Window
         _captures.BeginRun(port);
         try
         {
-            await using var proxy = new ProxyProcess(_logger, _childDiagnostics, port);
+            await using var proxy = new ProxyProcess(
+                _logger, _childDiagnostics, port, captureFolder: _storage.NextRunFolder());
             _proxy = proxy;
             _inspection.Connect(proxy.SendAsync, run.Token);
             _rules.Connect(proxy.SendAsync, run.Token);

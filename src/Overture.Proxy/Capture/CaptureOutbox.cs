@@ -8,11 +8,16 @@ namespace Overture.Proxy.Capture;
 
 /// <summary>
 /// Collects events for the desktop. Captures are coalesced by id so that a slow reader receives each exchange's
-/// latest state instead of a backlog of stale snapshots, and publishing never waits for the reader.
+/// latest state instead of a backlog of stale snapshots, and publishing never waits for the reader. Bodies stay in
+/// files under <paramref name="captureFolder"/>, so pending snapshots are small.
 /// </summary>
-internal sealed class CaptureOutbox
+internal sealed class CaptureOutbox(string captureFolder)
 {
-    private const int MaxPendingCaptures = 256;
+    /// <summary>
+    /// Snapshots carry no bodies, so a backlog this long only builds up if the desktop stops reading; then the
+    /// newest exchanges are counted as dropped rather than growing memory without bound.
+    /// </summary>
+    private const int MaxPendingCaptures = 50_000;
     private readonly Lock _gate = new();
     private readonly Dictionary<long, CapturedExchange> _pending = [];
     private readonly Queue<long> _order = new();
@@ -29,6 +34,12 @@ internal sealed class CaptureOutbox
     private volatile bool _isRecording = true;
 
     public bool IsRecording => _isRecording;
+
+    /// <summary>The file for one side of an exchange's body.</summary>
+    public string BodyFile(long id, string side)
+    {
+        return Path.Combine(captureFolder, $"{id}-{side}.body");
+    }
 
     public long NextId()
     {

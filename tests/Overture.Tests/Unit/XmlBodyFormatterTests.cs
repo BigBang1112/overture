@@ -15,10 +15,10 @@ public sealed class XmlBodyFormatterTests
         const string document = "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\r\n<root value=\"café>b\"/>";
         const string trailer = "\r\nend=ready";
         var bytes = Encoding.Latin1.GetBytes(document + trailer);
-        var body = new CapturedBody(bytes, bytes.Length, IsComplete: true);
+        var body = new CapturedBody(bytes.Length, IsComplete: true);
 
         // Act
-        var preview = BodyFormatter.Format(body, [new CapturedHeader("Content-Type", "application/xml")]);
+        var preview = BodyFormatter.Format(body, bytes, [new CapturedHeader("Content-Type", "application/xml")]);
 
         // Assert
         await Assert.That(preview.Xml!.Formatted).Contains("café");
@@ -34,10 +34,10 @@ public sealed class XmlBodyFormatterTests
         // Arrange
         const string document = "<root>\r\n<item>payload</item>\r\n</root>";
         byte[] bytes = [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes(document), 0x00, 0xFF, 0x41];
-        var body = new CapturedBody(bytes, bytes.Length, IsComplete: true);
+        var body = new CapturedBody(bytes.Length, IsComplete: true);
 
         // Act
-        var preview = BodyFormatter.Format(body, [new CapturedHeader("Content-Type", "application/octet-stream")]);
+        var preview = BodyFormatter.Format(body, bytes, [new CapturedHeader("Content-Type", "application/octet-stream")]);
 
         // Assert
         await Assert.That(preview.Xml!.Formatted).Contains("<item>payload</item>");
@@ -54,10 +54,10 @@ public sealed class XmlBodyFormatterTests
     {
         // Arrange
         var bytes = "<root><item/></root>\n<!-- end -->"u8.ToArray();
-        var body = new CapturedBody(bytes, bytes.Length, IsComplete: true);
+        var body = new CapturedBody(bytes.Length, IsComplete: true);
 
         // Act
-        var preview = BodyFormatter.Format(body, [new CapturedHeader("Content-Type", "application/test+xml")]);
+        var preview = BodyFormatter.Format(body, bytes, [new CapturedHeader("Content-Type", "application/test+xml")]);
 
         // Assert
         await Assert.That(preview.Xml!.Formatted).Contains("<!-- end -->");
@@ -71,10 +71,10 @@ public sealed class XmlBodyFormatterTests
     {
         // Arrange
         var bytes = Encoding.UTF8.GetBytes(xml);
-        var body = new CapturedBody(bytes, bytes.Length, IsComplete: true);
+        var body = new CapturedBody(bytes.Length, IsComplete: true);
 
         // Act
-        var preview = BodyFormatter.Format(body, [new CapturedHeader("Content-Type", "text/xml")]);
+        var preview = BodyFormatter.Format(body, bytes, [new CapturedHeader("Content-Type", "text/xml")]);
 
         // Assert
         await Assert.That(preview.Xml!.Formatted).IsNull();

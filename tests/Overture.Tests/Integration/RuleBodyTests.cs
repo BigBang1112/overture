@@ -55,7 +55,7 @@ public sealed class RuleBodyTests
         await Assert.That(echo.RequestRule!.ReplacedBodyLength).IsEqualTo(17);
         await Assert.That(echo.RequestRule.BodyOffered).IsTrue();
         await Assert.That(echo.RequestHeaders).Contains(new CapturedHeader("Content-Length", "17"));
-        await Assert.That(Encoding.UTF8.GetString(echo.RequestBody!.Preview)).IsEqualTo("{\"name\":\"a rule\"}");
+        await Assert.That(await CapturedBodies.TextAsync(echo.RequestBody!)).IsEqualTo("{\"name\":\"a rule\"}");
 
         // Kestrel sends /echo chunked, so its response body is not offered, but its headers still are.
         await Assert.That(echo.ResponseRule!.BodyOffered).IsFalse();
@@ -73,7 +73,7 @@ public sealed class RuleBodyTests
             item => item.Url == target.AbsoluteUri && item.State == CaptureState.Completed, timeout.Token);
         await Assert.That(rewritten.ResponseRule!.Outcome).IsEqualTo(RuleOutcome.Applied);
         await Assert.That(rewritten.ResponseRule.ReplacedBodyLength).IsEqualTo(LoopbackOrigin.FixedBody.Length + 21);
-        await Assert.That(Encoding.UTF8.GetString(rewritten.ResponseBody!.Preview)).EndsWith("rewritten by a rule");
+        await Assert.That(await CapturedBodies.TextAsync(rewritten.ResponseBody!)).EndsWith("rewritten by a rule");
     }
 
     [Test]

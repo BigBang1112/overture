@@ -7,19 +7,13 @@ namespace Overture.Proxy.Capture;
 /// <summary>Accumulates what the proxy learns about one exchange and publishes snapshots of it.</summary>
 internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, string method, string url)
 {
-    public const int BodyPreviewLimit = 64 * 1024;
-    private const int MaxUrlLength = 4096;
-
     private readonly long _id = outbox.NextId();
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly long _startedTimestamp = Stopwatch.GetTimestamp();
-    private readonly string _url = url.Length <= MaxUrlLength
-        ? url
-        : string.Concat(url.AsSpan(0, MaxUrlLength - 1), "…");
 
-    public BodyRecorder RequestBody { get; } = new(BodyPreviewLimit);
+    public BodyRecorder RequestBody => field ??= new BodyRecorder(outbox.BodyFile(_id, "request"));
 
-    public BodyRecorder ResponseBody { get; } = new(BodyPreviewLimit);
+    public BodyRecorder ResponseBody => field ??= new BodyRecorder(outbox.BodyFile(_id, "response"));
 
     public bool HasRequestBody { get; set; }
 
@@ -78,6 +72,13 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
 
     public void Publish(CaptureState state)
     {
+        if (state != CaptureState.InProgress)
+        {
+            // The exchange is over: close the body files so the desktop can remove them later.
+            RequestBody.Close();
+            ResponseBody.Close();
+        }
+
         outbox.Publish(new CapturedExchange
         {
             Id = _id,
@@ -85,7 +86,7 @@ internal sealed class ExchangeCapture(CaptureOutbox outbox, CaptureKind kind, st
             State = state,
             StartedAt = _startedAt,
             Method = method,
-            Url = _url,
+            Url = url,
             StatusCode = StatusCode,
             RequestHeaders = RequestHeaders,
             ResponseHeaders = ResponseHeaders,
