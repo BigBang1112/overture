@@ -1,0 +1,8 @@
+# Docker builds get only sources: build output from the host would mix in files built for another platform.
+.git
+.vs
+.vscode
+**/bin
+**/obj
+**/TestResults
+**/*.user

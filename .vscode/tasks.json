@@ -40,6 +40,35 @@
         "isDefault": true
       },
       "problemMatcher": []
+    },
+    {
+      "label": "Build Linux test image",
+      "type": "process",
+      "hide": true,
+      "command": "docker",
+      "args": [
+        "build",
+        "--file",
+        "tests/Linux.Dockerfile",
+        "--tag",
+        "overture-tests",
+        "."
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Test Overture on Linux",
+      "type": "process",
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "--init",
+        "overture-tests"
+      ],
+      "dependsOn": "Build Linux test image",
+      "group": "test",
+      "problemMatcher": []
     }
   ]
 }
