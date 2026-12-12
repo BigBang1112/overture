@@ -17,13 +17,14 @@ internal sealed class SettingsStore
 
     private readonly ILogger _logger;
 
-    public SettingsStore(ILogger logger)
+    public SettingsStore(ILogger logger, string? filePath = null)
     {
         _logger = logger;
+        FilePath = filePath ?? Path.Combine(OvertureDirectories.Data, FileName);
         Current = Load();
     }
 
-    public string FilePath { get; } = Path.Combine(OvertureDirectories.Data, FileName);
+    public string FilePath { get; }
 
     public DesktopSettings Current { get; private set; }
 

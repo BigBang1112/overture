@@ -163,7 +163,7 @@
               <TextBlock Classes="label" Text="Trust" Margin="0,6,0,0" />
               <TextBlock x:Name="TrustStatus" Text="{Binding TrustText}" FontWeight="SemiBold" />
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Button Classes="accent" Content="Trust certificate" Click="OnTrustCertificateClick"
+                <Button x:Name="TrustCertificateButton" Classes="accent" Content="Trust certificate" Click="OnTrustCertificateClick"
                         IsVisible="{Binding ShowTrustButton}" />
                 <Button Content="Check again" Click="OnCheckTrustClick" />
               </StackPanel>
@@ -310,7 +310,7 @@
                            AutomationProperties.Name="Raw response" />
                 </Grid>
               </TabItem>
-              <TabItem Header="JSON">
+              <TabItem x:Name="InspectorJsonTab" Header="JSON">
                 <Grid RowDefinitions="Auto,*,Auto,*">
                   <TextBlock Classes="section" Text="Request" />
                   <TextBox Grid.Row="1" Classes="code" x:Name="RequestJson" Text="{Binding RequestJson, Mode=OneWay}"

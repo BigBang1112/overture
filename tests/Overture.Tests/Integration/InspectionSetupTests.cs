@@ -2,7 +2,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless;
-using Avalonia.Interactivity;
 using Overture.Contracts;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
@@ -17,7 +16,9 @@ namespace Overture.Tests.Integration;
 public sealed class InspectionSetupTests
 {
     [Test]
-    public async Task FirstRunSetupTrustsInspectsAndRemoves(CancellationToken cancellationToken)
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task FirstRunSetupTrustsInspectsAndRemoves(bool declineFirstTrustRequest, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -29,7 +30,7 @@ public sealed class InspectionSetupTests
         var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
         try
         {
-            await session.Dispatch(() => VerifySetupAsync(origin, timeout.Token), timeout.Token);
+            await session.Dispatch(() => VerifySetupAsync(origin, declineFirstTrustRequest, timeout.Token), timeout.Token);
         }
         finally
         {
@@ -45,27 +46,17 @@ public sealed class InspectionSetupTests
         }
     }
 
-    private static void Click(Window window, string name)
-    {
-        var button = window.FindControl<Button>(name) ?? throw new InvalidOperationException($"{name} was not found.");
-        if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled)
-        {
-            throw new InvalidOperationException($"{name} can't be clicked.");
-        }
-
-        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-    }
-
     private static async Task<bool> ReadSavedEnabledAsync(CancellationToken cancellationToken)
     {
         await using var settings = File.OpenRead(Path.Combine(OvertureDirectories.Data, "settings.json"));
         using var document = await JsonDocument.ParseAsync(settings, cancellationToken: cancellationToken);
-        return document.RootElement.GetProperty("inspectionEnabled").GetBoolean();
+        return document.RootElement.TryGetProperty("inspectionEnabled", out var enabled) && enabled.GetBoolean();
     }
 
-    private static async Task<bool> VerifySetupAsync(LoopbackOrigin origin, CancellationToken cancellationToken)
+    private static async Task<bool> VerifySetupAsync(
+        LoopbackOrigin origin, bool declineFirstTrustRequest, CancellationToken cancellationToken)
     {
-        var trust = new FakeCertificateTrust();
+        var trust = new FakeCertificateTrust(declineFirstTrustRequest);
         var window = new MainWindow(trust);
         var captures = (CaptureViewModel)window.DataContext!;
         var inspection = captures.Inspection;
@@ -84,9 +75,23 @@ public sealed class InspectionSetupTests
             await Assert.That(inspection.StatusText).IsEqualTo(InspectionViewModel.TunneledText);
             await Assert.That(window.FindControl<Border>("InspectionPanel")!.IsEffectivelyVisible).IsTrue();
 
-            Click(window, "SetUpInspectionButton");
+            DesktopTests.Click(window, "SetUpInspectionButton");
+            if (declineFirstTrustRequest)
+            {
+                await WaitUntilAsync(
+                    () => trust.TrustRequests == 1 && inspection.IsTrusted == false && inspection.CanAct,
+                    cancellationToken);
+                await Assert.That(inspection.IsEnabled).IsFalse();
+                await Assert.That(await ReadSavedEnabledAsync(cancellationToken)).IsFalse();
+
+                DesktopTests.Click(window, "TrustCertificateButton");
+                await WaitUntilAsync(() => inspection.IsTrusted == true, cancellationToken);
+                await Assert.That(inspection.IsEnabled).IsFalse();
+                DesktopTests.Click(window, "ToggleInspectionButton");
+            }
+
             await WaitUntilAsync(() => inspection.IsEnabled && inspection.CanAct, cancellationToken);
-            await Assert.That(trust.TrustRequests).IsEqualTo(1);
+            await Assert.That(trust.TrustRequests).IsEqualTo(declineFirstTrustRequest ? 2 : 1);
             await Assert.That(inspection.IsTrusted == true).IsTrue();
             await Assert.That(inspection.StatusText).IsEqualTo("On");
             await Assert.That(inspection.TrustText).IsEqualTo("Trusted by this system");
@@ -114,12 +119,12 @@ public sealed class InspectionSetupTests
 
             // Exclusions are saved through the proxy and remembered.
             inspection.ExcludedHostsText = "*.internal.test\nlocalhost";
-            Click(window, "SaveExclusionsButton");
+            DesktopTests.Click(window, "SaveExclusionsButton");
             await WaitUntilAsync(() => inspection.CanAct && inspection.Message?.StartsWith("Exclusions saved", StringComparison.Ordinal) == true, cancellationToken);
             await Assert.That(inspection.ExcludedHostsText).IsEqualTo("*.internal.test\nlocalhost");
 
             // Removing stops trusting the authority first, then deletes it and turns inspection off.
-            Click(window, "RemoveCertificateButton");
+            DesktopTests.Click(window, "RemoveCertificateButton");
             await WaitUntilAsync(() => inspection.NeedsSetup && inspection.CanAct, cancellationToken);
             await Assert.That(trust.RemovalRequests).IsEqualTo(1);
             await Assert.That(inspection.IsEnabled).IsFalse();

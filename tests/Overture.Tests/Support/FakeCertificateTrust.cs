@@ -4,7 +4,7 @@ using Overture.Desktop.Inspection;
 namespace Overture.Tests.Support;
 
 /// <summary>Stands in for the system trust store, which tests must never change.</summary>
-internal sealed class FakeCertificateTrust : ICertificateTrust
+internal sealed class FakeCertificateTrust(bool declineFirstTrustRequest = false) : ICertificateTrust
 {
     private readonly HashSet<string> _trusted = new(StringComparer.OrdinalIgnoreCase);
 
@@ -22,6 +22,11 @@ internal sealed class FakeCertificateTrust : ICertificateTrust
     public Task<bool> TrustAsync(CertificateAuthorityInfo authority, CancellationToken cancellationToken)
     {
         TrustRequests++;
+        if (declineFirstTrustRequest && TrustRequests == 1)
+        {
+            return Task.FromResult(false);
+        }
+
         _trusted.Add(authority.Thumbprint);
         return Task.FromResult(true);
     }

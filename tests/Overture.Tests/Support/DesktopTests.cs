@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Overture.Contracts;
 
 namespace Overture.Tests.Support;
@@ -12,6 +14,17 @@ internal static class DesktopTests
     /// time.
     /// </summary>
     public const string Key = "desktop";
+
+    public static void Click(Window window, string name)
+    {
+        var button = window.FindControl<Button>(name) ?? throw new InvalidOperationException($"{name} was not found.");
+        if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled)
+        {
+            throw new InvalidOperationException($"{name} can't be clicked.");
+        }
+
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
 
     /// <summary>
     /// Starts the desktop from fresh settings on a free port, so tests never take Overture's default port from a
