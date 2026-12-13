@@ -25,7 +25,7 @@
     <Setter Property="HeaderForeground" Value="{DynamicResource CaptureText}" />
   </Style>
   <Style Selector="rendering|HeaderLayer">
-    <Setter Property="HeaderBackground" Value="{DynamicResource CaptureBackground}" />
+    <Setter Property="HeaderBackground" Value="{DynamicResource CaptureRaised}" />
   </Style>
   <Style Selector="editing|CurrentLineLayer">
     <Setter Property="CurrentLineBackground" Value="{DynamicResource CaptureControl}" />

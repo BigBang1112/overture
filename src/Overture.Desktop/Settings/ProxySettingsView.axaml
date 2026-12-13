@@ -9,7 +9,7 @@
              x:Class="Overture.Desktop.Settings.ProxySettingsView"
              x:DataType="capture:CaptureViewModel">
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Margin="20,14,20,20" Spacing="12" MaxWidth="900">
+    <StackPanel Margin="12,10,12,12" Spacing="12" MaxWidth="900">
       <Border Classes="workspace-panel" Padding="16">
         <StackPanel Spacing="8">
           <TextBlock Classes="pane-title" Text="Proxy connection" />

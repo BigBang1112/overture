@@ -3,12 +3,15 @@
              xmlns:inspector="using:Overture.Desktop.Inspector"
              x:Class="Overture.Desktop.Inspector.XmlPayloadView"
              x:DataType="inspector:XmlBodyPreview">
-  <Grid x:Name="XmlLayout" RowDefinitions="2*,Auto" RowSpacing="8">
+  <Grid x:Name="XmlLayout" RowDefinitions="*,Auto,0">
     <inspector:PayloadEditor x:Name="FormattedXml" Payload="{Binding Formatted}" Syntax=".xml"
                              AutomationProperties.Name="Formatted XML" />
-    <inspector:PayloadEditor Grid.Row="1" x:Name="TrailingXmlData" Payload="{Binding TrailingData}"
+    <GridSplitter Grid.Row="1" x:Name="TrailingXmlSplitter" Classes="pane-splitter" ResizeDirection="Rows"
+                  ResizeBehavior="PreviousAndNext" IsVisible="{Binding HasTrailingData}" KeyboardIncrement="16"
+                  AutomationProperties.Name="Resize XML and trailing data" />
+    <inspector:PayloadEditor Grid.Row="2" x:Name="TrailingXmlData" Payload="{Binding TrailingData}"
                              IsVisible="{Binding HasTrailingText}" AutomationProperties.Name="{Binding TrailingLabel}" />
-    <inspector:CaptureHexEditor Grid.Row="1" x:Name="TrailingXmlHexEditor" Bytes="{Binding TrailingBytes}"
+    <inspector:CaptureHexEditor Grid.Row="2" x:Name="TrailingXmlHexEditor" Bytes="{Binding TrailingBytes}"
                                 StartOffset="{Binding TrailingOffset}" IsVisible="{Binding HasTrailingBytes}"
                                 AutomationProperties.Name="{Binding TrailingLabel}" />
   </Grid>

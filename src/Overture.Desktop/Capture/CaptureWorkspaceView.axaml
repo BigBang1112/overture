@@ -44,7 +44,7 @@
       </Style>
     </ContainerQuery>
   </UserControl.Styles>
-  <Grid Margin="20,14,20,20" RowDefinitions="Auto,*" RowSpacing="12"
+  <Grid Margin="12,10,12,12" RowDefinitions="Auto,*" RowSpacing="12"
         Container.Name="capture-workspace" Container.Sizing="Width">
     <StackPanel Spacing="6">
       <capture:CaptureToolbarView />

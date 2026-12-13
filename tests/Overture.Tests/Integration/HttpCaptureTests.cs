@@ -239,6 +239,16 @@ public sealed class HttpCaptureTests
                 await Assert.That(pane.IsEffectivelyVisible).IsTrue();
                 var formatted = DesktopTests.Find<PayloadEditor>(pane, "FormattedXml");
                 await Assert.That(formatted.HighlightedScope).IsEqualTo("text.xml");
+
+                // A splitter between the XML and its trailing data resizes both.
+                var splitter = DesktopTests.Find<GridSplitter>(pane, "TrailingXmlSplitter");
+                await Assert.That(splitter.IsEffectivelyVisible).IsTrue();
+                var heightBefore = formatted.Bounds.Height;
+                splitter.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragStartedEvent, Vector = default });
+                splitter.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragDeltaEvent, Vector = new Avalonia.Vector(0, -20) });
+                splitter.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragCompletedEvent, Vector = default });
+                window.UpdateLayout();
+                await Assert.That(formatted.Bounds.Height).IsEqualTo(heightBefore - 20).Within(1);
                 var trailing = DesktopTests.Find<CaptureHexEditor>(pane, "TrailingXmlHexEditor");
                 await Assert.That(formatted.Text).Contains("<item>sample</item>");
                 await Assert.That(((BodyView)DesktopTests.Find<Control>(inspectorTabs, name).DataContext!).Note)

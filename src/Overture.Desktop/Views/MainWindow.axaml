@@ -25,7 +25,7 @@
       </TabItem>
     </TabControl>
 
-    <Border Grid.Row="1" x:Name="UpdateBanner" Padding="20,7" Background="{DynamicResource CaptureSurface}"
+    <Border Grid.Row="1" x:Name="UpdateBanner" Padding="12,7" Background="{DynamicResource CaptureSurface}"
             BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0"
             IsVisible="{Binding Updates.IsBannerVisible, FallbackValue=False}">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
@@ -37,7 +37,7 @@
       </Grid>
     </Border>
 
-    <Border Grid.Row="2" Padding="20,9" Background="{DynamicResource CaptureSurface}"
+    <Border Grid.Row="2" Padding="12,9" Background="{DynamicResource CaptureSurface}"
             BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0"
             IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
       <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />

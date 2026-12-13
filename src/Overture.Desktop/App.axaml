@@ -21,6 +21,7 @@
           <SolidColorBrush x:Key="CaptureControlPressed" Color="#DCDCE1" />
           <SolidColorBrush x:Key="CaptureControlBorder" Color="#858585" />
           <SolidColorBrush x:Key="CaptureInput" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="CaptureRaised" Color="#F4F4F5" />   <!-- table headings, expander headers -->
           <!-- Fluent control resources mapped onto the palette above. -->
           <SolidColorBrush x:Key="ButtonBackground" Color="#F4F4F5" />
           <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#E9E9EC" />
@@ -71,6 +72,7 @@
           <SolidColorBrush x:Key="CaptureControlPressed" Color="#444444" />
           <SolidColorBrush x:Key="CaptureControlBorder" Color="#808080" />
           <SolidColorBrush x:Key="CaptureInput" Color="#1A1A1A" />
+          <SolidColorBrush x:Key="CaptureRaised" Color="#2A2A2A" />
           <!-- Fluent control resources mapped onto the palette above. -->
           <SolidColorBrush x:Key="ButtonBackground" Color="#2A2A2A" />
           <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#333333" />
@@ -101,6 +103,16 @@
           <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="#FFFFFF" />
           <SolidColorBrush x:Key="TabItemHeaderForegroundSelectedPointerOver" Color="#FFFFFF" />
           <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="#4CB7FF" />
+          <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#2A2A2A" />
+          <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="#333333" />
+          <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="#444444" />
+          <SolidColorBrush x:Key="ExpanderHeaderBackgroundDisabled" Color="#2A2A2A" />
+          <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="#333333" />
+          <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPointerOver" Color="#444444" />
+          <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPressed" Color="#444444" />
+          <SolidColorBrush x:Key="ExpanderHeaderBorderBrushDisabled" Color="#333333" />
+          <SolidColorBrush x:Key="ExpanderContentBackground" Color="#222222" />
+          <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="#333333" />
           <SolidColorBrush x:Key="RulesError" Color="#FFA39C" />
           <SolidColorBrush x:Key="CaptureError" Color="#FFA39C" />
           <SolidColorBrush x:Key="RulesWarning" Color="#FFC94D" />

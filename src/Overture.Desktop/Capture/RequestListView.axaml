@@ -29,7 +29,7 @@
                  AutomationProperties.HelpText="Use process colon followed by a name or PID to search only by process." />
       </StackPanel>
 
-      <Border Grid.Row="1" Padding="12,7" Background="{DynamicResource CaptureBackground}"
+      <Border Grid.Row="1" Padding="12,7" Background="{DynamicResource CaptureRaised}"
               BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,1">
         <Grid ColumnSpacing="8">
           <Grid.ColumnDefinitions>

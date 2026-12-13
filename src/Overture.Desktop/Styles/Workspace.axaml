@@ -66,7 +66,7 @@
   </Style>
   <Style Selector="TabControl.workspace-navigation > TabItem">
     <Setter Property="MinHeight" Value="44" />
-    <Setter Property="Padding" Value="20,0" />
+    <Setter Property="Padding" Value="16,0" />
   </Style>
   <!-- The strip's margin plus a tab's padding puts the first label 12 in, in line with the content below. -->
   <Style Selector="TabControl.inspector-tabs > TabItem">
@@ -132,6 +132,20 @@
   </Style>
   <Style Selector="GridSplitter.workspace-splitter:focus-visible">
     <Setter Property="BorderBrush" Value="{DynamicResource CaptureAccent}" />
+  </Style>
+
+  <!-- Splits two boxes stacked in a pane; it keeps the usual gap between them and shows on hover. -->
+  <Style Selector="GridSplitter.pane-splitter">
+    <Setter Property="Height" Value="8" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="SizeNorthSouth" />
+  </Style>
+  <Style Selector="GridSplitter.pane-splitter:pointerover">
+    <Setter Property="Background" Value="{DynamicResource CaptureHover}" />
+  </Style>
+  <Style Selector="GridSplitter.pane-splitter:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource CaptureAccent}" />
   </Style>
 
   <Style Selector="ListBox.request-list ListBoxItem">

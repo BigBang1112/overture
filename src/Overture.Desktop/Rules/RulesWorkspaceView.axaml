@@ -4,7 +4,7 @@
              xmlns:edit="https://github.com/avaloniaui/avaloniaedit"
              x:Class="Overture.Desktop.Rules.RulesWorkspaceView"
              x:DataType="rules:RulesViewModel">
-  <Grid RowDefinitions="Auto,*,Auto" Margin="20,14,20,20">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="12,10,12,12">
     <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,0,0,12">
       <CheckBox x:Name="RunRulesBox" Content="Run rules" IsChecked="{Binding IsEnabled}"
                 AutomationProperties.HelpText="When on, the proxy runs the saved script for every request and response." />
