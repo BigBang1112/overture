@@ -3,11 +3,15 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Styling;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Search;
+using AvaloniaEdit.TextMate;
 using Microsoft.Extensions.Logging.Abstractions;
+using TextMateSharp.Grammars;
+using TextMateSharp.Themes;
 
 namespace Overture.Desktop.Inspector;
 
@@ -20,23 +24,40 @@ internal sealed class PayloadEditor : TextEditor
     public static readonly StyledProperty<string?> PayloadProperty =
         AvaloniaProperty.Register<PayloadEditor, string?>(nameof(Payload));
 
+    public static readonly StyledProperty<string?> SyntaxProperty =
+        AvaloniaProperty.Register<PayloadEditor, string?>(nameof(Syntax));
+
+    /// <summary>
+    /// Payloads longer than this stay plain: highlighting tokenizes the whole text, which takes a while and a lot of
+    /// memory for many megabytes.
+    /// </summary>
+    private const int HighlightLimit = 2 * 1024 * 1024;
+
+    private static RegistryOptions? s_grammars;
+    private static IRawTheme? s_darkTheme;
+    private static IRawTheme? s_lightTheme;
+
     private DisplayText _display = DisplayText.Create(string.Empty);
+    private TextMate.Installation? _highlighting;
 
     static PayloadEditor()
     {
         PayloadProperty.Changed.AddClassHandler<PayloadEditor>((editor, _) => editor.ShowPayload());
+        SyntaxProperty.Changed.AddClassHandler<PayloadEditor>((editor, _) => editor.Highlight());
     }
 
     public PayloadEditor()
     {
         Classes.Add("payload");
         IsReadOnly = true;
-        WordWrap = true;
+        WordWrap = false;
+        HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
         Options.EnableHyperlinks = false;
         Options.EnableEmailHyperlinks = false;
         Options.HighlightCurrentLine = false;
         SearchPanel.Install(this);
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
+        SizeChanged += (_, _) => TokenizeVisibleLines();
     }
 
     public string? Payload
@@ -44,6 +65,18 @@ internal sealed class PayloadEditor : TextEditor
         get => GetValue(PayloadProperty);
         set => SetValue(PayloadProperty, value);
     }
+
+    /// <summary>The file extension whose grammar highlights the payload, such as ".json"; none for plain text.</summary>
+    public string? Syntax
+    {
+        get => GetValue(SyntaxProperty);
+        set => SetValue(SyntaxProperty, value);
+    }
+
+    /// <summary>The grammar highlighting the payload, if any; for tests.</summary>
+    internal string? HighlightedScope { get; private set; }
+
+    private static RegistryOptions Grammars => s_grammars ??= new RegistryOptions(ThemeName.DarkPlus);
 
     protected override Type StyleKeyOverride => typeof(TextEditor);
 
@@ -59,11 +92,89 @@ internal sealed class PayloadEditor : TextEditor
         }
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ActualThemeVariantChanged += OnThemeChanged;
+        ApplyTheme();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ActualThemeVariantChanged -= OnThemeChanged;
+        base.OnDetachedFromVisualTree(e);
+    }
+
     private void ShowPayload()
     {
         _display = DisplayText.Create(Payload ?? string.Empty);
         Document = new TextDocument(_display.Text);
         ScrollToHome();
+        Highlight();
+        TokenizeOnceLaidOut();
+    }
+
+    /// <summary>
+    /// Highlighting colors a line only once the background tokenizer has reached it, and it repaints for finished
+    /// tokens only within the lines it last saw on screen. A new document is laid out after that, often at a new
+    /// size, so the visible lines are tokenized again once they exist; otherwise they can stay plain until scrolled.
+    /// </summary>
+    private void TokenizeOnceLaidOut()
+    {
+        var textView = TextArea.TextView;
+        void OnVisualLinesChanged(object? sender, EventArgs e)
+        {
+            textView.VisualLinesChanged -= OnVisualLinesChanged;
+            TokenizeVisibleLines();
+        }
+
+        textView.VisualLinesChanged += OnVisualLinesChanged;
+    }
+
+    private void TokenizeVisibleLines()
+    {
+        _highlighting?.EditorModel?.InvalidateViewPortLines();
+    }
+
+    private void Highlight()
+    {
+        var scope = Syntax is { } extension && _display.Text.Length <= HighlightLimit &&
+            Grammars.GetLanguageByExtension(extension) is { } language
+                ? Grammars.GetScopeByLanguageId(language.Id)
+                : null;
+        if (scope == HighlightedScope)
+        {
+            return;
+        }
+
+        HighlightedScope = scope;
+        if (scope is null)
+        {
+            _highlighting?.Dispose();
+            _highlighting = null;
+            return;
+        }
+
+        if (_highlighting is null)
+        {
+            _highlighting = this.InstallTextMate(Grammars);
+            ApplyTheme();
+        }
+
+        _highlighting.SetGrammar(scope);
+        TokenizeOnceLaidOut();
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        ApplyTheme();
+    }
+
+    private void ApplyTheme()
+    {
+        _highlighting?.SetTheme(ActualThemeVariant == ThemeVariant.Light
+            ? s_lightTheme ??= Grammars.LoadTheme(ThemeName.LightPlus)
+            : s_darkTheme ??= Grammars.LoadTheme(ThemeName.DarkPlus));
     }
 
     /// <summary>

@@ -7,7 +7,8 @@
     <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding Note}" TextWrapping="Wrap"
                IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}" />
     <Panel IsVisible="{Binding FillsSpace}" Classes.after-note="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <inspector:PayloadEditor x:Name="BodyText" Payload="{Binding Text}" IsVisible="{Binding ShowsText}"
+      <inspector:PayloadEditor x:Name="BodyText" Payload="{Binding Text}" Syntax="{Binding Syntax}"
+                               IsVisible="{Binding ShowsText}"
                                AutomationProperties.Name="Body text" />
       <Panel IsVisible="{Binding ShowsXml}">
         <inspector:XmlPayloadView x:Name="BodyXml" DataContext="{Binding Xml}" />

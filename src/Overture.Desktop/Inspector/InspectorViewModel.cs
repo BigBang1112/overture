@@ -165,10 +165,13 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         RequestNote = request.Note;
         ResponseNote = tunneled ? capture.TunnelReason : response.Note;
         RequestBody = BodyView.Choose(
-            "request", capture.RequestBody, request, _requestImage, loading: request.Note == LoadingNote);
+            capture.RequestBody, request, _requestImage, loading: request.Note == LoadingNote,
+            BodyFormatter.MediaTypeOf(capture.RequestHeaders));
         ResponseBody = capture.StatusCode is null
             ? BodyView.Message("No response yet.")
-            : BodyView.Choose("response", capture.ResponseBody, response, _responseImage, loading: response.Note == LoadingNote);
+            : BodyView.Choose(
+                capture.ResponseBody, response, _responseImage, loading: response.Note == LoadingNote,
+                BodyFormatter.MediaTypeOf(capture.ResponseHeaders));
         HasDeferredBodies = request.IsDeferred || response.IsDeferred;
         Fields = BuildFields(capture, request, response);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));

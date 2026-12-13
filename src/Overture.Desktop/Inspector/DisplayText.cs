@@ -4,8 +4,9 @@ namespace Overture.Desktop.Inspector;
 
 /// <summary>
 /// Text prepared for <see cref="PayloadEditor"/>. The editor lays out a whole line at once and slows down on very
-/// long ones, so lines longer than <see cref="MaxLineLength"/> get extra line breaks, placed where word wrap would
-/// break. <see cref="Original"/> maps a range back to the text without them, so copying gives the exact text.
+/// long ones, so lines longer than <see cref="MaxLineLength"/> get extra line breaks, placed after a space or
+/// punctuation where there is one. <see cref="Original"/> maps a range back to the text without them, so copying
+/// gives the exact text.
 /// </summary>
 internal sealed class DisplayText
 {

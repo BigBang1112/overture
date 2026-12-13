@@ -15,12 +15,13 @@ public sealed class BodyViewTests
         var (body, preview) = Prepare("""{"name":"overture"}""", "application/json");
 
         // Act
-        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+        var view = BodyView.Choose(body, preview, image: null, loading: false);
 
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Json);
         await Assert.That(view.Text).Contains("\"name\": \"overture\"");
         await Assert.That(view.FillsSpace).IsTrue();
+        await Assert.That(view.Syntax).IsEqualTo(".json");
     }
 
     [Test]
@@ -30,11 +31,12 @@ public sealed class BodyViewTests
         var (body, preview) = Prepare("""{"name":""", "application/json");
 
         // Act
-        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+        var view = BodyView.Choose(body, preview, image: null, loading: false);
 
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Text);
         await Assert.That(view.Note).IsEqualTo("Not valid JSON.");
+        await Assert.That(view.Syntax).IsEqualTo(".json");
     }
 
     [Test]
@@ -44,7 +46,7 @@ public sealed class BodyViewTests
         var (body, preview) = Prepare("<root><item>sample</item></root>", "application/xml");
 
         // Act
-        var view = BodyView.Choose("request", body, preview, image: null, loading: false);
+        var view = BodyView.Choose(body, preview, image: null, loading: false);
 
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Xml);
@@ -59,7 +61,7 @@ public sealed class BodyViewTests
         var (body, preview) = Prepare("<root><item>sample</item></root>\nafter", "application/xml");
 
         // Act
-        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+        var view = BodyView.Choose(body, preview, image: null, loading: false);
 
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Xml);
@@ -73,12 +75,30 @@ public sealed class BodyViewTests
         var (body, preview) = Prepare("hello", "text/plain");
 
         // Act
-        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+        var view = BodyView.Choose(body, preview, image: null, loading: false);
 
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Text);
         await Assert.That(view.Text).IsEqualTo("hello");
         await Assert.That(view.Note).IsNull();
+        await Assert.That(view.Syntax).IsNull();
+    }
+
+    [Test]
+    [Arguments("text/html", "<p>hello</p>", ".html")]
+    [Arguments("text/css", "p { color: red; }", ".css")]
+    [Arguments("application/javascript", "let a = 1;", ".js")]
+    public async Task Choose_TextOfAKnownType_HighlightsItByType(string contentType, string text, string syntax)
+    {
+        // Arrange
+        var (body, preview) = Prepare(text, contentType);
+
+        // Act
+        var view = BodyView.Choose(body, preview, image: null, loading: false, mediaType: contentType);
+
+        // Assert
+        await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Text);
+        await Assert.That(view.Syntax).IsEqualTo(syntax);
     }
 
     [Test]
@@ -90,7 +110,7 @@ public sealed class BodyViewTests
         var preview = BodyFormatter.Format(body, bytes, Headers("application/octet-stream"));
 
         // Act
-        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+        var view = BodyView.Choose(body, preview, image: null, loading: false);
 
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Hex);
@@ -105,7 +125,7 @@ public sealed class BodyViewTests
         var preview = BodyFormatter.Format(null, [], []);
 
         // Act
-        var view = BodyView.Choose("request", body: null, preview, image: null, loading: false);
+        var view = BodyView.Choose(body: null, preview, image: null, loading: false);
 
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Message);
@@ -121,7 +141,7 @@ public sealed class BodyViewTests
         var preview = BodyFormatter.Format(body, [], []);
 
         // Act
-        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+        var view = BodyView.Choose(body, preview, image: null, loading: false);
 
         // Assert
         await Assert.That(view.Note).IsEqualTo("No body.");
@@ -134,7 +154,7 @@ public sealed class BodyViewTests
         var (body, preview) = Prepare("hello", "text/plain");
 
         // Act
-        var view = BodyView.Choose("response", body, preview, image: null, loading: true);
+        var view = BodyView.Choose(body, preview, image: null, loading: true);
 
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Message);

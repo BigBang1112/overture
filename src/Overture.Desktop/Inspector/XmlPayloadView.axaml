@@ -4,7 +4,7 @@
              x:Class="Overture.Desktop.Inspector.XmlPayloadView"
              x:DataType="inspector:XmlBodyPreview">
   <Grid x:Name="XmlLayout" RowDefinitions="2*,Auto" RowSpacing="8">
-    <inspector:PayloadEditor x:Name="FormattedXml" Payload="{Binding Formatted}"
+    <inspector:PayloadEditor x:Name="FormattedXml" Payload="{Binding Formatted}" Syntax=".xml"
                              AutomationProperties.Name="Formatted XML" />
     <inspector:PayloadEditor Grid.Row="1" x:Name="TrailingXmlData" Payload="{Binding TrailingData}"
                              IsVisible="{Binding HasTrailingText}" AutomationProperties.Name="{Binding TrailingLabel}" />

@@ -155,6 +155,7 @@ public sealed class HttpCaptureTests
             window.UpdateLayout();
             await Assert.That(captures.Inspector!.ResponseBody.Kind).IsEqualTo(BodyViewKind.Json);
             var responseJson = DesktopTests.Find<PayloadEditor>(DesktopTests.Find<Control>(inspectorTabs, "ResponseBodyPane"), "BodyText");
+            await Assert.That(responseJson.HighlightedScope).IsEqualTo("source.json");
             foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
             {
                 window.RequestedThemeVariant = theme;
@@ -237,6 +238,7 @@ public sealed class HttpCaptureTests
                 var pane = DesktopTests.Find<Control>(DesktopTests.Find<Control>(inspectorTabs, name), "BodyXml");
                 await Assert.That(pane.IsEffectivelyVisible).IsTrue();
                 var formatted = DesktopTests.Find<PayloadEditor>(pane, "FormattedXml");
+                await Assert.That(formatted.HighlightedScope).IsEqualTo("text.xml");
                 var trailing = DesktopTests.Find<CaptureHexEditor>(pane, "TrailingXmlHexEditor");
                 await Assert.That(formatted.Text).Contains("<item>sample</item>");
                 await Assert.That(((BodyView)DesktopTests.Find<Control>(inspectorTabs, name).DataContext!).Note)

@@ -6,10 +6,12 @@ namespace Overture.Desktop.Inspector;
 /// One side's body on the Body tab: formatted as JSON, XML, or an image when it is one, else as text, else as hex.
 /// </summary>
 /// <param name="Note">What the reader should know, such as why the body isn't formatted.</param>
+/// <param name="Syntax">The file extension whose grammar highlights <paramref name="Text"/>, such as ".json".</param>
 internal sealed record BodyView(
     BodyViewKind Kind,
     string? Note,
     string? Text = null,
+    string? Syntax = null,
     XmlBodyPreview? Xml = null,
     ImagePreview? Image = null,
     HexBodyPreview? Hex = null)
@@ -30,9 +32,10 @@ internal sealed record BodyView(
         return new BodyView(BodyViewKind.Message, text);
     }
 
-    /// <param name="side">"request" or "response", for messages.</param>
     /// <param name="loading">Whether the body is still being read from disk.</param>
-    public static BodyView Choose(string side, CapturedBody? body, BodyPreview preview, ImagePreview? image, bool loading)
+    /// <param name="mediaType">The body's media type, which picks the highlighting for text.</param>
+    public static BodyView Choose(
+        CapturedBody? body, BodyPreview preview, ImagePreview? image, bool loading, string? mediaType = null)
     {
         if (body is null || body is { Length: 0, IsComplete: true })
         {
@@ -51,7 +54,7 @@ internal sealed record BodyView(
 
         if (preview.Json is { } json)
         {
-            return new BodyView(BodyViewKind.Json, preview.Note, Text: json);
+            return new BodyView(BodyViewKind.Json, preview.Note, Text: json, Syntax: ".json");
         }
 
         if (preview.Xml is { Formatted: not null } xml)
@@ -66,7 +69,8 @@ internal sealed record BodyView(
 
         if (preview.Text is { } text)
         {
-            return new BodyView(BodyViewKind.Text, Join(preview.Note, WhyText(preview, body)), Text: text);
+            return new BodyView(
+                BodyViewKind.Text, Join(preview.Note, WhyText(preview, body)), Text: text, Syntax: SyntaxFor(preview, mediaType));
         }
 
         // Binary, too large to show as text yet, or in an encoding Overture can't decode. Hex needs no note saying a
@@ -91,6 +95,31 @@ internal sealed record BodyView(
         }
 
         return null;
+    }
+
+    /// <summary>Picks highlighting for a body shown as plain text, from what it was meant to be.</summary>
+    private static string? SyntaxFor(BodyPreview preview, string? mediaType)
+    {
+        if (preview.Xml is not null)
+        {
+            return ".xml";
+        }
+
+        if (preview.LooksLikeJson)
+        {
+            return ".json";
+        }
+
+        return mediaType switch
+        {
+            "text/html" => ".html",
+            "text/css" => ".css",
+            "text/javascript" or "application/javascript" or "application/x-javascript" or "application/ecmascript" => ".js",
+            "application/yaml" or "application/x-yaml" or "text/yaml" or "text/x-yaml" => ".yaml",
+            "application/xml" or "text/xml" or "application/xhtml+xml" => ".xml",
+            _ when mediaType?.EndsWith("+xml", StringComparison.Ordinal) == true => ".xml",
+            _ => null
+        };
     }
 
     private static string? Join(string? first, string? second)
