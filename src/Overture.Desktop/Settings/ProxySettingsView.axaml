@@ -8,7 +8,7 @@
              xmlns:updates="using:Overture.Desktop.Updates"
              x:Class="Overture.Desktop.Settings.ProxySettingsView"
              x:DataType="capture:CaptureViewModel">
-  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+  <ScrollViewer x:Name="SettingsScrollViewer" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="12,10,12,12" Spacing="12" MaxWidth="900">
       <Border Classes="workspace-panel" Padding="16">
         <StackPanel Spacing="8">
@@ -28,7 +28,7 @@
 
       <settings:LegacyWindowsProxyView x:Name="LegacyWindowsProxySettings" />
 
-      <inspection:InspectionSettingsView DataContext="{Binding Inspection}" />
+      <inspection:InspectionSettingsView x:Name="InspectionSection" DataContext="{Binding Inspection}" />
 
       <sharing:SharingSettingsView DataContext="{Binding Sharing}" />
 

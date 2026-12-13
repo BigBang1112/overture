@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Overture.Contracts;
@@ -80,6 +81,10 @@ public sealed class InspectionSetupTests
             DesktopTests.Click(window, "InspectionSettingsButton");
             await WaitUntilAsync(() => ReferenceEquals(workspace.SelectedItem, settings), cancellationToken);
             window.UpdateLayout();
+            var settingsScroll = DesktopTests.Find<ScrollViewer>(settings, "SettingsScrollViewer");
+            var section = DesktopTests.Find<InspectionSettingsView>(settings, "InspectionSection");
+            await WaitUntilAsync(() => settingsScroll.Offset.Y > 0 &&
+                section.TranslatePoint(default, settingsScroll) is { Y: >= 0 and <= 12 }, cancellationToken);
 
             DesktopTests.Click(window, "SetUpInspectionButton");
             if (declineFirstTrustRequest)

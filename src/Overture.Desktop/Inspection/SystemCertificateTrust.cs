@@ -27,6 +27,7 @@ internal sealed class SystemCertificateTrust(ILogger logger) : ICertificateTrust
 
                     using var chain = new X509Chain();
                     chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+                    chain.ChainPolicy.DisableCertificateDownloads = true;
                     return chain.Build(certificate);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CryptographicException)

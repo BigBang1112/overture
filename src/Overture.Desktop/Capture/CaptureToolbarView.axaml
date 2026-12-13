@@ -51,7 +51,7 @@
         <!-- Keep the group width stable when the optional dismiss action appears. -->
         <Grid Width="164" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
           <Button x:Name="InspectionSettingsButton" Content="{Binding Inspection.ToolbarText}" HorizontalAlignment="Stretch"
-                  Command="{Binding Commands.OpenSettings}" ToolTip.Tip="{Binding Inspection.StatusText}"
+                  Command="{Binding Commands.OpenInspectionSettings}" ToolTip.Tip="{Binding Inspection.StatusText}"
                   AutomationProperties.HelpText="Open HTTPS inspection settings" />
           <Button Grid.Column="1" x:Name="DismissInspectionButton" Content="×" Width="28" FontSize="16"
                   Padding="0,2,0,0" Margin="6,0,0,0" VerticalAlignment="Stretch"

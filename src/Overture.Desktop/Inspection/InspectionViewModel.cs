@@ -14,7 +14,11 @@ namespace Overture.Desktop.Inspection;
 /// </summary>
 internal sealed class InspectionViewModel : INotifyPropertyChanged
 {
-    public const string TunneledText = "Off · HTTPS is tunneled without decryption";
+    public const string TunneledText = "Off · HTTPS stays encrypted";
+
+    private const string RestartClientsHint = "Restart clients if they still reject the certificate.";
+
+    private static readonly TimeSpan TrustCheckTimeout = TimeSpan.FromSeconds(5);
 
     private static readonly string[] DerivedProperties =
     [
@@ -24,13 +28,11 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         nameof(HasAuthority),
         nameof(NeedsSetup),
         nameof(CanAct),
+        nameof(CanCheckTrust),
         nameof(ToggleText),
         nameof(TrustText),
         nameof(ShowTrustButton),
-        nameof(TrustInstructions),
-        nameof(ShowTrustInstructions),
         nameof(RemovalInstructions),
-        nameof(OtherClientsText),
         nameof(Subject),
         nameof(Fingerprint),
         nameof(ExpiresText),
@@ -50,6 +52,8 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     private bool _isBusy;
     private bool _showSetupOffer;
     private bool? _isTrusted;
+    private bool _trustCheckFailed;
+    private CancellationTokenSource? _trustCheck;
     private CertificateAuthorityInfo? _authority;
 
     public InspectionViewModel(SettingsStore store, ICertificateTrust trust, ILogger logger, Action? openCertificateFolder = null)
@@ -102,7 +106,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     public string StatusText => (_isAvailable, _isEnabled, _isTrusted) switch
     {
         (false, _, _) or (_, false, _) => TunneledText,
-        (_, _, false) => "On · this system does not trust the certificate",
+        (_, _, false) => "On · certificate not trusted by this system",
         _ => "On"
     };
 
@@ -122,29 +126,27 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     /// <summary>Whether the proxy is ready for inspection commands and none is in flight.</summary>
     public bool CanAct => _isAvailable && !_isBusy;
 
+    public bool CanCheckTrust => _isAvailable && HasAuthority && _trustCheck is null;
+
     public bool CanChangeTrust => _trust.CanChangeTrust;
 
     public string SetUpButtonText => CanChangeTrust ? "Create and trust certificate" : "Create certificate";
 
     public string ToggleText => _isEnabled ? "Turn off inspection" : "Turn on inspection";
 
-    public string TrustText => _isTrusted switch
+    public string TrustText => (_trustCheck, _isTrusted, _trustCheckFailed) switch
     {
-        true => "Trusted by this system",
-        false => "Not trusted by this system",
-        null => "Checking trust…"
+        (not null, _, _) => "Checking trust…",
+        (_, true, _) => "Trusted by this system",
+        (_, false, _) => "Not trusted by this system",
+        (_, _, true) => "Could not verify certificate trust. Select Check again to retry.",
+        _ => "Certificate trust has not been checked."
     };
 
     public bool ShowTrustButton => CanChangeTrust && _isTrusted == false;
 
-    public string? TrustInstructions => _authority is { } authority ? Inspection.TrustInstructions.ForTrust(authority) : null;
-
-    public bool ShowTrustInstructions => _isTrusted != true;
-
     public string? RemovalInstructions =>
         _authority is { } authority ? Inspection.TrustInstructions.ForRemoval(authority) : null;
-
-    public string? OtherClientsText => _authority is { } authority ? Inspection.TrustInstructions.OtherClients(authority) : null;
 
     public string? Subject => _authority?.Subject;
 
@@ -168,19 +170,21 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         _setUpRequested = false;
         _isAvailable = false;
         _isBusy = false;
+        ResetTrust();
         Changed();
     }
 
     /// <summary>Applies the proxy's inspection state, and on the first report restores the saved choice.</summary>
     public async Task ApplyAsync(InspectionChanged changed)
     {
-        var authorityChanged = _authority?.Thumbprint != changed.Authority?.Thumbprint;
+        var authorityChanged = _authority != changed.Authority;
         _isEnabled = changed.Enabled;
-        _authority = changed.Authority;
         _isBusy = false;
         if (authorityChanged)
         {
-            _isTrusted = null;
+            // IPC sends a fresh copy even when the certificate hasn't changed. Keep the current check in that case.
+            _authority = changed.Authority;
+            ResetTrust();
         }
 
         if (changed.Error is { } error)
@@ -205,7 +209,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         if (_setUpRequested)
         {
             _setUpRequested = false;
-            if (changed.Authority is { } created)
+            if (changed.Error is null && _authority is { } created)
             {
                 await CompleteSetUpAsync(created);
                 return;
@@ -220,8 +224,17 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
     public async Task SetUpAsync()
     {
+        if (!CanAct)
+        {
+            return;
+        }
+
         Message = "Creating Overture's certificate…";
-        _setUpRequested = await SendAsync(new PrepareCertificateAuthority());
+        _setUpRequested = true;
+        if (!await SendAsync(new PrepareCertificateAuthority()))
+        {
+            _setUpRequested = false;
+        }
     }
 
     public void DismissSetup()
@@ -238,8 +251,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         }
 
         Message = enabled && _isTrusted == false
-            ? "HTTPS inspection is on, but this system does not trust Overture's certificate yet. Clients that " +
-              "use the system's certificates will fail to connect until you trust it."
+            ? "Trust the certificate if your clients report HTTPS errors."
             : null;
     }
 
@@ -247,31 +259,46 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     {
         if (await SendAsync(new ConfigureInspection(_isEnabled, ParseHosts(ExcludedHostsText))))
         {
-            Message = "Exclusions saved. Excluded hosts are tunneled without decryption.";
+            Message = "Exclusions saved.";
         }
     }
 
     public async Task TrustAsync()
     {
-        if (_authority is not { } authority)
+        if (!CanCheckTrust || _authority is not { } authority)
         {
             return;
         }
 
-        Message = "Confirm the system prompt to trust Overture's certificate.";
-        var trusted = await _trust.TrustAsync(authority, _cancellation);
-        await RefreshTrustAsync();
-        Message = trusted && _isTrusted == true
-            ? "This system now trusts Overture's certificate. Clients that were already running may need a restart."
-            : "The certificate was not trusted. You can try again, or follow the steps below.";
+        var cancellationToken = _cancellation;
+        Message = "Confirm the system trust prompt.";
+        await _trust.TrustAsync(authority, cancellationToken);
+        if (!IsCurrentAuthority(authority, cancellationToken))
+        {
+            return;
+        }
+
+        var trusted = await RefreshTrustAsync();
+        if (IsCurrentAuthority(authority, cancellationToken))
+        {
+            Message = trusted switch
+            {
+                true => RestartClientsHint,
+                false => "Select Trust certificate to retry.",
+                null => null // TrustText shows the retry instruction instead.
+            };
+        }
     }
 
     public async Task CheckTrustAsync()
     {
+        if (!CanCheckTrust)
+        {
+            return;
+        }
+
+        Message = null;
         await RefreshTrustAsync();
-        Message = _isTrusted == true
-            ? "This system trusts Overture's certificate."
-            : "This system does not trust Overture's certificate yet.";
     }
 
     /// <summary>Stops trusting the authority where Overture can, then deletes its files.</summary>
@@ -282,23 +309,29 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
             return;
         }
 
+        var cancellationToken = _cancellation;
         var removal = Inspection.TrustInstructions.ForRemoval(authority);
         if (CanChangeTrust)
         {
-            Message = "Confirm the system prompt to stop trusting Overture's certificate.";
-            if (!await _trust.RemoveTrustAsync(authority, _cancellation))
+            Message = "Confirm the system removal prompt.";
+            if (!await _trust.RemoveTrustAsync(authority, cancellationToken))
             {
-                Message = "The certificate is still trusted, so it was not removed. " + removal;
+                Message = "The certificate is still trusted and was kept. " + removal;
                 return;
             }
         }
 
-        var stillTrusted = await _trust.IsTrustedAsync(authority, _cancellation);
-        if (await SendAsync(new DeleteCertificateAuthority()))
+        if (!IsCurrentAuthority(authority, cancellationToken))
         {
-            Message = stillTrusted
-                ? "Overture's certificate files were removed, and HTTPS inspection is off. " + removal
-                : "Overture's certificate was removed, and HTTPS inspection is off.";
+            return;
+        }
+
+        var stillTrusted = await RefreshTrustAsync();
+        if (IsCurrentAuthority(authority, cancellationToken) && await SendAsync(new DeleteCertificateAuthority()))
+        {
+            Message = stillTrusted == false
+                ? "Certificate removed."
+                : "Certificate files removed. " + removal;
         }
     }
 
@@ -314,7 +347,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         var enable = settings.InspectionEnabled && changed.Authority is not null;
         if (settings.InspectionEnabled && changed.Authority is null)
         {
-            Message = "Overture's certificate is missing, so HTTPS inspection is off. Set it up again to inspect HTTPS.";
+            Message = "Certificate missing. Create a new one to turn on inspection.";
             SetSetupOffer(true);
             _store.Update(current => current with { InspectionEnabled = false });
         }
@@ -325,12 +358,13 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         }
 
         _offeredSetup = true;
+        var checkingTrust = RefreshTrustAsync();
         if (enable || settings.ExcludedHosts.Count > 0)
         {
             await SendAsync(new ConfigureInspection(enable, settings.ExcludedHosts));
         }
 
-        await RefreshTrustAsync();
+        await checkingTrust;
     }
 
     private void SetSetupOffer(bool show)
@@ -343,40 +377,107 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
     private async Task CompleteSetUpAsync(CertificateAuthorityInfo authority)
     {
+        var cancellationToken = _cancellation;
         if (!CanChangeTrust)
         {
-            await RefreshTrustAsync();
-            Message = _isTrusted == true
-                ? "Certificate created, and this system already trusts it. Turn on inspection to start."
-                : "Certificate created. Trust it using the steps below, then turn on inspection.";
+            var trustedBySystem = await RefreshTrustAsync();
+            if (IsCurrentAuthority(authority, cancellationToken))
+            {
+                Message = trustedBySystem == true
+                    ? "Certificate ready. Turn on inspection to start."
+                    : "Certificate created. Your clients must trust it before inspection will work.";
+            }
             return;
         }
 
-        Message = "Confirm the system prompt to trust Overture's certificate.";
-        var trusted = await _trust.TrustAsync(authority, _cancellation);
-        await RefreshTrustAsync();
-        if (!trusted || _isTrusted != true)
+        Message = "Confirm the system trust prompt.";
+        var trusted = await _trust.TrustAsync(authority, cancellationToken);
+        if (!IsCurrentAuthority(authority, cancellationToken))
         {
-            Message = "The certificate was not trusted, so HTTPS inspection stays off. Select Trust certificate " +
-                "to try again, or follow the steps below.";
+            return;
+        }
+
+        var verified = await RefreshTrustAsync();
+        if (!IsCurrentAuthority(authority, cancellationToken))
+        {
+            return;
+        }
+
+        if (verified is null)
+        {
+            Message = "Inspection stays off. Check certificate trust again.";
+            return;
+        }
+
+        if (!trusted || verified != true)
+        {
+            Message = verified == true ? "Certificate ready. Turn on inspection to start." : "Select Trust certificate to retry.";
             return;
         }
 
         if (await SendAsync(new ConfigureInspection(true, ParseHosts(ExcludedHostsText))))
         {
-            Message = "HTTPS inspection is on. Clients that were already running may need a restart to trust it.";
+            Message = RestartClientsHint;
         }
     }
 
-    private async Task RefreshTrustAsync()
+    private bool IsCurrentAuthority(CertificateAuthorityInfo authority, CancellationToken cancellationToken)
     {
-        var authority = _authority;
-        var trusted = authority is null ? (bool?)null : await _trust.IsTrustedAsync(authority, _cancellation);
-        if (ReferenceEquals(authority, _authority))
+        return _isAvailable && ReferenceEquals(authority, _authority) &&
+            cancellationToken == _cancellation && !cancellationToken.IsCancellationRequested;
+    }
+
+    private void ResetTrust()
+    {
+        _isTrusted = null;
+        _trustCheckFailed = false;
+        var previous = _trustCheck;
+        _trustCheck = null;
+        previous?.Cancel();
+    }
+
+    private async Task<bool?> RefreshTrustAsync()
+    {
+        if (!_isAvailable || _authority is not { } authority)
         {
-            _isTrusted = trusted;
-            Changed();
+            return null;
         }
+
+        var cancellationToken = _cancellation;
+        using var check = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var previous = _trustCheck;
+        _trustCheck = check;
+        previous?.Cancel();
+        Changed();
+
+        bool? trusted = null;
+        Task<bool>? read = null;
+        try
+        {
+            check.CancelAfter(TrustCheckTimeout);
+            read = _trust.IsTrustedAsync(authority, check.Token);
+            // An OS trust check can be stuck in native code and not see our cancellation token.
+            trusted = await read.WaitAsync(check.Token);
+        }
+        catch (OperationCanceledException) when (check.IsCancellationRequested)
+        {
+            read?.Forget(_logger);
+        }
+        catch (Exception exception)
+        {
+            DesktopLog.BackgroundOperationFailed(_logger, exception.GetType().FullName);
+        }
+
+        if (!ReferenceEquals(_trustCheck, check))
+        {
+            return null;
+        }
+
+        _trustCheck = null;
+        _isTrusted = trusted;
+        _trustCheckFailed = trusted is null && !cancellationToken.IsCancellationRequested;
+        Changed();
+        return trusted;
     }
 
     /// <summary>Sends a command whose answer arrives as <see cref="InspectionChanged"/>.</summary>

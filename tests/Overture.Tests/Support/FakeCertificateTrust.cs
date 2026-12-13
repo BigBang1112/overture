@@ -13,10 +13,11 @@ internal sealed class FakeCertificateTrust(bool declineFirstTrustRequest = false
     public int TrustRequests { get; private set; }
 
     public int RemovalRequests { get; private set; }
+    public Func<CertificateAuthorityInfo, CancellationToken, Task<bool>>? CheckTrust { get; init; }
 
     public Task<bool> IsTrustedAsync(CertificateAuthorityInfo authority, CancellationToken cancellationToken)
     {
-        return Task.FromResult(_trusted.Contains(authority.Thumbprint));
+        return CheckTrust?.Invoke(authority, cancellationToken) ?? Task.FromResult(_trusted.Contains(authority.Thumbprint));
     }
 
     public Task<bool> TrustAsync(CertificateAuthorityInfo authority, CancellationToken cancellationToken)

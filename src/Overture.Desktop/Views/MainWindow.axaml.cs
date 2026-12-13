@@ -74,7 +74,7 @@ public sealed partial class MainWindow : Window
             new UiCommand(() => CopyProxyAddressAsync().Forget(_logger)),
             new UiCommand(() => TestCaptureAsync().Forget(_logger)),
             new UiCommand(ToggleRecording),
-            new UiCommand(ShowSettings),
+            new UiCommand(ShowInspectionSettings),
             new UiCommand(ApplyPort),
             new UiCommand(() => OpenWindowsProxySettingsAsync().Forget(_logger)),
             new UiCommand(() => OpenLogFolderAsync().Forget(_logger)),
@@ -554,10 +554,17 @@ public sealed partial class MainWindow : Window
         Close();
     }
 
-    private void ShowSettings()
+    private void ShowInspectionSettings()
     {
         WorkspaceTabs.SelectedItem = SettingsTab;
         SettingsTab.Focus();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (WorkspaceTabs.SelectedItem == SettingsTab)
+            {
+                SettingsView.ScrollToInspection();
+            }
+        }, DispatcherPriority.Loaded);
     }
 
 }

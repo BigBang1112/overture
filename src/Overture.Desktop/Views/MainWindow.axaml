@@ -21,7 +21,7 @@
         <rules:RulesWorkspaceView x:Name="RulesWorkspace" />
       </TabItem>
       <TabItem x:Name="SettingsTab" Header="Settings">
-        <settings:ProxySettingsView />
+        <settings:ProxySettingsView x:Name="SettingsView" />
       </TabItem>
     </TabControl>
 

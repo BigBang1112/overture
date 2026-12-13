@@ -6,7 +6,7 @@ internal sealed record CaptureCommands(
     ICommand CopyAddress,
     ICommand TestCapture,
     ICommand ToggleRecording,
-    ICommand OpenSettings,
+    ICommand OpenInspectionSettings,
     ICommand ApplyPort,
     ICommand OpenWindowsProxySettings,
     ICommand OpenLogFolder,
