@@ -1,0 +1,154 @@
+using System.Text;
+using Overture.Contracts.Captures;
+using Overture.Desktop.Inspector;
+using Overture.Tests.Support;
+
+namespace Overture.Tests.Unit;
+
+[UnitTest]
+public sealed class BodyViewTests
+{
+    [Test]
+    public async Task Choose_JsonBody_ShowsItFormatted()
+    {
+        // Arrange
+        var (body, preview) = Prepare("""{"name":"overture"}""", "application/json");
+
+        // Act
+        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+
+        // Assert
+        await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Json);
+        await Assert.That(view.Text).Contains("\"name\": \"overture\"");
+        await Assert.That(view.FillsSpace).IsTrue();
+    }
+
+    [Test]
+    public async Task Choose_InvalidJson_ShowsTextAndSaysWhy()
+    {
+        // Arrange
+        var (body, preview) = Prepare("""{"name":""", "application/json");
+
+        // Act
+        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+
+        // Assert
+        await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Text);
+        await Assert.That(view.Note).IsEqualTo("The body isn't valid JSON, so it's shown as text.");
+    }
+
+    [Test]
+    public async Task Choose_XmlBody_ShowsItFormatted()
+    {
+        // Arrange
+        var (body, preview) = Prepare("<root><item>sample</item></root>", "application/xml");
+
+        // Act
+        var view = BodyView.Choose("request", body, preview, image: null, loading: false);
+
+        // Assert
+        await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Xml);
+        await Assert.That(view.Xml!.Formatted).Contains("<item>sample</item>");
+    }
+
+    [Test]
+    public async Task Choose_PlainText_ShowsTextWithoutANote()
+    {
+        // Arrange
+        var (body, preview) = Prepare("hello", "text/plain");
+
+        // Act
+        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+
+        // Assert
+        await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Text);
+        await Assert.That(view.Text).IsEqualTo("hello");
+        await Assert.That(view.Note).IsNull();
+    }
+
+    [Test]
+    public async Task Choose_BinaryBody_ShowsHex()
+    {
+        // Arrange
+        byte[] bytes = [0x89, 0x50, 0x4E, 0x47, 0x00, 0x01, 0x02];
+        var body = CapturedBodies.Write(bytes, "binary-view");
+        var preview = BodyFormatter.Format(body, bytes, Headers("application/octet-stream"));
+
+        // Act
+        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+
+        // Assert
+        await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Hex);
+        await Assert.That(view.Hex!.Body).IsEqualTo(body);
+        await Assert.That(view.Note).StartsWith("Binary body (application/octet-stream)");
+    }
+
+    [Test]
+    public async Task Choose_NoBody_SaysSoInOneLine()
+    {
+        // Arrange
+        var preview = BodyFormatter.Format(null, [], []);
+
+        // Act
+        var view = BodyView.Choose("request", body: null, preview, image: null, loading: false);
+
+        // Assert
+        await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Message);
+        await Assert.That(view.Note).IsEqualTo("The request has no body.");
+        await Assert.That(view.FillsSpace).IsFalse();
+    }
+
+    [Test]
+    public async Task Choose_EmptyBody_SaysItIsEmpty()
+    {
+        // Arrange
+        var body = new CapturedBody(0, IsComplete: true);
+        var preview = BodyFormatter.Format(body, [], []);
+
+        // Act
+        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+
+        // Assert
+        await Assert.That(view.Note).IsEqualTo("The response body is empty.");
+    }
+
+    [Test]
+    public async Task Choose_StillLoading_SaysSo()
+    {
+        // Arrange
+        var (body, preview) = Prepare("hello", "text/plain");
+
+        // Act
+        var view = BodyView.Choose("response", body, preview, image: null, loading: true);
+
+        // Assert
+        await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Message);
+        await Assert.That(view.Note).IsEqualTo("Loading the body…");
+    }
+
+    [Test]
+    public async Task LoadAsync_ContentEncodedImage_ReturnsNull()
+    {
+        // Arrange
+        var body = CapturedBodies.Write([0x1F, 0x8B, 0x08], "encoded-image");
+        CapturedHeader[] headers = [new("Content-Type", "image/png"), new("Content-Encoding", "gzip")];
+
+        // Act
+        var image = await ImagePreview.LoadAsync(body, headers, CancellationToken.None);
+
+        // Assert
+        await Assert.That(image).IsNull();
+    }
+
+    private static (CapturedBody Body, BodyPreview Preview) Prepare(string text, string contentType)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        var body = CapturedBodies.Write(bytes, "body-view");
+        return (body, BodyFormatter.Format(body, bytes, Headers(contentType)));
+    }
+
+    private static CapturedHeader[] Headers(string contentType)
+    {
+        return [new CapturedHeader("Content-Type", contentType)];
+    }
+}

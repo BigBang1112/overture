@@ -121,9 +121,11 @@ public sealed class HttpCaptureTests
             list.SelectedItem = selected;
             await WaitUntilAsync(() => captures.Inspector!.Loading.IsCompleted, cancellationToken);
             var inspectorTabs = DesktopTests.Find<TabControl>(window, "Inspector");
-            inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorJsonTab");
+            var bodyTab = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorBodyTab");
+            inspectorTabs.SelectedItem = bodyTab;
             window.UpdateLayout();
-            var responseJson = DesktopTests.Find<PayloadEditor>(inspectorTabs, "ResponseJson");
+            await Assert.That(captures.Inspector!.ResponseBody.Kind).IsEqualTo(BodyViewKind.Json);
+            var responseJson = DesktopTests.Find<PayloadEditor>(DesktopTests.Find<Control>(inspectorTabs, "ResponseBodyPane"), "BodyText");
             foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
             {
                 window.RequestedThemeVariant = theme;
@@ -142,7 +144,7 @@ public sealed class HttpCaptureTests
             workspace.SelectedItem = DesktopTests.Find<TabItem>(workspace, "CaptureTab");
             window.UpdateLayout();
             await Assert.That(ReferenceEquals(list.SelectedItem, selected)).IsTrue();
-            await Assert.That(inspectorTabs.SelectedItem).IsEqualTo(DesktopTests.Find<TabItem>(inspectorTabs, "InspectorJsonTab"));
+            await Assert.That((inspectorTabs.SelectedItem as TabItem)?.Name).IsEqualTo("InspectorBodyTab");
             await Assert.That(responseJson.IsEffectivelyVisible).IsTrue();
 
             window.Width = window.MinWidth;
@@ -195,14 +197,15 @@ public sealed class HttpCaptureTests
             await WaitUntilAsync(
                 () => captures.Requests.Any(item => item.Url == xmlTarget.AbsoluteUri && item.Capture.State == CaptureState.Completed),
                 cancellationToken);
-            list.SelectedItem = captures.Requests.Single(item => item.Url == xmlTarget.AbsoluteUri);
+            var xmlRow = captures.Requests.Single(item => item.Url == xmlTarget.AbsoluteUri);
+            list.SelectedItem = xmlRow;
             await WaitUntilAsync(() => captures.Inspector!.Loading.IsCompleted, cancellationToken);
-            inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorXmlTab");
             window.UpdateLayout();
+            await Assert.That((inspectorTabs.SelectedItem as TabItem)?.Name).IsEqualTo("InspectorBodyTab");
 
-            foreach (var name in new[] { "RequestXmlPreview", "ResponseXmlPreview" })
+            foreach (var name in new[] { "RequestBodyPane", "ResponseBodyPane" })
             {
-                var pane = DesktopTests.Find<Control>(inspectorTabs, name);
+                var pane = DesktopTests.Find<Control>(DesktopTests.Find<Control>(inspectorTabs, name), "BodyXml");
                 await Assert.That(pane.IsEffectivelyVisible).IsTrue();
                 var formatted = DesktopTests.Find<PayloadEditor>(pane, "FormattedXml");
                 var trailing = DesktopTests.Find<CaptureHexEditor>(pane, "TrailingXmlHexEditor");
@@ -228,6 +231,32 @@ public sealed class HttpCaptureTests
                 await Assert.That(editor.IsEffectivelyVisible).IsTrue();
                 await VerifyHexEditorAsync(editor, xmlBody);
             }
+
+            inspectorTabs.SelectedItem = bodyTab;
+
+            // A tunnel has only Overview and Headers; the Body tab comes back with the next HTTP request.
+            var closedPort = DesktopTests.FreePort();
+            using (var connect = await RawHttp.ConnectAsync(proxyAddress.Port, cancellationToken))
+            {
+                await connect.SendAsync($"CONNECT 127.0.0.1:{closedPort} HTTP/1.1\r\nHost: 127.0.0.1:{closedPort}\r\n\r\n", cancellationToken);
+                await Assert.That(await connect.ReadHeadAsync(cancellationToken)).StartsWith("HTTP/1.1 502 ");
+            }
+
+            await WaitUntilAsync(
+                () => captures.Requests.Any(item => item.Capture.Kind == CaptureKind.Tunnel && item.Capture.State == CaptureState.Failed),
+                cancellationToken);
+            list.SelectedItem = captures.Requests.Single(item => item.Capture.Kind == CaptureKind.Tunnel);
+            window.UpdateLayout();
+            await Assert.That((inspectorTabs.SelectedItem as TabItem)?.Name).IsEqualTo("InspectorOverviewTab");
+            foreach (var hidden in new[] { "InspectorBodyTab", "InspectorRawTab", "InspectorRulesTab", "InspectorHexTab" })
+            {
+                await Assert.That(DesktopTests.Find<TabItem>(inspectorTabs, hidden).IsVisible).IsFalse();
+            }
+
+            list.SelectedItem = xmlRow;
+            window.UpdateLayout();
+            await Assert.That((inspectorTabs.SelectedItem as TabItem)?.Name).IsEqualTo("InspectorBodyTab");
+            await Assert.That(bodyTab.IsVisible).IsTrue();
         }
         finally
         {

@@ -7,10 +7,36 @@ public sealed partial class CaptureInspectorView : UserControl
 {
     private InspectorViewModel? _inspector;
 
+    /// <summary>The tab the user last chose, shown again for the next request that has it.</summary>
+    private TabItem? _chosenTab;
+
+    /// <summary>
+    /// The tab this view selected for the current request, not the user. The tab control applies a selection made
+    /// while its data context changes only once the change is done, so this is how that selection is recognized.
+    /// </summary>
+    private TabItem? _selectingTab;
+
     public CaptureInspectorView()
     {
         InitializeComponent();
-        JsonLayout.DataContextChanged += (_, _) => Watch(JsonLayout.DataContext as InspectorViewModel);
+        InspectorDetails.DataContextChanged += (_, _) => Watch(InspectorDetails.DataContext as InspectorViewModel);
+        Inspector.SelectionChanged += OnTabChanged;
+    }
+
+    private void OnTabChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.Source, Inspector))
+        {
+            return;
+        }
+
+        if (_selectingTab is not null && ReferenceEquals(Inspector.SelectedItem, _selectingTab))
+        {
+            _selectingTab = null;
+            return;
+        }
+
+        _chosenTab = Inspector.SelectedItem as TabItem;
     }
 
     private void Watch(InspectorViewModel? inspector)
@@ -24,6 +50,7 @@ public sealed partial class CaptureInspectorView : UserControl
         if (inspector is not null)
         {
             inspector.PropertyChanged += OnInspectorChanged;
+            ShowChosenTab(inspector);
         }
 
         SizeRows();
@@ -35,18 +62,48 @@ public sealed partial class CaptureInspectorView : UserControl
     }
 
     /// <summary>
-    /// Splits the JSON and Hex tabs between the sides that have something to show, so a short message such as
-    /// "No body was captured." takes only the room it needs.
+    /// A tunnel has only Overview and Headers, so the other tabs hide and Overview shows in their place. The tab the
+    /// user chose comes back with the next request that has it.
+    /// </summary>
+    private void ShowChosenTab(InspectorViewModel inspector)
+    {
+        TabItem[] httpOnly = [InspectorBodyTab, InspectorRawTab, InspectorRulesTab, InspectorHexTab];
+        var tab = _chosenTab ?? InspectorOverviewTab;
+        if (inspector.IsTunnel && httpOnly.Contains(tab))
+        {
+            tab = InspectorOverviewTab;
+        }
+
+        SetVisible(httpOnly, !inspector.IsTunnel);
+        if (!ReferenceEquals(Inspector.SelectedItem, tab))
+        {
+            _selectingTab = tab;
+            Inspector.SelectedItem = tab;
+        }
+    }
+
+    private static void SetVisible(TabItem[] tabs, bool visible)
+    {
+        foreach (var tab in tabs)
+        {
+            tab.IsVisible = visible;
+        }
+    }
+
+    /// <summary>
+    /// Splits the Body and Hex tabs between the sides that have something to show, so a short message such as "The
+    /// request has no body." takes only the room it needs.
     /// </summary>
     private void SizeRows()
     {
-        Split(JsonLayout, _inspector?.HasRequestJson == true, _inspector?.HasResponseJson == true);
-        Split(HexLayout, _inspector?.RequestHex.HasBytes == true, _inspector?.ResponseHex.HasBytes == true);
+        Split(BodyLayout, 2, _inspector?.RequestBody.FillsSpace == true, _inspector?.ResponseBody.FillsSpace == true);
+        Split(HexLayout, 1, _inspector?.RequestHex.HasBytes == true, _inspector?.ResponseHex.HasBytes == true);
     }
 
-    private static void Split(Grid layout, bool request, bool response)
+    /// <param name="requestRow">The request's row; the response's is two rows below.</param>
+    private static void Split(Grid layout, int requestRow, bool request, bool response)
     {
-        layout.RowDefinitions[1].Height = request ? GridLength.Star : GridLength.Auto;
-        layout.RowDefinitions[3].Height = response ? GridLength.Star : GridLength.Auto;
+        layout.RowDefinitions[requestRow].Height = request ? GridLength.Star : GridLength.Auto;
+        layout.RowDefinitions[requestRow + 2].Height = response ? GridLength.Star : GridLength.Auto;
     }
 }

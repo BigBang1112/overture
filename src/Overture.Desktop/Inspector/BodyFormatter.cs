@@ -111,7 +111,7 @@ internal static class BodyFormatter
 
         if (!IsText(mediaType, bytes))
         {
-            notes.Add($"Binary body ({mediaType ?? "unknown type"}), not shown as text. The Hex tab shows its bytes.");
+            notes.Add($"Binary body ({mediaType ?? "unknown type"}), not shown as text.");
             return new BodyPreview(null, null, Join(notes), LooksLikeJson: false);
         }
 
@@ -258,7 +258,7 @@ internal static class BodyFormatter
         return null;
     }
 
-    private static string? MediaTypeOf(IReadOnlyList<CapturedHeader> headers)
+    public static string? MediaTypeOf(IReadOnlyList<CapturedHeader> headers)
     {
         return MediaTypeHeaderValue.TryParse(FindHeader(headers, "Content-Type"), out var contentType)
             ? contentType.MediaType?.ToLowerInvariant()

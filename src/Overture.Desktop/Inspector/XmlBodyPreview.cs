@@ -8,5 +8,8 @@ internal sealed record XmlBodyPreview(
 
     public bool HasTrailingBytes => !TrailingBytes.IsEmpty;
 
+    /// <summary>Whether the trailing data shows as text, rather than as hex.</summary>
+    public bool HasTrailingText => TrailingData is not null && !HasTrailingBytes;
+
     public string TrailingLabel => HasTrailingBytes ? "Trailing data (hex)" : "Trailing data";
 }

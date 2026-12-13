@@ -17,6 +17,8 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     private readonly ILogger _logger;
     private CancellationToken _cancellation;
     private bool _loaded;
+    private ImagePreview? _requestImage;
+    private ImagePreview? _responseImage;
 
     private InspectorViewModel(CapturedExchange capture, ILogger logger)
     {
@@ -25,10 +27,8 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         Title = $"{capture.Method} {capture.Url}";
         RequestHeaders = capture.RequestHeaders;
         ResponseHeaders = capture.ResponseHeaders;
-        var tunneled = capture.Kind == CaptureKind.Tunnel;
-        var unavailable = tunneled ? "Tunneled traffic is encrypted and wasn't captured." : null;
-        RequestHex = new HexBodyPreview(capture.RequestBody, unavailable);
-        ResponseHex = new HexBodyPreview(capture.ResponseBody, unavailable);
+        RequestHex = new HexBodyPreview(capture.RequestBody);
+        ResponseHex = new HexBodyPreview(capture.ResponseBody);
         RuleTraces = BuildRuleTraces(capture);
         ShowLargeBodiesCommand = new UiCommand(() => LoadBodiesAsync(force: true).Forget(_logger));
         Show(Placeholder(capture.RequestBody, capture.RequestHeaders), Placeholder(capture.ResponseBody, capture.ResponseHeaders));
@@ -38,6 +38,9 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string Title { get; }
+
+    /// <summary>Whether this is a tunnel, which has no HTTP bodies, bytes, or rules to show.</summary>
+    public bool IsTunnel => _capture.Kind == CaptureKind.Tunnel;
 
     /// <summary>Whether the response has arrived, so it can be copied.</summary>
     public bool HasResponse => _capture.StatusCode is not null;
@@ -68,25 +71,11 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
 
     public string? ResponseNote { get; private set; }
 
-    public string RequestJson { get; private set; } = string.Empty;
+    /// <summary>The request body on the Body tab.</summary>
+    public BodyView RequestBody { get; private set; } = BodyView.Message(LoadingNote);
 
-    public string ResponseJson { get; private set; } = string.Empty;
-
-    public bool HasRequestJson { get; private set; }
-
-    public bool HasResponseJson { get; private set; }
-
-    public XmlBodyPreview? RequestXml { get; private set; }
-
-    public XmlBodyPreview? ResponseXml { get; private set; }
-
-    public bool HasRequestXml => RequestXml?.Formatted is not null;
-
-    public bool HasResponseXml => ResponseXml?.Formatted is not null;
-
-    public string RequestXmlNotice { get; private set; } = string.Empty;
-
-    public string ResponseXmlNotice { get; private set; } = string.Empty;
+    /// <summary>The response body on the Body tab.</summary>
+    public BodyView ResponseBody { get; private set; } = BodyView.Message(LoadingNote);
 
     public HexBodyPreview RequestHex { get; }
 
@@ -154,9 +143,13 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     {
         var request = LoadSideAsync(_capture.RequestBody, _capture.RequestHeaders, force, cancellationToken);
         var response = LoadSideAsync(_capture.ResponseBody, _capture.ResponseHeaders, force, cancellationToken);
-        await Task.WhenAll(request, response);
+        var requestImage = ImagePreview.LoadAsync(_capture.RequestBody, _capture.RequestHeaders, cancellationToken);
+        var responseImage = ImagePreview.LoadAsync(_capture.ResponseBody, _capture.ResponseHeaders, cancellationToken);
+        await Task.WhenAll(request, response, requestImage, responseImage);
         cancellationToken.ThrowIfCancellationRequested();
         _loaded = true;
+        _requestImage = await requestImage;
+        _responseImage = await responseImage;
         Show(await request, await response);
     }
 
@@ -171,18 +164,11 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
             : BuildRaw(StatusLine(capture), capture.ResponseHeaders, response);
         RequestNote = request.Note;
         ResponseNote = tunneled ? capture.TunnelReason : response.Note;
-        RequestJson = DescribeJson(request, capture.RequestBody, "request");
-        ResponseJson = tunneled
-            ? "Tunneled traffic is encrypted, so there is no JSON to show."
-            : DescribeJson(response, capture.ResponseBody, "response");
-        HasRequestJson = request.Json is not null;
-        HasResponseJson = !tunneled && response.Json is not null;
-        RequestXml = request.Xml;
-        ResponseXml = tunneled ? null : response.Xml;
-        RequestXmlNotice = DescribeXml(request, capture.RequestBody, "request");
-        ResponseXmlNotice = tunneled
-            ? "Tunneled traffic is encrypted, so there is no XML to show."
-            : DescribeXml(response, capture.ResponseBody, "response");
+        RequestBody = BodyView.Choose(
+            "request", capture.RequestBody, request, _requestImage, loading: request.Note == LoadingNote);
+        ResponseBody = capture.StatusCode is null
+            ? BodyView.Message("No response yet.")
+            : BodyView.Choose("response", capture.ResponseBody, response, _responseImage, loading: response.Note == LoadingNote);
         HasDeferredBodies = request.IsDeferred || response.IsDeferred;
         Fields = BuildFields(capture, request, response);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
@@ -217,55 +203,6 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         }
 
         return raw.ToString();
-    }
-
-    private static string DescribeJson(BodyPreview preview, CapturedBody? body, string side)
-    {
-        if (preview.Json is { } json)
-        {
-            return json;
-        }
-
-        if (preview.Note == LoadingNote)
-        {
-            return $"Loading the {side} body…";
-        }
-
-        if (preview.IsDeferred)
-        {
-            return $"The {side} body is large. Select Show large bodies as text on the Raw tab to format it.";
-        }
-
-        if (preview.LooksLikeJson)
-        {
-            return body is { IsComplete: false } or { StorageFailed: true }
-                ? $"The {side} body isn't complete, so it can't be formatted as JSON yet."
-                : $"The {side} body is not valid JSON.";
-        }
-
-        return $"The {side} has no JSON body.";
-    }
-
-    private static string DescribeXml(BodyPreview preview, CapturedBody? body, string side)
-    {
-        if (preview.Note == LoadingNote)
-        {
-            return $"Loading the {side} body…";
-        }
-
-        if (preview.IsDeferred)
-        {
-            return $"The {side} body is large. Select Show large bodies as text on the Raw tab to format it.";
-        }
-
-        if (preview.Xml is null)
-        {
-            return $"The {side} has no XML body.";
-        }
-
-        return body is { IsComplete: false } or { StorageFailed: true }
-            ? $"The {side} body isn't a complete XML document yet. See Raw for what has arrived."
-            : $"The {side} XML couldn't be formatted. See Raw for the captured data.";
     }
 
     private static List<InspectorField> BuildFields(CapturedExchange capture, BodyPreview request, BodyPreview response)
