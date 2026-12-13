@@ -135,6 +135,7 @@
                     <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding RequestNote}" TextWrapping="Wrap"
                                IsVisible="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <inspector:PayloadEditor x:Name="RequestRaw" Payload="{Binding RequestRaw}"
+                                             WordWrap="True" HorizontalScrollBarVisibility="Disabled"
                                              Classes.after-note="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}"
                                              AutomationProperties.Name="Raw request" />
                   </DockPanel>
@@ -143,6 +144,7 @@
                     <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding ResponseNote}" TextWrapping="Wrap"
                                IsVisible="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <inspector:PayloadEditor x:Name="ResponseRaw" Payload="{Binding ResponseRaw}"
+                                             WordWrap="True" HorizontalScrollBarVisibility="Disabled"
                                              Classes.after-note="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}"
                                              AutomationProperties.Name="Raw response" />
                   </DockPanel>
