@@ -47,10 +47,18 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     public string ProxyHost { get; } = IPAddress.Loopback.ToString();
 
+    public string ProxyEndpoint => Port > 0 ? string.Create(CultureInfo.InvariantCulture, $"{ProxyHost}:{Port}") : string.Empty;
+
     public string? ProxyAddress
     {
         get;
-        private set => SetField(ref field, value);
+        private set
+        {
+            if (SetField(ref field, value))
+            {
+                Notify(nameof(EmptyText));
+            }
+        }
     }
 
     public int? SamplePort { get; private set; }
@@ -59,7 +67,13 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     public int Port
     {
         get;
-        private set => SetField(ref field, value);
+        private set
+        {
+            if (SetField(ref field, value))
+            {
+                Notify(nameof(ProxyEndpoint));
+            }
+        }
     }
 
     /// <summary>The port being edited, applied with <c>MainWindow.ChangePort</c>.</summary>
@@ -88,16 +102,14 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         {
             if (SetField(ref field, value))
             {
-                Notify(nameof(RecordingText), nameof(RecordingStateText), nameof(RecordingActionText));
+                Notify(nameof(RecordingText), nameof(RecordingActionText));
             }
         }
     } = true;
 
-    public string RecordingText => IsRecording ? "On" : "Paused · traffic is still forwarded";
+    public string RecordingText => IsRecording ? "Recording is on" : "Recording is paused · traffic is still forwarded";
 
-    public string RecordingStateText => IsRecording ? "On" : "Paused";
-
-    public string RecordingActionText => IsRecording ? "Pause" : "Resume";
+    public string RecordingActionText => IsRecording ? "Pause recording" : "Resume recording";
 
     public InspectionViewModel Inspection { get; }
     public CaptureCommands? Commands { get; }
@@ -157,9 +169,12 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     public bool IsEmpty => _visible.Count == 0;
 
-    public string EmptyText => _all.Count == 0
-        ? "Set your client's HTTP proxy to the address above, or select Test capture."
-        : "No requests match the filter.";
+    public string EmptyText => (_all.Count, ProxyAddress) switch
+    {
+        (0, null) => "Captured requests will appear here.",
+        (0, _) => "Set your client's HTTP proxy to the address above to start capturing.",
+        _ => "No requests match the filter."
+    };
 
     public bool HasRequests => _all.Count > 0;
 
@@ -277,9 +292,9 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         switch (message)
         {
             case ProxyListening { Port: > 0 and <= 65535, SamplePort: > 0 and <= 65535 } listening:
-                ProxyAddress = new UriBuilder(Uri.UriSchemeHttp, ProxyHost, listening.Port).Uri.AbsoluteUri;
                 SamplePort = listening.SamplePort;
                 Port = listening.Port;
+                ProxyAddress = new UriBuilder(Uri.UriSchemeHttp, ProxyHost, listening.Port).Uri.AbsoluteUri;
                 ListeningText = "Listening";
                 break;
 

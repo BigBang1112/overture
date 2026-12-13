@@ -4,7 +4,7 @@ Overture is an HTTP debugging proxy for Windows, macOS, and Linux, built with .N
 
 ## Usage
 
-1. Open Overture and click **Test capture** to send a request through the proxy to its built-in sample server.
+1. Open Overture. To try it without configuring a client, click **Test capture** under **Settings → Diagnostics**, then return to **Capture**.
 2. Set your client’s HTTP proxy to `127.0.0.1:8866`. If you change the port in **Settings**, use that port in your client too.
 3. Select a request in **Capture** to inspect it. Use **Copy** to get the raw request or response, a cURL command, or a redacted summary.
 

@@ -76,7 +76,6 @@ public sealed class RequestListTests
             await Assert.That(viewer.Extent.Height).IsGreaterThan(viewer.Viewport.Height);
             await Assert.That(IsAtNewest(viewer)).IsTrue();
             await Assert.That(list.IsFollowing).IsTrue();
-            await Assert.That(DesktopTests.Find<TextBlock>(list, "RequestSummary").Text).IsEqualTo("60 requests");
 
             // Scrolled up, new requests don't move the rows on screen; a button counts them.
             viewer.Offset = new Vector(0, 0);

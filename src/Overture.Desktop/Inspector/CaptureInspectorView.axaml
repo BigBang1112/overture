@@ -30,6 +30,9 @@
     <Grid RowDefinitions="Auto,*">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="12,11,12,8">
         <TextBlock Classes="pane-title" Text="Inspector" VerticalAlignment="Center" />
+        <SelectableTextBlock Classes="compact-inspector-target" Text="{Binding Inspector.Title}"
+                             FontFamily="{StaticResource CaptureMonospace}" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding Inspector.Title}" VerticalAlignment="Center" />
         <Button Grid.Column="1" x:Name="ShareCaptureButton" Content="Share" IsEnabled="{Binding HasInspector}"
                 Command="{Binding Commands.Share}"
                 ToolTip.Tip="Share with agents"
@@ -62,7 +65,7 @@
                                FontFamily="{StaticResource CaptureMonospace}" TextWrapping="Wrap"
                                MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
 
-          <TabControl Grid.Row="1" x:Name="Inspector" Classes="inspector-tabs" Padding="12,10,12,12"
+          <TabControl Grid.Row="1" x:Name="Inspector" Classes="inspector-tabs"
                       AutomationProperties.Name="Inspector details">
             <TabControl.ItemsPanel>
               <ItemsPanelTemplate>
@@ -129,26 +132,31 @@
                 <Button x:Name="ShowLargeBodiesButton" DockPanel.Dock="Top" Content="Show large bodies as text"
                         Margin="0,0,0,12" Command="{Binding ShowLargeBodiesCommand}" IsVisible="{Binding HasDeferredBodies}"
                         ToolTip.Tip="Loads every body as text, however large. This can take a while and a lot of memory." />
-                <Grid x:Name="RawLayout" RowDefinitions="Auto,*,Auto,*" RowSpacing="8">
-                  <TextBlock Classes="section-title" Text="Request" />
-                  <DockPanel Grid.Row="1">
-                    <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding RequestNote}" TextWrapping="Wrap"
-                               IsVisible="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <inspector:PayloadEditor x:Name="RequestRaw" Payload="{Binding RequestRaw}"
-                                             WordWrap="True" HorizontalScrollBarVisibility="Disabled"
-                                             Classes.after-note="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                             AutomationProperties.Name="Raw request" />
-                  </DockPanel>
-                  <TextBlock Grid.Row="2" Classes="section-title next-section" Text="Response" />
-                  <DockPanel Grid.Row="3">
-                    <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding ResponseNote}" TextWrapping="Wrap"
-                               IsVisible="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <inspector:PayloadEditor x:Name="ResponseRaw" Payload="{Binding ResponseRaw}"
-                                             WordWrap="True" HorizontalScrollBarVisibility="Disabled"
-                                             Classes.after-note="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                             AutomationProperties.Name="Raw response" />
-                  </DockPanel>
-                </Grid>
+                <ScrollViewer x:Name="RawViewport" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
+                  <!-- Keep both editors reachable when the inspector is too short to show them together. -->
+                  <Grid x:Name="RawLayout" Height="{Binding #RawViewport.Bounds.Height}" MinHeight="240"
+                        RowDefinitions="Auto,*,Auto,*" RowSpacing="8">
+                    <TextBlock Classes="section-title" Text="Request" />
+                    <DockPanel Grid.Row="1">
+                      <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding RequestNote}" TextWrapping="Wrap"
+                                 IsVisible="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <inspector:PayloadEditor x:Name="RequestRaw" Payload="{Binding RequestRaw}" WordWrap="True"
+                                               HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                                               Classes.after-note="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                               AutomationProperties.Name="Raw request" />
+                    </DockPanel>
+                    <TextBlock Grid.Row="2" Classes="section-title next-section" Text="Response" />
+                    <DockPanel Grid.Row="3">
+                      <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding ResponseNote}" TextWrapping="Wrap"
+                                 IsVisible="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <inspector:PayloadEditor x:Name="ResponseRaw" Payload="{Binding ResponseRaw}" WordWrap="True"
+                                               HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                                               Classes.after-note="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                               AutomationProperties.Name="Raw response" />
+                    </DockPanel>
+                  </Grid>
+                </ScrollViewer>
               </DockPanel>
             </TabItem>
             <TabItem x:Name="InspectorRulesTab" Header="Rules">

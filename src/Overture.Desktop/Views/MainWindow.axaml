@@ -38,9 +38,13 @@
     </Border>
 
     <Border Grid.Row="2" Padding="12,9" Background="{DynamicResource CaptureSurface}"
-            BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0"
-            IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite" />
+        <TextBlock Grid.Column="1" x:Name="RequestSummary" Classes="muted" Text="{Binding SummaryText}"
+                   ToolTip.Tip="{Binding SummaryTip}" VerticalAlignment="Center" />
+      </Grid>
     </Border>
   </Grid>
 </Window>

@@ -3,37 +3,62 @@
              xmlns:capture="using:Overture.Desktop.Capture"
              x:Class="Overture.Desktop.Capture.CaptureToolbarView"
              x:DataType="capture:CaptureViewModel">
-  <Border Classes="workspace-panel" Padding="12,10">
-    <WrapPanel ItemSpacing="20" LineSpacing="8">
-      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <TextBlock Text="{Binding ListeningText}" FontWeight="SemiBold" MaxWidth="235"
-                   TextWrapping="Wrap" VerticalAlignment="Center" />
-        <SelectableTextBlock Text="{Binding ProxyAddress}" FontFamily="{StaticResource CaptureMonospace}"
-                             Foreground="{DynamicResource CaptureMuted}" VerticalAlignment="Center"
-                             IsVisible="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <Button Content="Copy address" AutomationProperties.Name="Copy proxy address"
-                Command="{Binding Commands.CopyAddress}"
-                IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
-      </StackPanel>
+  <UserControl.Styles>
+    <Style Selector="Ellipse.connection-indicator">
+      <Setter Property="Width" Value="7" />
+      <Setter Property="Height" Value="7" />
+      <Setter Property="Fill" Value="{DynamicResource CaptureMuted}" />
+    </Style>
+    <Style Selector="Ellipse.connection-indicator.listening">
+      <Setter Property="Fill" Value="{DynamicResource CaptureAccent}" />
+    </Style>
+    <Style Selector="PathIcon.recording-action">
+      <Setter Property="Data" Value="M2,1 H5 V11 H2 Z M7,1 H10 V11 H7 Z" />
+    </Style>
+    <Style Selector="PathIcon.recording-action.paused">
+      <Setter Property="Data" Value="M2,1 L11,6 L2,11 Z" />
+    </Style>
+  </UserControl.Styles>
 
-      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <TextBlock Text="{Binding RecordingStateText, StringFormat='Recording: {0}'}"
-                   ToolTip.Tip="{Binding RecordingText}" x:Name="RecordingStatus" VerticalAlignment="Center" />
-        <Button x:Name="RecordingButton" Content="{Binding RecordingActionText}"
+  <Border Classes="workspace-panel workspace-toolbar">
+    <Grid x:Name="ToolbarLayout" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" HorizontalAlignment="Left" VerticalAlignment="Center">
+        <Ellipse Classes="connection-indicator" Margin="4,5,0,0" VerticalAlignment="Top"
+                 Classes.listening="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <StackPanel Grid.Column="1" Spacing="2" MinWidth="124" MaxWidth="235">
+          <TextBlock Text="{Binding ListeningText}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+          <SelectableTextBlock x:Name="ProxyEndpointLabel" Text="{Binding ProxyEndpoint}" MinHeight="18"
+                               FontFamily="{StaticResource CaptureMonospace}" FontSize="13" />
+        </StackPanel>
+        <Button Grid.Column="2" x:Name="CopyProxyAddressButton" Content="Copy"
+                VerticalAlignment="Center" Margin="4,0,0,0" Command="{Binding Commands.CopyAddress}"
+                IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}"
+                AutomationProperties.Name="Copy proxy URL" ToolTip.Tip="Copy proxy URL" />
+      </Grid>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button x:Name="RecordingButton" Width="156" VerticalAlignment="Center"
                 Command="{Binding Commands.ToggleRecording}"
-                IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <Button x:Name="TestCaptureButton" Content="Test capture"
-                Command="{Binding Commands.TestCapture}"
-                IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
-      </StackPanel>
+                IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}"
+                AutomationProperties.Name="{Binding RecordingActionText}" ToolTip.Tip="{Binding RecordingText}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Classes="recording-action" Classes.paused="{Binding !IsRecording}"
+                      Width="10" Height="10" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding RecordingActionText}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
 
-      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <Button x:Name="InspectionSettingsButton" Content="{Binding Inspection.ToolbarText}"
-                Command="{Binding Commands.OpenSettings}" ToolTip.Tip="{Binding Inspection.StatusText}"
-                AutomationProperties.HelpText="Open HTTPS inspection settings" />
-        <Button x:Name="DismissInspectionButton" Content="Not now" IsVisible="{Binding Inspection.ShowSetupOffer}"
-                Command="{Binding Inspection.DismissSetupCommand}" />
+        <!-- Keep the group width stable when the optional dismiss action appears. -->
+        <Grid Width="164" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+          <Button x:Name="InspectionSettingsButton" Content="{Binding Inspection.ToolbarText}" HorizontalAlignment="Stretch"
+                  Command="{Binding Commands.OpenSettings}" ToolTip.Tip="{Binding Inspection.StatusText}"
+                  AutomationProperties.HelpText="Open HTTPS inspection settings" />
+          <Button Grid.Column="1" x:Name="DismissInspectionButton" Content="×" Width="28" FontSize="16"
+                  Padding="0,2,0,0" Margin="6,0,0,0" VerticalAlignment="Stretch"
+                  AutomationProperties.Name="Dismiss HTTPS setup suggestion" ToolTip.Tip="Not now"
+                  IsVisible="{Binding Inspection.ShowSetupOffer}" Command="{Binding Inspection.DismissSetupCommand}" />
+        </Grid>
       </StackPanel>
-    </WrapPanel>
+    </Grid>
   </Border>
 </UserControl>

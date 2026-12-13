@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
@@ -61,10 +62,35 @@ public sealed class HttpCaptureTests
 
         try
         {
+            window.UpdateLayout();
+            var toolbar = DesktopTests.Find<Grid>(window, "ToolbarLayout");
+            var recordingButton = DesktopTests.Find<Button>(window, "RecordingButton");
+            var inspectionButton = DesktopTests.Find<Button>(window, "InspectionSettingsButton");
+            var toolbarHeightBeforeListening = toolbar.Bounds.Height;
+            var recordingPositionBeforeListening = recordingButton.TranslatePoint(default, window);
+            var inspectionPositionBeforeListening = inspectionButton.TranslatePoint(default, window);
+
             await WaitUntilAsync(() => captures.ProxyAddress is not null || captures.ListeningText.StartsWith("Stopped", StringComparison.Ordinal), cancellationToken);
             var proxyAddress = new Uri(captures.ProxyAddress ?? throw new InvalidOperationException(captures.ListeningText));
+            await WaitUntilAsync(() => captures.Inspection.ShowSetupOffer, cancellationToken);
+            window.UpdateLayout();
+            await Assert.That(toolbar.Bounds.Height).IsEqualTo(toolbarHeightBeforeListening);
+            await Assert.That(recordingButton.TranslatePoint(default, window)).IsEqualTo(recordingPositionBeforeListening);
+            await Assert.That(inspectionButton.TranslatePoint(default, window)).IsEqualTo(inspectionPositionBeforeListening);
             await Assert.That(captures.IsRecording).IsTrue();
             await Assert.That(captures.Inspection.StatusText).StartsWith("Off");
+            var summary = DesktopTests.Find<TextBlock>(window, "RequestSummary");
+            await Assert.That(summary.IsEffectivelyVisible).IsTrue();
+            await Assert.That(summary.Text).IsEqualTo("0 requests");
+            var copyAddress = DesktopTests.Find<Button>(window, "CopyProxyAddressButton");
+            await Assert.That(recordingButton.TranslatePoint(default, window)!.Value.X)
+                .IsGreaterThan(copyAddress.TranslatePoint(default, window)!.Value.X + copyAddress.Bounds.Width);
+            var endpoint = $"127.0.0.1:{proxyAddress.Port}";
+            await Assert.That(DesktopTests.Find<SelectableTextBlock>(window, "ProxyEndpointLabel").Text).IsEqualTo(endpoint);
+            DesktopTests.Click(window, "CopyProxyAddressButton");
+            var proxyUrl = $"http://{endpoint}";
+            await WaitUntilAsync(() => captures.Notice == $"Copied {proxyUrl}.", cancellationToken);
+            await Assert.That(await window.Clipboard!.TryGetTextAsync()).IsEqualTo(proxyUrl);
 
             using var handler = new SocketsHttpHandler { Proxy = new WebProxy(proxyAddress, BypassOnLocal: false) };
             using var client = new HttpClient(handler, disposeHandler: false);
@@ -124,6 +150,7 @@ public sealed class HttpCaptureTests
             var filter = DesktopTests.Find<TextBox>(window, "FilterBox");
             filter.Text = "no-such-capture";
             await Assert.That(captures.Requests.Count).IsEqualTo(0);
+            await Assert.That(summary.Text).StartsWith("0 of 1 requests");
             filter.Text = "sample";
             await Assert.That(captures.Requests.Count).IsEqualTo(1);
             if (OperatingSystem.IsWindows())
@@ -141,8 +168,20 @@ public sealed class HttpCaptureTests
             await Assert.That(captures.Requests.Single()).IsEqualTo(requestRow);
             filter.Text = string.Empty;
 
+            var workspace = DesktopTests.Find<TabControl>(window, "WorkspaceTabs");
+            var settingsTab = DesktopTests.Find<TabItem>(workspace, "SettingsTab");
+            var captureTab = DesktopTests.Find<TabItem>(workspace, "CaptureTab");
+            void RunTestCapture()
+            {
+                workspace.SelectedItem = settingsTab;
+                window.UpdateLayout();
+                DesktopTests.Click(settingsTab, "TestCaptureButton");
+                workspace.SelectedItem = captureTab;
+                window.UpdateLayout();
+            }
+
             var sampleUrl = TestCapture.SampleUrl(captures.SamplePort!.Value).AbsoluteUri;
-            DesktopTests.Click(window, "TestCaptureButton");
+            RunTestCapture();
             await WaitUntilAsync(
                 () => captures.Requests.Any(item => item.Url == sampleUrl && item.Capture.State == CaptureState.Completed),
                 cancellationToken);
@@ -168,10 +207,9 @@ public sealed class HttpCaptureTests
             }
 
             DesktopTests.Click(window, "InspectionSettingsButton");
-            var workspace = DesktopTests.Find<TabControl>(window, "WorkspaceTabs");
-            var settingsTab = DesktopTests.Find<TabItem>(workspace, "SettingsTab");
             await WaitUntilAsync(() => ReferenceEquals(workspace.SelectedItem, settingsTab), cancellationToken);
-            workspace.SelectedItem = DesktopTests.Find<TabItem>(workspace, "CaptureTab");
+            await Assert.That(summary.IsEffectivelyVisible).IsTrue();
+            workspace.SelectedItem = captureTab;
             window.UpdateLayout();
             await Assert.That(ReferenceEquals(list.SelectedItem, selected)).IsTrue();
             await Assert.That((inspectorTabs.SelectedItem as TabItem)?.Name).IsEqualTo("InspectorBodyTab");
@@ -183,6 +221,11 @@ public sealed class HttpCaptureTests
             var compactPanes = DesktopTests.Find<TabStrip>(window, "CompactPaneSelector");
             await WaitUntilAsync(() => compactPanes.IsEffectivelyVisible && !responseJson.IsEffectivelyVisible, cancellationToken);
             await Assert.That(list.IsEffectivelyVisible).IsTrue();
+            var compactCopyPosition = copyAddress.TranslatePoint(default, window)!.Value;
+            var compactRecordingPosition = recordingButton.TranslatePoint(default, window)!.Value;
+            await Assert.That(compactRecordingPosition.Y).IsEqualTo(compactCopyPosition.Y);
+            await Assert.That(compactRecordingPosition.X).IsGreaterThan(compactCopyPosition.X + copyAddress.Bounds.Width);
+            await Assert.That(toolbar.Bounds.Height).IsEqualTo(toolbarHeightBeforeListening);
             // Enter opens the selected request in the inspector; the find key goes back to the filter.
             list.ContainerFromItem(selected)!.Focus();
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
@@ -191,6 +234,18 @@ public sealed class HttpCaptureTests
             await Assert.That(compactPanes.SelectedIndex).IsEqualTo(1);
             var inspectorPane = DesktopTests.Find<Control>(window, "CaptureInspectorPane");
             await Assert.That(inspectorPane.Bounds.Width).IsGreaterThan(window.ClientSize.Width / 2);
+
+            inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorRawTab");
+            window.UpdateLayout();
+            var rawViewport = DesktopTests.Find<ScrollViewer>(inspectorTabs, "RawViewport");
+            var rawResponse = DesktopTests.Find<PayloadEditor>(rawViewport, "ResponseRaw");
+            await Assert.That(rawViewport.Extent.Height).IsGreaterThan(rawViewport.Viewport.Height);
+            rawViewport.ScrollToEnd();
+            window.UpdateLayout();
+            await Assert.That(rawResponse.TranslatePoint(default, rawViewport)!.Value.Y).IsLessThan(rawViewport.Viewport.Height);
+            inspectorTabs.SelectedItem = bodyTab;
+            window.UpdateLayout();
+
             window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
             window.UpdateLayout();
             await WaitUntilAsync(() => list.IsEffectivelyVisible && filter.IsFocused, cancellationToken);
@@ -209,7 +264,7 @@ public sealed class HttpCaptureTests
 
             DesktopTests.Click(window, "RecordingButton");
             await WaitUntilAsync(() => captures.IsRecording, cancellationToken);
-            DesktopTests.Click(window, "TestCaptureButton");
+            RunTestCapture();
             await WaitUntilAsync(
                 () => captures.Requests.Any(item => item.Url == sampleUrl &&
                     !idsBeforePause.Contains(item.Capture.Id) && item.Capture.State == CaptureState.Completed),
@@ -245,7 +300,7 @@ public sealed class HttpCaptureTests
                 await Assert.That(splitter.IsEffectivelyVisible).IsTrue();
                 var heightBefore = formatted.Bounds.Height;
                 splitter.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragStartedEvent, Vector = default });
-                splitter.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragDeltaEvent, Vector = new Avalonia.Vector(0, -20) });
+                splitter.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragDeltaEvent, Vector = new Vector(0, -20) });
                 splitter.RaiseEvent(new VectorEventArgs { RoutedEvent = Thumb.DragCompletedEvent, Vector = default });
                 window.UpdateLayout();
                 await Assert.That(formatted.Bounds.Height).IsEqualTo(heightBefore - 20).Within(1);

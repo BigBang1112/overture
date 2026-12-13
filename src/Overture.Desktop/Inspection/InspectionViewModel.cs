@@ -109,9 +109,9 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     public string ToolbarText => (_isAvailable, _isEnabled, _isTrusted) switch
     {
         (false, _, _) => "HTTPS unavailable",
-        (_, false, _) when ShowSetupOffer => "Set up HTTPS · tunneled",
+        (_, false, _) when ShowSetupOffer => "Set up HTTPS",
         (_, false, _) => "HTTPS: Tunneled",
-        (_, _, false) => "HTTPS: On · untrusted",
+        (_, _, false) => "HTTPS: Untrusted",
         _ => "HTTPS: Inspecting"
     };
 

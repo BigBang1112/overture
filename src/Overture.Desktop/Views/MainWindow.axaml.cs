@@ -351,13 +351,14 @@ public sealed partial class MainWindow : Window
 
     private async Task CopyProxyAddressAsync()
     {
-        if (_captures.ProxyAddress is not { } address || Clipboard is not { } clipboard)
+        if (_captures.ProxyAddress is null || Clipboard is not { } clipboard)
         {
             return;
         }
 
-        await clipboard.SetTextAsync(address);
-        _captures.Notice = $"Copied {address}.";
+        var url = $"{Uri.UriSchemeHttp}://{_captures.ProxyEndpoint}";
+        await clipboard.SetTextAsync(url);
+        _captures.Notice = $"Copied {url}.";
     }
 
     /// <summary>The selected requests, or the one in the inspector when the list reports no selection.</summary>

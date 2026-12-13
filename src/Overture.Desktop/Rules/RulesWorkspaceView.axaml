@@ -5,15 +5,22 @@
              x:Class="Overture.Desktop.Rules.RulesWorkspaceView"
              x:DataType="rules:RulesViewModel">
   <Grid RowDefinitions="Auto,*,Auto" Margin="12,10,12,12">
-    <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,0,0,12">
-      <CheckBox x:Name="RunRulesBox" Content="Run rules" IsChecked="{Binding IsEnabled}"
-                AutomationProperties.HelpText="When on, the proxy runs the saved script for every request and response." />
-      <Button Grid.Column="1" x:Name="SaveRulesButton" Content="Save" Margin="16,0,0,0"
-              Command="{Binding SaveCommand}" />
-      <TextBlock Grid.Column="2" x:Name="RulesStatus" Text="{Binding StatusText}" Margin="16,0,0,0"
-                 VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
-                 Classes.muted="{Binding !HasStatusError}" Classes.emphasis="{Binding HasStatusError}" />
-    </Grid>
+    <Border Classes="workspace-panel workspace-toolbar" Margin="0,0,0,12">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+        <CheckBox x:Name="RunRulesBox" Content="Run rules" IsChecked="{Binding IsEnabled}"
+                  Margin="4,0,0,0" VerticalAlignment="Center"
+                  AutomationProperties.HelpText="When on, the proxy runs the saved script for every request and response." />
+        <Border Grid.Column="1" BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1,0,0,0"
+                Padding="12,4,0,2" VerticalAlignment="Center">
+          <TextBlock x:Name="RulesStatus" Text="{Binding StatusText}" FontSize="14"
+                     Classes="rules-status" Classes.muted="{Binding !HasStatusError}"
+                     Classes.emphasis="{Binding HasStatusError}" Classes.error="{Binding HasStatusError}"
+                     TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+        <Button Grid.Column="2" x:Name="SaveRulesButton" Content="Save" Command="{Binding SaveCommand}"
+                MinWidth="72" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
 
     <Border Grid.Row="1" Classes="workspace-panel" ClipToBounds="True">
       <DockPanel>
