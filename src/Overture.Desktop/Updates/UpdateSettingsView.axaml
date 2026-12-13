@@ -7,7 +7,7 @@
     <StackPanel Spacing="8">
       <TextBlock Classes="pane-title" Text="Updates" />
       <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding CanUpdate}"
-                 Text="Overture looks for new releases on GitHub and downloads them in the background. A downloaded update installs when you quit Overture." />
+                 Text="Overture checks GitHub for new releases, downloads them in the background, and installs them when you quit." />
       <TextBlock x:Name="UpdateStatusText" Text="{Binding StatusText}" TextWrapping="Wrap"
                  AutomationProperties.LiveSetting="Polite" />
       <StackPanel Spacing="8" IsVisible="{Binding CanUpdate}">

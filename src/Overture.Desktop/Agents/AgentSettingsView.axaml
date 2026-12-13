@@ -7,7 +7,7 @@
     <StackPanel Spacing="8">
       <TextBlock Classes="pane-title" Text="Agents" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="AI agents can read captures through Overture's MCP helper. Choose what they can see; a change applies to their next request." />
+                 Text="Choose what AI agents can see through Overture's MCP helper." />
       <StackPanel Spacing="2">
         <RadioButton x:Name="AgentAccessNone" IsChecked="{Binding IsNone}"
                      Content="Nothing" />
@@ -26,7 +26,7 @@
         </ComboBox>
       </StackPanel>
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Share requests from the request list's menu or the inspector's Share button. Agents always get the redacted version: values of credentials, cookies, and secret-like fields are replaced. Redaction covers known names and formats, not every secret." />
+                 Text="Agents always get the redacted version. Redaction covers known secret names and formats, not every secret." />
       <CheckBox x:Name="AgentControlBox" IsChecked="{Binding AgentControl}"
                 Content="Allow agents to pause and resume recording and to select requests they can see" />
 
@@ -37,7 +37,7 @@
                      Text="This build doesn't include the overture helper that agents connect with." />
           <StackPanel Spacing="7" IsVisible="{Binding HasHelper}">
             <TextBlock TextWrapping="Wrap"
-                       Text="Agents start the overture helper themselves while Overture is running. For Claude Code, run:" />
+                       Text="For Claude Code, run:" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <SelectableTextBlock x:Name="ClaudeCodeSetupText" Text="{Binding ClaudeCodeSetup}" TextWrapping="Wrap"
                                    FontFamily="{StaticResource CaptureMonospace}" FontSize="13" VerticalAlignment="Center" />

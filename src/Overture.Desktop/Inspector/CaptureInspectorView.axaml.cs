@@ -91,8 +91,8 @@ public sealed partial class CaptureInspectorView : UserControl
     }
 
     /// <summary>
-    /// Splits the Body and Hex tabs between the sides that have something to show, so a short message such as "The
-    /// request has no body." takes only the room it needs.
+    /// Splits the Body and Hex tabs between the sides that have something to show, so a short message such as "No
+    /// body." takes only the room it needs.
     /// </summary>
     private void SizeRows()
     {

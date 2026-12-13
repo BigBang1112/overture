@@ -13,7 +13,7 @@
       <Border Classes="workspace-panel" Padding="16">
         <StackPanel Spacing="8">
           <TextBlock Classes="pane-title" Text="Proxy connection" />
-          <TextBlock Classes="muted" Text="Changing the port restarts the proxy and keeps your captures. Update your clients to use the new address."
+          <TextBlock Classes="muted" Text="Changing the port restarts the proxy. Captures are kept."
                      TextWrapping="Wrap" />
           <TextBlock Text="Proxy port" />
           <StackPanel Orientation="Horizontal" Spacing="8">

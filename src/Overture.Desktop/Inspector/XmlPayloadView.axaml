@@ -3,7 +3,6 @@
              xmlns:inspector="using:Overture.Desktop.Inspector"
              x:Class="Overture.Desktop.Inspector.XmlPayloadView"
              x:DataType="inspector:XmlBodyPreview">
-  <!-- Code-behind gives trailing data its own panel only when there is some. -->
   <Grid x:Name="XmlLayout" RowDefinitions="2*,Auto,Auto" RowSpacing="6">
     <inspector:PayloadEditor x:Name="FormattedXml" Payload="{Binding Formatted}"
                              AutomationProperties.Name="Formatted XML" />

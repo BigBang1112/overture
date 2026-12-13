@@ -11,7 +11,7 @@
         Foreground="{DynamicResource CaptureText}">
   <StackPanel Margin="24,20" Spacing="8" MaxWidth="420">
     <TextBlock Classes="section-title" Text="Save changes to the rules script?" TextWrapping="Wrap" />
-    <TextBlock Text="rules.csx has edits that are not saved. If you close without saving, they are lost."
+    <TextBlock Text="If you close without saving, your changes are lost."
                TextWrapping="Wrap" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
       <Button x:Name="SaveAndCloseButton" Content="Save" IsDefault="True" MinWidth="80"

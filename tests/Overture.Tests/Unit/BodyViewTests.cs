@@ -34,7 +34,7 @@ public sealed class BodyViewTests
 
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Text);
-        await Assert.That(view.Note).IsEqualTo("The body isn't valid JSON, so it's shown as text.");
+        await Assert.That(view.Note).IsEqualTo("Not valid JSON.");
     }
 
     [Test]
@@ -80,7 +80,7 @@ public sealed class BodyViewTests
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Hex);
         await Assert.That(view.Hex!.Body).IsEqualTo(body);
-        await Assert.That(view.Note).StartsWith("Binary body (application/octet-stream)");
+        await Assert.That(view.Note).IsNull();
     }
 
     [Test]
@@ -94,7 +94,7 @@ public sealed class BodyViewTests
 
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Message);
-        await Assert.That(view.Note).IsEqualTo("The request has no body.");
+        await Assert.That(view.Note).IsEqualTo("No body.");
         await Assert.That(view.FillsSpace).IsFalse();
     }
 
@@ -109,7 +109,7 @@ public sealed class BodyViewTests
         var view = BodyView.Choose("response", body, preview, image: null, loading: false);
 
         // Assert
-        await Assert.That(view.Note).IsEqualTo("The response body is empty.");
+        await Assert.That(view.Note).IsEqualTo("Empty body.");
     }
 
     [Test]
@@ -123,7 +123,7 @@ public sealed class BodyViewTests
 
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Message);
-        await Assert.That(view.Note).IsEqualTo("Loading the body…");
+        await Assert.That(view.Note).IsEqualTo("Loading…");
     }
 
     [Test]

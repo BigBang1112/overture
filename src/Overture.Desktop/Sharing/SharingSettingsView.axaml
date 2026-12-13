@@ -7,13 +7,13 @@
     <StackPanel Spacing="8">
       <TextBlock Classes="pane-title" Text="Redaction" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="The redacted summary in the Copy menu replaces the values of credential headers, cookies, URL user info, query, form, and JSON fields with secret-like names, and values shaped like known tokens and keys. Add other names your services use for secrets." />
+                 Text="Redaction replaces credentials, cookies, and values with secret-like names or token shapes. Add other names your services use for secrets." />
       <TextBox x:Name="RedactedNamesBox" Text="{Binding RedactedNamesText}" AcceptsReturn="True" MinHeight="64"
                PlaceholderText="One per line, such as X-Tenant or customer_id"
                FontFamily="{StaticResource CaptureMonospace}"
                AutomationProperties.Name="More names to redact" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Names match without regard to case, hyphens, or underscores. The built-in names always apply." />
+                 Text="Matching ignores case, hyphens, and underscores." />
       <Button x:Name="SaveRedactedNamesButton" Content="Save names" Command="{Binding SaveCommand}" />
       <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                  IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />

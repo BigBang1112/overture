@@ -36,17 +36,17 @@ internal sealed record BodyView(
     {
         if (body is null)
         {
-            return Message($"The {side} has no body.");
+            return Message("No body.");
         }
 
         if (body.Length == 0)
         {
-            return Message(body.IsComplete ? $"The {side} body is empty." : "Waiting for the body.");
+            return Message(body.IsComplete ? "Empty body." : "Waiting for the body.");
         }
 
         if (loading)
         {
-            return Message("Loading the body…");
+            return Message("Loading…");
         }
 
         if (preview.Json is { } json)
@@ -69,10 +69,11 @@ internal sealed record BodyView(
             return new BodyView(BodyViewKind.Text, Join(preview.Note, WhyText(preview, body)), Text: text);
         }
 
-        // Binary, too large to show as text yet, or in an encoding Overture can't decode.
+        // Binary, too large to show as text yet, or in an encoding Overture can't decode. Hex needs no note saying a
+        // binary body isn't text, only whether its bytes are all there.
         var hex = new HexBodyPreview(body);
         return hex.HasBytes
-            ? new BodyView(BodyViewKind.Hex, preview.Note, Hex: hex)
+            ? new BodyView(BodyViewKind.Hex, preview.IsBinary ? hex.Note : preview.Note, Hex: hex)
             : Message(preview.Note ?? hex.Note ?? "Overture couldn't read this body.");
     }
 
@@ -81,16 +82,12 @@ internal sealed record BodyView(
         var incomplete = body is { IsComplete: false } or { StorageFailed: true };
         if (preview.Xml is not null)
         {
-            return incomplete
-                ? "The XML isn't complete yet, so it's shown as text."
-                : "The XML couldn't be formatted, so it's shown as text.";
+            return incomplete ? "Incomplete XML." : "Not valid XML.";
         }
 
         if (preview.LooksLikeJson)
         {
-            return incomplete
-                ? "The JSON isn't complete yet, so it's shown as text."
-                : "The body isn't valid JSON, so it's shown as text.";
+            return incomplete ? "Incomplete JSON." : "Not valid JSON.";
         }
 
         return null;

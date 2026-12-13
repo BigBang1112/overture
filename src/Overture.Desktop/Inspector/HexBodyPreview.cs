@@ -11,11 +11,11 @@ internal sealed class HexBodyPreview(CapturedBody? body)
 
     public string? Note { get; } = body switch
     {
-        null => "No body was captured.",
+        null => "No body.",
         { StorageFailed: true } => "Overture couldn't write all of this body to disk, so part of it is missing.",
-        { Length: 0, IsComplete: true } => "The body is empty.",
-        { Length: 0 } => "Waiting for body bytes.",
-        { IsComplete: false } => $"The body is still transferring; this is the {BodyFormatter.FormatSize(body.Length)} received so far.",
+        { Length: 0, IsComplete: true } => "Empty body.",
+        { Length: 0 } => "Waiting for the body.",
+        { IsComplete: false } => $"Still transferring; {BodyFormatter.FormatSize(body.Length)} so far.",
         _ => null
     };
 }

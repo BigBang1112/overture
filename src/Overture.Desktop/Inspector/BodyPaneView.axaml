@@ -11,7 +11,6 @@
     <Panel Grid.Row="1" IsVisible="{Binding ShowsXml}">
       <inspector:XmlPayloadView x:Name="BodyXml" DataContext="{Binding Xml}" />
     </Panel>
-    <!-- Large images shrink to fit; small ones keep their size, so pixels stay sharp. -->
     <Image Grid.Row="1" x:Name="BodyImage" Source="{Binding Image.Bitmap, FallbackValue={x:Null}}"
            IsVisible="{Binding ShowsImage}" Stretch="Uniform" StretchDirection="DownOnly"
            HorizontalAlignment="Left" VerticalAlignment="Top"

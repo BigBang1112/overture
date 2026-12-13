@@ -35,7 +35,6 @@
     <Setter Property="Padding" Value="8,0" />
   </Style>
 
-  <!-- Resolved dynamically, so the colors follow the theme when it changes. -->
   <Style Selector="TextBlock.problem-severity">
     <Setter Property="Foreground" Value="{DynamicResource RulesWarning}" />
   </Style>

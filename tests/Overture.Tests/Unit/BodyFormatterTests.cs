@@ -27,7 +27,7 @@ public sealed class BodyFormatterTests
         // Assert
         await Assert.That(preview.Json)
             .IsEqualTo("{\n  \"name\": \"Příliš\",\n  \"items\": [\n    1,\n    2\n  ]\n}".ReplaceLineEndings());
-        await Assert.That(preview.Note).IsEqualTo("Decoded from gzip.");
+        await Assert.That(preview.Note).IsNull();
     }
 
     [Test]
@@ -42,7 +42,7 @@ public sealed class BodyFormatterTests
         var preview = BodyFormatter.Format(body, text[..40], headers);
 
         // Assert
-        await Assert.That(preview.Note).IsEqualTo("The body is still transferring; this is the 40 B received so far.");
+        await Assert.That(preview.Note).IsEqualTo("Still transferring; 40 B so far.");
         await Assert.That(preview.Json).IsNull();
         await Assert.That(preview.LooksLikeJson).IsTrue();
     }
@@ -91,46 +91,14 @@ public sealed class BodyFormatterTests
         // Assert
         await Assert.That(preview.IsDeferred).IsTrue();
         await Assert.That(preview.Text).IsNull();
-        await Assert.That(preview.Note).StartsWith("The body is 64 MB.");
-    }
-
-    [Test]
-    public async Task BreakLongLines_LineOverDisplayLength_BreaksOnlyThatLine()
-    {
-        // Arrange
-        var longLine = new string('x', BodyFormatter.DisplayLineLength + 10);
-        var text = "short\n" + longLine + "\nend";
-
-        // Act
-        var display = BodyFormatter.BreakLongLines(text, out var broke);
-
-        // Assert
-        await Assert.That(broke).IsTrue();
-        await Assert.That(display.Split('\n').Select(line => line.Length))
-            .IsEquivalentTo(new[] { 5, BodyFormatter.DisplayLineLength, 10, 3 });
-        await Assert.That(display.Replace("\n", string.Empty, StringComparison.Ordinal))
-            .IsEqualTo(text.Replace("\n", string.Empty, StringComparison.Ordinal));
-    }
-
-    [Test]
-    public async Task BreakLongLines_ShortLines_ReturnsTheSameText()
-    {
-        // Arrange
-        const string text = "a\nb\nc";
-
-        // Act
-        var display = BodyFormatter.BreakLongLines(text, out var broke);
-
-        // Assert
-        await Assert.That(broke).IsFalse();
-        await Assert.That(ReferenceEquals(display, text)).IsTrue();
+        await Assert.That(preview.Note).IsEqualTo("Large body (64 MB), not shown as text.");
     }
 
     [Test]
     public async Task Decode_GzippedTextWithLongLine_ReturnsWholeTextWithoutBreakingLines()
     {
         // Arrange
-        var text = new string('x', BodyFormatter.DisplayLineLength * 2);
+        var text = new string('x', DisplayText.MaxLineLength * 2);
         var compressed = Gzip(Encoding.UTF8.GetBytes(text));
         var body = new CapturedBody(compressed.Length, IsComplete: true);
         CapturedHeader[] headers = [new("Content-Type", "text/plain"), new("Content-Encoding", "gzip")];

@@ -12,7 +12,7 @@ namespace Overture.Desktop.Inspector;
 /// </summary>
 internal sealed class InspectorViewModel : INotifyPropertyChanged
 {
-    private const string LoadingNote = "Loading the body…";
+    private const string LoadingNote = "Loading…";
     private readonly CapturedExchange _capture;
     private readonly ILogger _logger;
     private CancellationToken _cancellation;
@@ -371,11 +371,17 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         {
             CaptureState.InProgress => capture.Kind == CaptureKind.Tunnel && capture.StatusCode == 200 ? "open" : "in progress",
             CaptureState.Failed => "failed",
-            _ => capture.Kind == CaptureKind.Tunnel ? "closed" : "completed"
+            _ => capture.Kind == CaptureKind.Tunnel ? "closed" : null
         };
 
-        return capture.StatusCode is not null
-            ? $"{StatusLine(capture)["HTTP/1.1 ".Length..]} ({state})"
-            : char.ToUpper(state[0], CultureInfo.CurrentCulture) + state[1..];
+        if (capture.StatusCode is null)
+        {
+            state ??= "completed";
+            return char.ToUpper(state[0], CultureInfo.CurrentCulture) + state[1..];
+        }
+
+        // A finished request needs no state after its status.
+        var status = StatusLine(capture)["HTTP/1.1 ".Length..];
+        return state is null ? status : $"{status} ({state})";
     }
 }

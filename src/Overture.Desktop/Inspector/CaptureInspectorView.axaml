@@ -18,10 +18,9 @@
         <TextBlock Classes="pane-title" Text="Inspector" VerticalAlignment="Center" />
         <Button Grid.Column="1" x:Name="ShareCaptureButton" Content="Share" IsEnabled="{Binding HasInspector}"
                 Command="{Binding Commands.Share}"
-                ToolTip.Tip="Let agents read the selected requests, redacted, in the detail you choose"
+                ToolTip.Tip="Share with agents"
                 AutomationProperties.HelpText="Opens a dialog to share the selected requests with agents." />
         <Button Grid.Column="2" x:Name="CopyCaptureButton" Content="Copy" IsEnabled="{Binding HasInspector}"
-                ToolTip.Tip="Copy this request as raw HTTP or cURL, or as a redacted summary to share"
                 AutomationProperties.HelpText="Opens the Copy menu for the selected request.">
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -40,7 +39,7 @@
       </Grid>
       <TextBlock Grid.Row="1" IsVisible="{Binding !HasInspector}" Classes="muted"
                  HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                 Margin="20" TextWrapping="Wrap" Text="Select a request to see it and its response." />
+                 Margin="20" TextWrapping="Wrap" Text="Select a request." />
 
       <Panel Grid.Row="1" IsVisible="{Binding HasInspector}">
         <Grid x:Name="InspectorDetails" RowDefinitions="Auto,*" DataContext="{Binding Inspector}"
@@ -77,7 +76,6 @@
               </ScrollViewer>
             </TabItem>
             <TabItem x:Name="InspectorBodyTab" Header="Body">
-              <!-- Code-behind gives the space to whichever sides have a body to show. -->
               <Grid x:Name="BodyLayout" RowDefinitions="Auto,Auto,*,Auto,*" RowSpacing="6">
                 <Button Content="Show large bodies as text" Command="{Binding ShowLargeBodiesCommand}"
                         IsVisible="{Binding HasDeferredBodies}" Margin="0,0,0,4"
@@ -107,12 +105,11 @@
                                          AutomationProperties.Name="Raw response" />
               </Grid>
             </TabItem>
-            <TabItem x:Name="InspectorRulesTab" Header="Rules"
-                     ToolTip.Tip="What your rules script changed in this exchange.">
+            <TabItem x:Name="InspectorRulesTab" Header="Rules">
               <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
                   <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !HasRuleTraces}"
-                             Text="No rules ran for this exchange. Write and turn on rules in the Rules workspace." />
+                             Text="No rules ran for this request." />
                   <ItemsControl x:Name="RuleTraces" ItemsSource="{Binding RuleTraces}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="inspector:RuleTrace">
@@ -140,7 +137,6 @@
               </ScrollViewer>
             </TabItem>
             <TabItem x:Name="InspectorHexTab" Header="Hex" ToolTip.Tip="Captured bytes, before content decoding.">
-              <!-- Code-behind gives the space to whichever sides have bytes to show. -->
               <Grid x:Name="HexLayout" RowDefinitions="Auto,*,Auto,*" RowSpacing="6">
                 <TextBlock Classes="section-title" Text="Request" />
                 <inspector:HexBodyView Grid.Row="1" x:Name="RequestHexPreview" DataContext="{Binding RequestHex}" />

@@ -20,7 +20,6 @@
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Classes="pane-title" Text="Requests" VerticalAlignment="Center" />
           <Button Grid.Column="1" x:Name="ClearRequestsButton" Content="Clear" IsEnabled="{Binding HasRequests}"
-                  ToolTip.Tip="Remove all requests from the list. Recording continues."
                   AutomationProperties.HelpText="Removes all requests from the list. Recording continues." />
         </Grid>
         <TextBox x:Name="FilterBox" Classes="clearButton" Text="{Binding FilterText}"
@@ -89,7 +88,6 @@
                 <TextBlock Text="{Binding Method}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MethodTip}"
                            MaxWidth="{Binding $parent[capture:RequestListView].MethodWidth}" />
                 <Grid Grid.Column="1" ColumnDefinitions="Auto,*">
-                  <!-- Marks a request shared with agents; the tip says in how much detail. -->
                   <TextBlock Classes="shared-marker" Text="◆" IsVisible="{Binding IsShared}" Margin="0,0,6,0"
                              ToolTip.Tip="{Binding SharedTip}" AutomationProperties.Name="{Binding SharedTip}" />
                   <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
@@ -111,8 +109,7 @@
                  Classes="muted" Text="{Binding EmptyText}" />
       <Border Grid.Row="2" Classes="jump-latest" IsVisible="{Binding #JumpToLatestButton.IsVisible}"
               HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14">
-        <Button x:Name="JumpToLatestButton" Classes="accent jump-latest" IsVisible="False"
-                ToolTip.Tip="Scroll to the newest request and keep following new ones" />
+        <Button x:Name="JumpToLatestButton" Classes="accent jump-latest" IsVisible="False" />
       </Border>
       <Border Grid.Row="3" Padding="12,6" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,1,0,0"
               IsVisible="{Binding HasRequests}">

@@ -28,7 +28,7 @@
              ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
              AutomationProperties.Name="What agents get" />
     <TextBlock Grid.Row="5" Classes="muted" TextWrapping="Wrap"
-               Text="Agents get the redacted version. Redaction covers known secret names and formats, not every secret. You can stop sharing from the request list." />
+               Text="Agents get the redacted version. Redaction covers known secret names and formats, not every secret." />
     <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
       <Button x:Name="ConfirmShareButton" Content="Share" IsDefault="True" MinWidth="80"
               HorizontalContentAlignment="Center" />

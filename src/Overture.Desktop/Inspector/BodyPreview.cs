@@ -7,5 +7,12 @@ namespace Overture.Desktop.Inspector;
 /// <param name="LooksLikeJson">Whether the body claims or appears to be JSON.</param>
 /// <param name="Xml">The body as XML, when it is XML.</param>
 /// <param name="IsDeferred">Whether the body is too large to show as text without being asked.</param>
+/// <param name="IsBinary">Whether the body isn't text.</param>
 internal sealed record BodyPreview(
-    string? Text, string? Json, string? Note, bool LooksLikeJson, XmlBodyPreview? Xml = null, bool IsDeferred = false);
+    string? Text,
+    string? Json,
+    string? Note,
+    bool LooksLikeJson,
+    XmlBodyPreview? Xml = null,
+    bool IsDeferred = false,
+    bool IsBinary = false);

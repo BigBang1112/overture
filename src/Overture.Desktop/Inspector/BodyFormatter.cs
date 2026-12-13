@@ -17,11 +17,6 @@ internal static class BodyFormatter
     /// </summary>
     public const long AutomaticTextLimit = 64L * 1024 * 1024;
 
-    /// <summary>
-    /// Text views stay responsive only with lines of moderate length, so longer lines are broken up for display.
-    /// </summary>
-    public const int DisplayLineLength = 16 * 1024;
-
     private static readonly JsonWriterOptions IndentedJson = new()
     {
         Indented = true,
@@ -41,7 +36,7 @@ internal static class BodyFormatter
 
         if (body.Length > AutomaticTextLimit && !force)
         {
-            return Deferred($"The body is {FormatSize(body.Length)}.");
+            return Deferred($"Large body ({FormatSize(body.Length)}), not shown as text.");
         }
 
         var bytes = await ReadAsync(body, cancellationToken);
@@ -70,7 +65,7 @@ internal static class BodyFormatter
         }
         else if (!body.IsComplete)
         {
-            notes.Add($"The body is still transferring; this is the {FormatSize(bytes.Length)} received so far.");
+            notes.Add($"Still transferring; {FormatSize(bytes.Length)} so far.");
         }
 
         var contentEncoding = FindHeader(headers, "Content-Encoding")?.Trim().ToLowerInvariant();
@@ -80,15 +75,14 @@ internal static class BodyFormatter
             switch (outcome)
             {
                 case DecodeOutcome.Unsupported:
-                    notes.Add($"The body uses {contentEncoding} encoding, which Overture can't decode.");
+                    notes.Add($"Overture can't decode {contentEncoding}.");
                     return new BodyPreview(null, null, Join(notes), LooksLikeJson: false);
                 case DecodeOutcome.TooLarge:
-                    return Deferred($"The body decodes from {contentEncoding} to more than {FormatSize(AutomaticTextLimit)}.");
+                    return Deferred($"Decodes to more than {FormatSize(AutomaticTextLimit)}, not shown as text.");
                 case DecodeOutcome.Partial:
-                    notes.Add($"Partly decoded from {contentEncoding}; the rest isn't valid {contentEncoding} data yet.");
+                    notes.Add($"Only partly decoded from {contentEncoding}.");
                     break;
                 default:
-                    notes.Add($"Decoded from {contentEncoding}.");
                     break;
             }
 
@@ -103,25 +97,20 @@ internal static class BodyFormatter
         if (mediaType != "text/html" &&
             XmlBodyFormatter.Inspect(bytes, encoding, declaredXml, hasCharset: contentType?.CharSet is not null) is { } xml)
         {
-            var display = BreakLongLines(xml.RawText, out var brokeRaw);
-            var formatted = xml.Formatted is null ? null : BreakLongLines(xml.Formatted, out _);
-            AddLineNote(notes, brokeRaw);
-            return new BodyPreview(display, null, Join(notes), LooksLikeJson: false, Xml: xml with { Formatted = formatted });
+            return new BodyPreview(xml.RawText, null, Join(notes), LooksLikeJson: false, Xml: xml);
         }
 
         if (!IsText(mediaType, bytes))
         {
             notes.Add($"Binary body ({mediaType ?? "unknown type"}), not shown as text.");
-            return new BodyPreview(null, null, Join(notes), LooksLikeJson: false);
+            return new BodyPreview(null, null, Join(notes), LooksLikeJson: false, IsBinary: true);
         }
 
         var text = encoding.GetString(bytes);
         var looksLikeJson = mediaType?.Contains("json", StringComparison.Ordinal) == true ||
             text.TrimStart() is ['{' or '[', ..];
         var json = looksLikeJson ? TryFormatJson(text) : null;
-        var displayText = BreakLongLines(text, out var broke);
-        AddLineNote(notes, broke);
-        return new BodyPreview(displayText, json is null ? null : BreakLongLines(json, out _), Join(notes), looksLikeJson);
+        return new BodyPreview(text, json, Join(notes), looksLikeJson);
     }
 
     /// <summary>Reads a body from disk and decodes it to text for copying.</summary>
@@ -202,39 +191,6 @@ internal static class BodyFormatter
         return new DecodedBody(GetEncoding(contentType?.CharSet).GetString(bytes), mediaType, note);
     }
 
-    /// <summary>
-    /// Breaks lines longer than <see cref="DisplayLineLength"/> into pieces for display. Returns the same string
-    /// when no line is that long.
-    /// </summary>
-    public static string BreakLongLines(string text, out bool broke)
-    {
-        broke = false;
-        var lineStart = 0;
-        StringBuilder? result = null;
-        var copied = 0;
-        for (var index = 0; index <= text.Length; index++)
-        {
-            if (index < text.Length && text[index] != '\n')
-            {
-                if (index - lineStart < DisplayLineLength)
-                {
-                    continue;
-                }
-
-                result ??= new StringBuilder(text.Length + (text.Length / DisplayLineLength) + 16);
-                result.Append(text, copied, index - copied).Append('\n');
-                copied = index;
-                lineStart = index;
-                broke = true;
-                continue;
-            }
-
-            lineStart = index + 1;
-        }
-
-        return result is null ? text : result.Append(text, copied, text.Length - copied).ToString();
-    }
-
     public static string FormatSize(long bytes)
     {
         return bytes switch
@@ -272,19 +228,7 @@ internal static class BodyFormatter
 
     private static BodyPreview Deferred(string reason)
     {
-        return new BodyPreview(
-            null, null, $"{reason} Large bodies show as text when you ask, because that takes a while.",
-            LooksLikeJson: false, IsDeferred: true);
-    }
-
-    private static void AddLineNote(List<string> notes, bool broke)
-    {
-        if (broke)
-        {
-            notes.Add(string.Create(
-                CultureInfo.CurrentCulture,
-                $"Lines longer than {DisplayLineLength:N0} characters are broken up here so the view stays responsive; the Hex tab shows the exact bytes."));
-        }
+        return new BodyPreview(null, null, reason, LooksLikeJson: false, IsDeferred: true);
     }
 
     private static async Task<byte[]> ReadAsync(CapturedBody body, CancellationToken cancellationToken)
