@@ -238,57 +238,78 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
             fields.Add(new InspectorField("Rules", string.Join("; ", rules)));
         }
 
-        fields.Add(new InspectorField(
-            "Started", capture.StartedAt.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.CurrentCulture)));
-
-        var timings = capture.Timings;
-        if (timings.ConnectMilliseconds is { } connect)
-        {
-            fields.Add(new InspectorField("Connection", $"New connection, opened in {FormatDuration(connect)}"));
-        }
-        else if (timings.ConnectionReused)
-        {
-            fields.Add(new InspectorField("Connection", "Reused an existing connection"));
-        }
-
-        AddTlsFields(fields, capture);
-
-        if (timings.TimeToFirstByteMilliseconds is { } firstByte)
-        {
-            fields.Add(new InspectorField("Time to first byte", FormatDuration(firstByte)));
-        }
-
-        if (timings.DownloadMilliseconds is { } download)
-        {
-            fields.Add(new InspectorField("Download", FormatDuration(download)));
-        }
-
-        fields.Add(new InspectorField(
-            capture.Kind == CaptureKind.Tunnel ? "Open for" : "Total",
-            timings.TotalMilliseconds is { } total ? FormatDuration(total) : "In progress"));
-
-        if (capture.Kind == CaptureKind.Tunnel)
-        {
-            if (capture.BytesSent is { } sent)
-            {
-                fields.Add(new InspectorField("Sent to server", BodyFormatter.FormatSize(sent)));
-            }
-
-            if (capture.BytesReceived is { } received)
-            {
-                fields.Add(new InspectorField("Received from server", BodyFormatter.FormatSize(received)));
-            }
-        }
-        else
-        {
-            AddBodyField(fields, "Request body", capture.RequestBody, request);
-            AddBodyField(fields, "Response body", capture.ResponseBody, response);
-        }
-
         if (capture.DetailsOmitted)
         {
             fields.Add(new InspectorField(
                 "Details", "Headers were left out because they were too large to transfer."));
+        }
+
+        var timing = new List<InspectorField>
+        {
+            new("Started", capture.StartedAt.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.CurrentCulture))
+        };
+
+        var timings = capture.Timings;
+        if (timings.ConnectMilliseconds is { } connect)
+        {
+            timing.Add(new InspectorField("Connection", $"New connection, opened in {FormatDuration(connect)}"));
+        }
+        else if (timings.ConnectionReused)
+        {
+            timing.Add(new InspectorField("Connection", "Reused an existing connection"));
+        }
+
+        if (timings.TlsHandshakeMilliseconds is { } handshake)
+        {
+            timing.Add(new InspectorField("TLS handshake", FormatDuration(handshake)));
+        }
+
+        if (timings.TimeToFirstByteMilliseconds is { } firstByte)
+        {
+            timing.Add(new InspectorField("Time to first byte", FormatDuration(firstByte)));
+        }
+
+        if (timings.DownloadMilliseconds is { } download)
+        {
+            timing.Add(new InspectorField("Download", FormatDuration(download)));
+        }
+
+        timing.Add(new InspectorField(
+            capture.Kind == CaptureKind.Tunnel ? "Open for" : "Total",
+            timings.TotalMilliseconds is { } total ? FormatDuration(total) : "In progress"));
+
+        var sizes = new List<InspectorField>();
+        if (capture.Kind == CaptureKind.Tunnel)
+        {
+            if (capture.BytesSent is { } sent)
+            {
+                sizes.Add(new InspectorField("Sent to server", BodyFormatter.FormatSize(sent)));
+            }
+
+            if (capture.BytesReceived is { } received)
+            {
+                sizes.Add(new InspectorField("Received from server", BodyFormatter.FormatSize(received)));
+            }
+        }
+        else
+        {
+            AddBodyField(sizes, "Request body", capture.RequestBody, request);
+            AddBodyField(sizes, "Response body", capture.ResponseBody, response);
+        }
+
+        return Grouped(fields, timing, TlsFields(capture), sizes);
+    }
+
+    /// <summary>Joins groups of fields, marking where each group after the first begins.</summary>
+    private static List<InspectorField> Grouped(params List<InspectorField>[] groups)
+    {
+        var fields = new List<InspectorField>();
+        foreach (var group in groups)
+        {
+            for (var index = 0; index < group.Count; index++)
+            {
+                fields.Add(index == 0 && fields.Count > 0 ? group[index] with { StartsGroup = true } : group[index]);
+            }
         }
 
         return fields;
@@ -310,8 +331,9 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         return traces;
     }
 
-    private static void AddTlsFields(List<InspectorField> fields, CapturedExchange capture)
+    private static List<InspectorField> TlsFields(CapturedExchange capture)
     {
+        var fields = new List<InspectorField>();
         if (capture.Kind == CaptureKind.Http && capture.IsInspected)
         {
             fields.Add(new InspectorField("HTTPS", "Decrypted by Overture"));
@@ -327,17 +349,14 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
             fields.Add(new InspectorField("Server TLS", DescribeTls(upstream)));
         }
 
-        if (capture.Timings.TlsHandshakeMilliseconds is { } handshake)
-        {
-            fields.Add(new InspectorField("TLS handshake", FormatDuration(handshake)));
-        }
-
         if (capture.ClientTls is not null || capture.UpstreamTls is not null)
         {
             fields.Add(new InspectorField(
                 "Key exchange",
                 "Not reported by the platform, so post-quantum key agreement can't be confirmed."));
         }
+
+        return fields;
     }
 
     private static string DescribeTls(CapturedTls tls)

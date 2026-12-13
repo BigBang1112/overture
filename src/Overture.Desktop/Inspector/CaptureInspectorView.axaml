@@ -16,7 +16,7 @@
         </Border.ContextMenu>
         <Grid ColumnSpacing="16" RowDefinitions="Auto,Auto">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" MaxWidth="220" SharedSizeGroup="HeaderName" />
+            <ColumnDefinition Width="Auto" MaxWidth="180" SharedSizeGroup="HeaderName" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
           <SelectableTextBlock Classes="header-name" Text="{Binding Name}" />
@@ -57,19 +57,29 @@
 
       <Panel Grid.Row="1" IsVisible="{Binding HasInspector}">
         <Grid x:Name="InspectorDetails" RowDefinitions="Auto,*" DataContext="{Binding Inspector}"
-              x:DataType="inspector:InspectorViewModel">
+              x:DataType="inspector:InspectorViewModel" Container.Name="InspectorTabs" Container.Sizing="Width">
           <SelectableTextBlock Classes="inspector-target" Text="{Binding Title}"
                                FontFamily="{StaticResource CaptureMonospace}" TextWrapping="Wrap"
                                MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
 
           <TabControl Grid.Row="1" x:Name="Inspector" Classes="inspector-tabs" Padding="12,10,12,12"
                       AutomationProperties.Name="Inspector details">
+            <TabControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Classes="inspector-tab-strip" Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </TabControl.ItemsPanel>
             <TabItem x:Name="InspectorOverviewTab" Header="Overview">
-              <ScrollViewer>
-                <ItemsControl x:Name="OverviewFields" ItemsSource="{Binding Fields}">
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="OverviewFields" ItemsSource="{Binding Fields}" Grid.IsSharedSizeScope="True"
+                              Margin="0,0,14,0">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="inspector:InspectorField">
-                      <Grid ColumnDefinitions="2*,3*" ColumnSpacing="10" Margin="0,0,0,9">
+                      <Grid Classes="overview-row" Classes.group-start="{Binding StartsGroup}" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" MaxWidth="180" SharedSizeGroup="OverviewLabel" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
                         <TextBlock Classes="muted" Text="{Binding Label}" TextWrapping="Wrap" />
                         <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
                       </Grid>
@@ -89,7 +99,7 @@
                   <TextBlock Classes="muted" Text="No request headers." IsVisible="{Binding !HasRequestHeaders}" />
                   <ItemsControl x:Name="RequestHeaderList" Classes="header-table" ItemsSource="{Binding RequestHeaders}"
                                 ItemTemplate="{StaticResource HeaderTemplate}" />
-                  <StackPanel Classes="header-section" Orientation="Horizontal" Spacing="8" Margin="0,18,0,0">
+                  <StackPanel Classes="header-section" Orientation="Horizontal" Spacing="8" Margin="0,10,0,8">
                     <TextBlock Classes="section-title" Text="Response" />
                     <TextBlock Classes="muted" Text="{Binding ResponseHeaders.Count}" IsVisible="{Binding HasResponseHeaders}" />
                   </StackPanel>
@@ -100,34 +110,44 @@
               </ScrollViewer>
             </TabItem>
             <TabItem x:Name="InspectorBodyTab" Header="Body">
-              <Grid x:Name="BodyLayout" RowDefinitions="Auto,Auto,*,Auto,*" RowSpacing="6">
-                <Button Content="Show large bodies as text" Command="{Binding ShowLargeBodiesCommand}"
-                        IsVisible="{Binding HasDeferredBodies}" Margin="0,0,0,4"
+              <DockPanel>
+                <Button DockPanel.Dock="Top" Content="Show large bodies as text" Command="{Binding ShowLargeBodiesCommand}"
+                        IsVisible="{Binding HasDeferredBodies}" Margin="0,0,0,12"
                         ToolTip.Tip="Loads every body as text, however large. This can take a while and a lot of memory." />
-                <TextBlock Grid.Row="1" Classes="section-title" Text="Request" />
-                <inspector:BodyPaneView Grid.Row="2" x:Name="RequestBodyPane" DataContext="{Binding RequestBody}"
-                                        AutomationProperties.Name="Request body" />
-                <TextBlock Grid.Row="3" Classes="section-title" Text="Response" />
-                <inspector:BodyPaneView Grid.Row="4" x:Name="ResponseBodyPane" DataContext="{Binding ResponseBody}"
-                                        AutomationProperties.Name="Response body" />
-              </Grid>
+                <Grid x:Name="BodyLayout" RowDefinitions="Auto,*,Auto,*" RowSpacing="8">
+                  <TextBlock Classes="section-title" Text="Request" />
+                  <inspector:BodyPaneView Grid.Row="1" x:Name="RequestBodyPane" DataContext="{Binding RequestBody}"
+                                          AutomationProperties.Name="Request body" />
+                  <TextBlock Grid.Row="2" Classes="section-title next-section" Text="Response" />
+                  <inspector:BodyPaneView Grid.Row="3" x:Name="ResponseBodyPane" DataContext="{Binding ResponseBody}"
+                                          AutomationProperties.Name="Response body" />
+                </Grid>
+              </DockPanel>
             </TabItem>
             <TabItem x:Name="InspectorRawTab" Header="Raw">
-              <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,*" RowSpacing="6">
-                <Button x:Name="ShowLargeBodiesButton" Content="Show large bodies as text" Margin="0,0,0,4"
-                        Command="{Binding ShowLargeBodiesCommand}" IsVisible="{Binding HasDeferredBodies}"
+              <DockPanel>
+                <Button x:Name="ShowLargeBodiesButton" DockPanel.Dock="Top" Content="Show large bodies as text"
+                        Margin="0,0,0,12" Command="{Binding ShowLargeBodiesCommand}" IsVisible="{Binding HasDeferredBodies}"
                         ToolTip.Tip="Loads every body as text, however large. This can take a while and a lot of memory." />
-                <TextBlock Grid.Row="1" Classes="section-title" Text="Request" />
-                <TextBlock Grid.Row="2" Classes="muted" Text="{Binding RequestNote}" TextWrapping="Wrap"
-                           IsVisible="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                <inspector:PayloadEditor Grid.Row="3" x:Name="RequestRaw" Payload="{Binding RequestRaw}"
-                                         AutomationProperties.Name="Raw request" />
-                <TextBlock Grid.Row="4" Classes="section-title" Text="Response" />
-                <TextBlock Grid.Row="5" Classes="muted" Text="{Binding ResponseNote}" TextWrapping="Wrap"
-                           IsVisible="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                <inspector:PayloadEditor Grid.Row="6" x:Name="ResponseRaw" Payload="{Binding ResponseRaw}"
-                                         AutomationProperties.Name="Raw response" />
-              </Grid>
+                <Grid x:Name="RawLayout" RowDefinitions="Auto,*,Auto,*" RowSpacing="8">
+                  <TextBlock Classes="section-title" Text="Request" />
+                  <DockPanel Grid.Row="1">
+                    <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding RequestNote}" TextWrapping="Wrap"
+                               IsVisible="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <inspector:PayloadEditor x:Name="RequestRaw" Payload="{Binding RequestRaw}"
+                                             Classes.after-note="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                             AutomationProperties.Name="Raw request" />
+                  </DockPanel>
+                  <TextBlock Grid.Row="2" Classes="section-title next-section" Text="Response" />
+                  <DockPanel Grid.Row="3">
+                    <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding ResponseNote}" TextWrapping="Wrap"
+                               IsVisible="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <inspector:PayloadEditor x:Name="ResponseRaw" Payload="{Binding ResponseRaw}"
+                                             Classes.after-note="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                             AutomationProperties.Name="Raw response" />
+                  </DockPanel>
+                </Grid>
+              </DockPanel>
             </TabItem>
             <TabItem x:Name="InspectorRulesTab" Header="Rules">
               <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -161,10 +181,10 @@
               </ScrollViewer>
             </TabItem>
             <TabItem x:Name="InspectorHexTab" Header="Hex" ToolTip.Tip="Captured bytes, before content decoding.">
-              <Grid x:Name="HexLayout" RowDefinitions="Auto,*,Auto,*" RowSpacing="6">
+              <Grid x:Name="HexLayout" RowDefinitions="Auto,*,Auto,*" RowSpacing="8">
                 <TextBlock Classes="section-title" Text="Request" />
                 <inspector:HexBodyView Grid.Row="1" x:Name="RequestHexPreview" DataContext="{Binding RequestHex}" />
-                <TextBlock Grid.Row="2" Classes="section-title" Text="Response" />
+                <TextBlock Grid.Row="2" Classes="section-title next-section" Text="Response" />
                 <inspector:HexBodyView Grid.Row="3" x:Name="ResponseHexPreview" DataContext="{Binding ResponseHex}" />
               </Grid>
             </TabItem>

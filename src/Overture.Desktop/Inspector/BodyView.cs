@@ -34,14 +34,14 @@ internal sealed record BodyView(
     /// <param name="loading">Whether the body is still being read from disk.</param>
     public static BodyView Choose(string side, CapturedBody? body, BodyPreview preview, ImagePreview? image, bool loading)
     {
-        if (body is null)
+        if (body is null || body is { Length: 0, IsComplete: true })
         {
             return Message("No body.");
         }
 
         if (body.Length == 0)
         {
-            return Message(body.IsComplete ? "Empty body." : "Waiting for the body.");
+            return Message("Waiting for the body.");
         }
 
         if (loading)
@@ -56,7 +56,7 @@ internal sealed record BodyView(
 
         if (preview.Xml is { Formatted: not null } xml)
         {
-            return new BodyView(BodyViewKind.Xml, preview.Note, Xml: xml);
+            return new BodyView(BodyViewKind.Xml, Join(preview.Note, xml.TrailingNote), Xml: xml);
         }
 
         if (image is not null)

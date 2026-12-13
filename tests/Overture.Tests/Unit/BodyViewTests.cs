@@ -49,6 +49,21 @@ public sealed class BodyViewTests
         // Assert
         await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Xml);
         await Assert.That(view.Xml!.Formatted).Contains("<item>sample</item>");
+        await Assert.That(view.Note).IsNull();
+    }
+
+    [Test]
+    public async Task Choose_XmlWithTrailingText_SaysWhereTheTrailingDataIs()
+    {
+        // Arrange
+        var (body, preview) = Prepare("<root><item>sample</item></root>\nafter", "application/xml");
+
+        // Act
+        var view = BodyView.Choose("response", body, preview, image: null, loading: false);
+
+        // Assert
+        await Assert.That(view.Kind).IsEqualTo(BodyViewKind.Xml);
+        await Assert.That(view.Note).IsEqualTo("Data after the XML is shown below.");
     }
 
     [Test]
@@ -99,7 +114,7 @@ public sealed class BodyViewTests
     }
 
     [Test]
-    public async Task Choose_EmptyBody_SaysItIsEmpty()
+    public async Task Choose_EmptyBody_SaysThereIsNoBody()
     {
         // Arrange
         var body = new CapturedBody(0, IsComplete: true);
@@ -109,7 +124,7 @@ public sealed class BodyViewTests
         var view = BodyView.Choose("response", body, preview, image: null, loading: false);
 
         // Assert
-        await Assert.That(view.Note).IsEqualTo("Empty body.");
+        await Assert.That(view.Note).IsEqualTo("No body.");
     }
 
     [Test]

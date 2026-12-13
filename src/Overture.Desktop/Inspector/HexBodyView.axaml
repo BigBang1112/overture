@@ -3,10 +3,11 @@
              xmlns:inspector="using:Overture.Desktop.Inspector"
              x:Class="Overture.Desktop.Inspector.HexBodyView"
              x:DataType="inspector:HexBodyPreview">
-  <Grid RowDefinitions="Auto,*" RowSpacing="6">
-    <TextBlock Classes="muted" Text="{Binding Note}" TextWrapping="Wrap"
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding Note}" TextWrapping="Wrap"
                IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}" />
-    <inspector:CaptureHexEditor Grid.Row="1" x:Name="BodyHexEditor" Body="{Binding Body}" IsVisible="{Binding HasBytes}"
-                                 AutomationProperties.Name="Body bytes as hex and ASCII" />
-  </Grid>
+    <inspector:CaptureHexEditor x:Name="BodyHexEditor" Body="{Binding Body}" IsVisible="{Binding HasBytes}"
+                                Classes.after-note="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                AutomationProperties.Name="Body bytes as hex and ASCII" />
+  </DockPanel>
 </UserControl>

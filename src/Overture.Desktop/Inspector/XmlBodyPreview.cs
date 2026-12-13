@@ -12,4 +12,9 @@ internal sealed record XmlBodyPreview(
     public bool HasTrailingText => TrailingData is not null && !HasTrailingBytes;
 
     public string TrailingLabel => HasTrailingBytes ? "Trailing data (hex)" : "Trailing data";
+
+    /// <summary>Says that the second box holds what follows the XML document, for the note above the body.</summary>
+    public string? TrailingNote => HasTrailingBytes
+        ? "Data after the XML is shown below in hex."
+        : TrailingData is not null ? "Data after the XML is shown below." : null;
 }

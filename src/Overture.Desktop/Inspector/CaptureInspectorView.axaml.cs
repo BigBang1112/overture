@@ -26,6 +26,9 @@ public sealed partial class CaptureInspectorView : UserControl
         InitializeComponent();
         InspectorDetails.DataContextChanged += (_, _) => Watch(InspectorDetails.DataContext as InspectorViewModel);
         Inspector.SelectionChanged += OnTabChanged;
+        RequestRaw.DocumentChanged += (_, _) => SizeRawRows();
+        ResponseRaw.DocumentChanged += (_, _) => SizeRawRows();
+        RawLayout.SizeChanged += (_, _) => SizeRawRows();
     }
 
     private void OnCopyHeader(object? sender, RoutedEventArgs e)
@@ -121,8 +124,22 @@ public sealed partial class CaptureInspectorView : UserControl
     /// </summary>
     private void SizeRows()
     {
-        Split(BodyLayout, 2, _inspector?.RequestBody.FillsSpace == true, _inspector?.ResponseBody.FillsSpace == true);
+        Split(BodyLayout, 1, _inspector?.RequestBody.FillsSpace == true, _inspector?.ResponseBody.FillsSpace == true);
         Split(HexLayout, 1, _inspector?.RequestHex.HasBytes == true, _inspector?.ResponseHex.HasBytes == true);
+    }
+
+    /// <summary>
+    /// Gives the shorter of the raw request and response the height it needs, up to half the tab, and the other the
+    /// rest, so a short request doesn't leave an empty box while a long response scrolls.
+    /// </summary>
+    private void SizeRawRows()
+    {
+        var requestShorter = RequestRaw.Document.LineCount <= ResponseRaw.Document.LineCount;
+        var (shorter, longer) = requestShorter ? (RequestRaw, ResponseRaw) : (ResponseRaw, RequestRaw);
+        RawLayout.RowDefinitions[requestShorter ? 1 : 3].Height = GridLength.Auto;
+        RawLayout.RowDefinitions[requestShorter ? 3 : 1].Height = GridLength.Star;
+        shorter.MaxHeight = Math.Max(RawLayout.Bounds.Height / 2, 80);
+        longer.MaxHeight = double.PositiveInfinity;
     }
 
     /// <param name="requestRow">The request's row; the response's is two rows below.</param>

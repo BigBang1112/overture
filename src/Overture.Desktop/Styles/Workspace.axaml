@@ -13,6 +13,12 @@
   <Style Selector="TextBlock.section-title">
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
+  <Style Selector="TextBlock.section-title.next-section">
+    <Setter Property="Margin" Value="0,10,0,0" />
+  </Style>
+  <Style Selector=":is(Control).after-note">
+    <Setter Property="Margin" Value="0,8,0,0" />
+  </Style>
   <!-- Marks a problem without relying on color. -->
   <Style Selector="TextBlock.emphasis">
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -24,23 +30,20 @@
     <Setter Property="Margin" Value="12,0,12,6" />
   </Style>
 
+  <Style Selector="Grid.overview-row">
+    <Setter Property="Margin" Value="0,0,0,8" />
+  </Style>
+  <Style Selector="Grid.overview-row.group-start">
+    <Setter Property="Margin" Value="0,10,0,8" />
+  </Style>
   <Style Selector="StackPanel.header-section">
-    <Setter Property="Margin" Value="0,0,0,6" />
+    <Setter Property="Margin" Value="0,0,0,8" />
   </Style>
   <Style Selector="Border.header-row">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CaptureRowRule}" />
-    <Setter Property="BorderThickness" Value="0,1,0,0" />
-    <Setter Property="Padding" Value="0,5" />
-  </Style>
-  <Style Selector="Border.header-row:pointerover">
-    <Setter Property="Background" Value="{DynamicResource CaptureHover}" />
-  </Style>
-  <Style Selector="ItemsControl.header-table > ContentPresenter:nth-last-child(1) > Border.header-row">
-    <Setter Property="BorderThickness" Value="0,1,0,1" />
+    <Setter Property="Margin" Value="0,0,0,8" />
   </Style>
   <Style Selector="SelectableTextBlock.header-name">
-    <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
     <Setter Property="Foreground" Value="{DynamicResource CaptureMuted}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
@@ -65,9 +68,22 @@
     <Setter Property="MinHeight" Value="44" />
     <Setter Property="Padding" Value="20,0" />
   </Style>
+  <!-- The strip's margin plus a tab's padding puts the first label 12 in, in line with the content below. -->
   <Style Selector="TabControl.inspector-tabs > TabItem">
     <Setter Property="Padding" Value="8,0" />
   </Style>
+  <Style Selector="StackPanel.inspector-tab-strip">
+    <Setter Property="Margin" Value="4,0,0,0" />
+  </Style>
+  <!-- Keeps the six inspector tabs on one line down to the inspector's minimum width. -->
+  <ContainerQuery Name="InspectorTabs" Query="max-width:360">
+    <Style Selector="TabControl.inspector-tabs > TabItem">
+      <Setter Property="Padding" Value="4,0" />
+    </Style>
+    <Style Selector="StackPanel.inspector-tab-strip">
+      <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+  </ContainerQuery>
 
   <Style Selector="TextBlock.problem-severity">
     <Setter Property="Foreground" Value="{DynamicResource RulesWarning}" />

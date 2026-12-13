@@ -110,10 +110,16 @@ public sealed class HttpCaptureTests
             }
 
             headerMenu.Close();
+
+            // The raw request is shorter than the response, so it takes only the height it needs.
+            var rawLayout = DesktopTests.Find<Grid>(window, "RawLayout");
+            await Assert.That(rawLayout.RowDefinitions[1].Height.IsAuto).IsTrue();
+            await Assert.That(rawLayout.RowDefinitions[3].Height.IsStar).IsTrue();
             await Assert.That(inspector.ResponseRaw).Contains(LoopbackOrigin.SampleBody.TrimEnd());
             using var inspectorProcess = OperatingSystem.IsWindows() ? Process.GetCurrentProcess() : null;
             await Assert.That(inspector.Fields).Contains(new InspectorField(
                 "Process", inspectorProcess?.ProcessName ?? "Unknown"));
+            await Assert.That(inspector.Fields.Single(field => field.Label == "Started").StartsGroup).IsTrue();
 
             var filter = DesktopTests.Find<TextBox>(window, "FilterBox");
             filter.Text = "no-such-capture";
@@ -233,6 +239,8 @@ public sealed class HttpCaptureTests
                 var formatted = DesktopTests.Find<PayloadEditor>(pane, "FormattedXml");
                 var trailing = DesktopTests.Find<CaptureHexEditor>(pane, "TrailingXmlHexEditor");
                 await Assert.That(formatted.Text).Contains("<item>sample</item>");
+                await Assert.That(((BodyView)DesktopTests.Find<Control>(inspectorTabs, name).DataContext!).Note)
+                    .IsEqualTo("Data after the XML is shown below in hex.");
                 await Assert.That(formatted.IsReadOnly).IsTrue();
                 await Assert.That(trailing.StartOffset).IsEqualTo(32);
                 await VerifyHexEditorAsync(trailing, xmlBody[32..]);

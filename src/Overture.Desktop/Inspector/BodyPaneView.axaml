@@ -3,19 +3,21 @@
              xmlns:inspector="using:Overture.Desktop.Inspector"
              x:Class="Overture.Desktop.Inspector.BodyPaneView"
              x:DataType="inspector:BodyView">
-  <Grid RowDefinitions="Auto,*" RowSpacing="6">
-    <TextBlock Classes="muted" Text="{Binding Note}" TextWrapping="Wrap"
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding Note}" TextWrapping="Wrap"
                IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}" />
-    <inspector:PayloadEditor Grid.Row="1" x:Name="BodyText" Payload="{Binding Text}" IsVisible="{Binding ShowsText}"
-                             AutomationProperties.Name="Body text" />
-    <Panel Grid.Row="1" IsVisible="{Binding ShowsXml}">
-      <inspector:XmlPayloadView x:Name="BodyXml" DataContext="{Binding Xml}" />
+    <Panel IsVisible="{Binding FillsSpace}" Classes.after-note="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <inspector:PayloadEditor x:Name="BodyText" Payload="{Binding Text}" IsVisible="{Binding ShowsText}"
+                               AutomationProperties.Name="Body text" />
+      <Panel IsVisible="{Binding ShowsXml}">
+        <inspector:XmlPayloadView x:Name="BodyXml" DataContext="{Binding Xml}" />
+      </Panel>
+      <Image x:Name="BodyImage" Source="{Binding Image.Bitmap, FallbackValue={x:Null}}"
+             IsVisible="{Binding ShowsImage}" Stretch="Uniform" StretchDirection="DownOnly"
+             HorizontalAlignment="Left" VerticalAlignment="Top"
+             AutomationProperties.Name="{Binding Image.Description, FallbackValue={x:Null}}" />
+      <inspector:CaptureHexEditor x:Name="BodyHexEditor" Body="{Binding Hex.Body, FallbackValue={x:Null}}"
+                                  IsVisible="{Binding ShowsHex}" AutomationProperties.Name="Body bytes as hex and ASCII" />
     </Panel>
-    <Image Grid.Row="1" x:Name="BodyImage" Source="{Binding Image.Bitmap, FallbackValue={x:Null}}"
-           IsVisible="{Binding ShowsImage}" Stretch="Uniform" StretchDirection="DownOnly"
-           HorizontalAlignment="Left" VerticalAlignment="Top"
-           AutomationProperties.Name="{Binding Image.Description, FallbackValue={x:Null}}" />
-    <inspector:CaptureHexEditor Grid.Row="1" x:Name="BodyHexEditor" Body="{Binding Hex.Body, FallbackValue={x:Null}}"
-                                IsVisible="{Binding ShowsHex}" AutomationProperties.Name="Body bytes as hex and ASCII" />
-  </Grid>
+  </DockPanel>
 </UserControl>

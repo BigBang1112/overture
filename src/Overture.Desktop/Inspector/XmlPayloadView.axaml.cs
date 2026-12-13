@@ -7,7 +7,7 @@ public sealed partial class XmlPayloadView : UserControl
     public XmlPayloadView()
     {
         InitializeComponent();
-        DataContextChanged += (_, _) => XmlLayout.RowDefinitions[2].Height =
+        DataContextChanged += (_, _) => XmlLayout.RowDefinitions[1].Height =
             DataContext is XmlBodyPreview { HasTrailingData: true } ? GridLength.Star : GridLength.Auto;
     }
 }
