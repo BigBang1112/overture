@@ -150,6 +150,10 @@
   <Style Selector="TextBlock.request-status.error">
     <Setter Property="Foreground" Value="{DynamicResource CaptureError}" />
   </Style>
+  <!-- Decrypted tunnels: kept in the list, but quieter than the requests they carried. -->
+  <Style Selector="Grid.request-row.secondary TextBlock:not(.shared-marker)">
+    <Setter Property="Foreground" Value="{DynamicResource CaptureMuted}" />
+  </Style>
   <!-- PayloadEditor keeps TextEditor's style key, so it is styled through this class. -->
   <Style Selector="edit|TextEditor.payload">
     <Setter Property="FontFamily" Value="{StaticResource CaptureEditorMonospace}" />

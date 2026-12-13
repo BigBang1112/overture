@@ -39,6 +39,12 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
     /// <summary>Whether the exchange failed or its status is 400 or above, which the list shows in the error color.</summary>
     public bool IsError => Capture is { State: CaptureState.Failed } or { StatusCode: >= 400 };
 
+    /// <summary>
+    /// Whether the list mutes this row: a decrypted tunnel that didn't fail. Its requests have rows of their own, or it
+    /// carried none. Tunnels that weren't decrypted are the only record of their traffic, so they stay prominent.
+    /// </summary>
+    public bool IsSecondary => Capture is { Kind: CaptureKind.Tunnel, IsInspected: true } && !IsError;
+
     public string DurationText => Capture.Timings.TotalMilliseconds is { } total
         ? InspectorViewModel.FormatDuration(total)
         : "…";

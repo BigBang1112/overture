@@ -77,7 +77,8 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="capture:RequestViewModel">
             <Border Padding="10,8,12,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">
-              <Grid ColumnSpacing="8" TextElement.FontFamily="{StaticResource CaptureMonospace}">
+              <Grid ColumnSpacing="8" TextElement.FontFamily="{StaticResource CaptureMonospace}"
+                    Classes="request-row" Classes.secondary="{Binding IsSecondary}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" SharedSizeGroup="Method" />
                   <ColumnDefinition Width="*" />
