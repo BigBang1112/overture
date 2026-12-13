@@ -92,7 +92,7 @@ catch (Exception exception) when (exception is IOException or SocketException or
 
 endpoints.ProxyPort = ((IPEndPoint)proxyListener.LocalEndpoint).Port;
 endpoints.SamplePort = sampleListener!.IPEndPoint!.Port;
-await using var rules = new RuleHost(outbox.Enqueue, logger);
+await using var rules = new RuleHost(outbox.Enqueue, Path.Combine(captureFolder, "rules"), logger);
 var forwarder = new HttpForwarder(outbox, endpoints, inspection, rules, logger);
 var server = new ProxySocketServer(proxyListener, forwarder, logger);
 var serving = server.RunAsync(shutdown.Token);
@@ -191,6 +191,9 @@ async Task ReadCommandsAsync(CancellationToken cancellationToken)
             case ConfigureRules configure:
                 // Compiling takes a while; the rules host loads scripts in order without holding up other commands.
                 rules.Configure(configure.Script);
+                break;
+            case SetRuleBodyLimit limit:
+                rules.SetBodyLimit(limit.Mebibytes);
                 break;
         }
     }

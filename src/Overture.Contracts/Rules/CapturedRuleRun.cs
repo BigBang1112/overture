@@ -9,6 +9,12 @@ public sealed record CapturedRuleRun(int ScriptVersion, RuleOutcome Outcome, IRe
     /// <summary>The length of the body the rule put in place of the original, if it replaced it.</summary>
     public int? ReplacedBodyLength { get; init; }
 
-    /// <summary>Whether the rule could read the body; see <see cref="RuleLimits.MaxBodyLength"/>.</summary>
+    /// <summary>Whether the rule could read the body.</summary>
     public bool BodyOffered { get; init; }
+
+    /// <summary>
+    /// The body limit in effect for this run, in bytes, or <see langword="null"/> for runs captured before the limit
+    /// could be changed, when it was <see cref="RuleLimits.InlineBodyLength"/>.
+    /// </summary>
+    public int? BodyLimit { get; init; }
 }

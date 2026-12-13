@@ -1,3 +1,4 @@
+using Overture.Contracts.Ipc.Worker;
 using Overture.Scripting;
 
 // stdout carries only protocol frames. Scripts that write to or read from the console get null streams instead, so
@@ -7,7 +8,7 @@ using var output = Console.OpenStandardOutput();
 Console.SetOut(TextWriter.Null);
 Console.SetIn(TextReader.Null);
 
-using var host = new WorkerHost(input, output);
+using var host = new WorkerHost(input, output, ReplacementFiles.FromArguments(args));
 try
 {
     await host.RunAsync(CancellationToken.None);

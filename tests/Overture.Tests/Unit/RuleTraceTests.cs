@@ -60,15 +60,22 @@ public sealed class RuleTraceTests
     public async Task Create_BodyNotOffered_ExplainsOnlyWhenThereWasABody()
     {
         // Arrange
-        var run = new CapturedRuleRun(1, RuleOutcome.Applied, [], null) { BodyOffered = false };
+        var run = new CapturedRuleRun(1, RuleOutcome.Applied, [], null)
+        {
+            BodyOffered = false,
+            BodyLimit = 4 * RuleLimits.BytesPerMiB
+        };
 
         // Act
-        var withBody = RuleTrace.Create(run, "request", "OnRequest", new CapturedBody(300_000, true));
+        var withBody = RuleTrace.Create(run, "request", "OnRequest", new CapturedBody(5_000_000, true));
         var withoutBody = RuleTrace.Create(run, "request", "OnRequest", new CapturedBody(0, true));
+        var fromBeforeTheLimit = RuleTrace.Create(
+            run with { BodyLimit = null }, "response", "OnResponse", new CapturedBody(300_000, true));
 
         // Assert
         await Assert.That(withBody.Summary).EndsWith("ran without changes");
-        await Assert.That(withBody.BodyNote).Contains("256 KB").And.Contains("100 Continue");
+        await Assert.That(withBody.BodyNote).Contains("4 MB").And.Contains("100 Continue").And.Contains("Rules workspace");
         await Assert.That(withoutBody.BodyNote).IsNull();
+        await Assert.That(fromBeforeTheLimit.BodyNote).Contains("256 KB");
     }
 }

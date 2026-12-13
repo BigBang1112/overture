@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
+using Overture.Contracts.Rules;
 using Overture.Desktop.Settings;
 
 namespace Overture.Desktop.Rules;
@@ -15,6 +16,7 @@ namespace Overture.Desktop.Rules;
 internal sealed class RulesViewModel : INotifyPropertyChanged
 {
     private static readonly TimeSpan AnalysisDelay = TimeSpan.FromMilliseconds(350);
+    private static readonly int[] BodyLimitPresets = [1, 2, 4, 8, 16, 32, 64];
     private readonly SettingsStore _settings;
     private readonly RulesStore _store;
     private readonly ILogger _logger;
@@ -86,6 +88,31 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>The body limits the user can pick, as the inspector shows sizes.</summary>
+    public IReadOnlyList<string> BodyLimitChoices { get; } =
+        [.. BodyLimitPresets.Select(mebibytes => RuleLimits.Describe(mebibytes * RuleLimits.BytesPerMiB))];
+
+    /// <summary>
+    /// Where the largest body rules can read or replace is in <see cref="BodyLimitChoices"/>, or -1 for a limit set by
+    /// hand in the settings file. Changing it takes effect without reloading the script.
+    /// </summary>
+    public int BodyLimitIndex
+    {
+        get => Array.IndexOf(BodyLimitPresets, _settings.Current.RulesBodyLimitMiB);
+        set
+        {
+            if (value < 0 || value >= BodyLimitPresets.Length || value == BodyLimitIndex)
+            {
+                return;
+            }
+
+            var limit = BodyLimitPresets[value];
+            _settings.Update(settings => settings with { RulesBodyLimitMiB = limit });
+            Changed(nameof(BodyLimitIndex));
+            SendAsync(new SetRuleBodyLimit(limit)).Forget(_logger);
+        }
+    }
+
     public string StatusText
     {
         get;
@@ -114,14 +141,14 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
     /// <summary>Raised after <see cref="Problems"/> changes, so the editor can redraw its underlines.</summary>
     public event EventHandler? ProblemsChanged;
 
-    /// <summary>Sends the saved script to a newly started proxy when rules are on.</summary>
+    /// <summary>Sends the body limit and, when rules are on, the saved script to a newly started proxy.</summary>
     public void Connect(Func<ProxyCommand, CancellationToken, Task> send, CancellationToken cancellationToken)
     {
         _send = send;
         _cancellation = cancellationToken;
         _proxyState = null;
         UpdateStatus();
-        SendScriptAsync().Forget(_logger);
+        ConnectAsync().Forget(_logger);
     }
 
     public void Disconnect()
@@ -192,7 +219,19 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
         RefreshProblems();
     }
 
-    private async Task SendScriptAsync()
+    private async Task ConnectAsync()
+    {
+        // The limit goes first, so the script's first calls already use it.
+        await SendAsync(new SetRuleBodyLimit(_settings.Current.RulesBodyLimitMiB));
+        await SendScriptAsync();
+    }
+
+    private Task SendScriptAsync()
+    {
+        return SendAsync(new ConfigureRules(IsEnabled ? SavedText : null));
+    }
+
+    private async Task SendAsync(ProxyCommand command)
     {
         if (_send is not { } send)
         {
@@ -201,11 +240,11 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
 
         try
         {
-            await send(new ConfigureRules(IsEnabled ? SavedText : null), _cancellation);
+            await send(command, _cancellation);
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)
         {
-            // The proxy stopped; Connect sends the script again to the next one.
+            // The proxy stopped; Connect sends the limit and script again to the next one.
         }
     }
 

@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Net;
 using System.Net.WebSockets;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
@@ -16,6 +17,11 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
     public const string SampleBody = "Overture loopback test\n";
     public const string SampleQuery = "?source=test%2Fclient";
     public const int LargeBodySize = 200 * 1024;
+
+    /// <summary>The size of /huge, which is too large to pass between the proxy and the rules worker inline.</summary>
+    public const int HugeBodySize = 3 * 1024 * 1024;
+
+    public const byte HugeBodyByte = (byte)'y';
     public const string StreamedChunk = "first chunk\n";
     public const string EchoedHeader = "X-Name";
     public const string EchoedResponseHeader = "X-Name-Echo";
@@ -156,6 +162,24 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
                 await response.WriteAsync(StreamedChunk, context.RequestAborted);
                 await response.Body.FlushAsync(context.RequestAborted);
                 await Task.Delay(Timeout.Infinite, context.RequestAborted);
+                return;
+
+            case "/digest":
+                // The length and SHA-256 of the request body, to check large bodies without echoing them.
+                using (var received = new MemoryStream())
+                {
+                    await request.Body.CopyToAsync(received, context.RequestAborted);
+                    response.ContentType = "text/plain";
+                    await response.WriteAsync(
+                        $"{received.Length} {Convert.ToHexString(SHA256.HashData(received.ToArray()))}", context.RequestAborted);
+                }
+
+                return;
+
+            case "/huge":
+                response.ContentType = "application/octet-stream";
+                response.ContentLength = HugeBodySize;
+                await response.Body.WriteAsync(Enumerable.Repeat(HugeBodyByte, HugeBodySize).ToArray(), context.RequestAborted);
                 return;
 
             case "/large":

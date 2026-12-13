@@ -5,8 +5,10 @@ namespace Overture.Scripting.Api;
 /// <summary>The request an <c>OnRequest</c> rule is handling, before Overture forwards it.</summary>
 public sealed class Request : Message
 {
-    internal Request(RuleRequest request)
-        : base(request.Headers, request.Body)
+    /// <param name="body">The original body, read from the body file when it was not sent inline.</param>
+    /// <param name="bodyLimit">The largest body the rule can set, in bytes.</param>
+    internal Request(RuleRequest request, byte[]? body, int bodyLimit)
+        : base(request.Headers, body, bodyLimit)
     {
         Method = request.Method;
         Url = new Uri(request.Url);

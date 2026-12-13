@@ -34,9 +34,12 @@ internal sealed record RuleTrace(
         string? bodyNote = null;
         if (!run.BodyOffered && body is not null && (body.Length > 0 || !body.IsComplete))
         {
+            // Runs captured before the limit could be changed had the inline length as their limit.
+            var limit = run.BodyLimit ?? RuleLimits.InlineBodyLength;
             bodyNote = $"The rule could not read or replace the {side} body. Overture offers bodies of up to " +
-                $"{RuleLimits.MaxBodyLength / 1024} KB that have a Content-Length" +
-                (side == "request" ? " and don't wait for 100 Continue." : ".");
+                $"{RuleLimits.Describe(limit)} that have a Content-Length" +
+                (side == "request" ? " and don't wait for 100 Continue." : ".") +
+                " You can change the limit in the Rules workspace.";
         }
 
         return new RuleTrace(

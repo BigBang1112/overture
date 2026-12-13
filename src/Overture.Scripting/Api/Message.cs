@@ -9,13 +9,17 @@ public abstract class Message
 {
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, throwOnInvalidBytes: true);
     private readonly byte[]? _original;
+    private readonly int _bodyLimit;
     private byte[]? _body;
 
-    private protected Message(IEnumerable<CapturedHeader> headers, byte[]? body)
+    /// <param name="body">The original body, or <see langword="null"/> when Overture does not offer it.</param>
+    /// <param name="bodyLimit">The largest body the rule can set, in bytes.</param>
+    private protected Message(IEnumerable<CapturedHeader> headers, byte[]? body, int bodyLimit)
     {
         Headers = new Headers(headers);
         _original = body;
         _body = body?.ToArray();
+        _bodyLimit = bodyLimit;
     }
 
     /// <summary>
@@ -30,8 +34,9 @@ public abstract class Message
 
     /// <summary>
     /// The body as sent on the wire, still compressed if <c>Content-Encoding</c> says so. It is <see langword="null"/>
-    /// when the body is larger than 256 KB, has no <c>Content-Length</c>, or the message cannot have one; those bodies
-    /// pass through unchanged. Set it, or change its bytes, to replace the body.
+    /// when the body is larger than the body limit in Overture's Rules workspace (16 MB unless changed), has no
+    /// <c>Content-Length</c>, or the message cannot have one; those bodies pass through unchanged. Set it, or change
+    /// its bytes, to replace the body with one of up to the same limit.
     /// </summary>
     public byte[]? Body
     {
@@ -42,13 +47,15 @@ public abstract class Message
             if (_body is null)
             {
                 throw new InvalidOperationException(
-                    "Overture does not offer this body to rules: it is larger than 256 KB, has no Content-Length, " +
-                    "or the message cannot have one.");
+                    "Overture does not offer this body to rules: it is larger than the body limit in the Rules " +
+                    "workspace, has no Content-Length, or the message cannot have one.");
             }
 
-            if (value.Length > RuleLimits.MaxBodyLength)
+            if (value.Length > _bodyLimit)
             {
-                throw new ArgumentException("Rules can set bodies of up to 256 KB.", nameof(value));
+                throw new ArgumentException(
+                    $"Rules can set bodies of up to {RuleLimits.Describe(_bodyLimit)}; raise the body limit in the " +
+                    "Rules workspace for larger ones.", nameof(value));
             }
 
             _body = value;

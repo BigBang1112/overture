@@ -12,7 +12,8 @@ namespace Overture.Proxy.Rules;
 /// happen one at a time, in order; rules for requests run concurrently and never hold up forwarding for longer than
 /// <see cref="RuleTimeout"/>.
 /// </summary>
-internal sealed class RuleHost(Action<RulesChanged> report, ILogger logger) : IAsyncDisposable
+/// <param name="bodyFolder">Where <see cref="RuleBody"/> files go while rules run; the proxy's capture folder.</param>
+internal sealed class RuleHost(Action<RulesChanged> report, string bodyFolder, ILogger logger) : IAsyncDisposable
 {
     public static readonly TimeSpan RuleTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(60);
@@ -25,6 +26,13 @@ internal sealed class RuleHost(Action<RulesChanged> report, ILogger logger) : IA
     private RuleWorker? _worker;
     private ActiveScript? _active;
     private int _lastVersion;
+    private volatile int _bodyLimit = RuleLimits.DefaultBodyLimit;
+
+    /// <summary>Where the files of long bodies offered to rules go, and each worker's folder for replacements.</summary>
+    public string BodyFolder => bodyFolder;
+
+    /// <summary>The largest body rules can read or write, in bytes; larger bodies stream through unbuffered.</summary>
+    public int BodyLimit => _bodyLimit;
 
     /// <summary>Whether requests need to go through <see cref="RunRequestRuleAsync"/>.</summary>
     public bool HasRequestRule
@@ -54,6 +62,15 @@ internal sealed class RuleHost(Action<RulesChanged> report, ILogger logger) : IA
     public void Configure(string? script)
     {
         _operations.Writer.TryWrite(cancellationToken => ConfigureAsync(script, cancellationToken));
+    }
+
+    /// <summary>Changes <see cref="BodyLimit"/> for rule calls from now on; ignores a limit the user can't pick.</summary>
+    public void SetBodyLimit(int mebibytes)
+    {
+        if (RuleLimits.IsValidBodyLimit(mebibytes))
+        {
+            _bodyLimit = mebibytes * RuleLimits.BytesPerMiB;
+        }
     }
 
     /// <summary>Carries out queued loads and restarts until cancelled.</summary>
@@ -141,10 +158,26 @@ internal sealed class RuleHost(Action<RulesChanged> report, ILogger logger) : IA
         try
         {
             var completed = await worker.RunAsync(createCall, timeout.Token);
-            return completed.Error is null
-                ? new RuleResult(new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.Applied, completed.Edits, null), completed.Body)
-                : new RuleResult(new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.Failed, completed.Edits,
+            if (completed.Error is not null)
+            {
+                worker.Discard(completed);
+                return new RuleResult(new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.Failed, completed.Edits,
                     $"{completed.Error} The original {message} was forwarded."), null);
+            }
+
+            // Ownership passes to the result's receiver, which forwards or disposes it.
+#pragma warning disable CA2000
+            var file = worker.OpenReplacement(completed);
+#pragma warning restore CA2000
+            if (completed.FileBodyLength is not null && file is null)
+            {
+                return new RuleResult(new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.Failed, completed.Edits,
+                    $"The rules worker did not finish writing the replacement body, so the original {message} was " +
+                    "forwarded."), null);
+            }
+
+            return new RuleResult(new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.Applied, completed.Edits, null),
+                completed.Body, file);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -299,7 +332,7 @@ internal sealed class RuleHost(Action<RulesChanged> report, ILogger logger) : IA
             {
                 // Ownership passes to _worker below; the finally disposes it on every other path.
 #pragma warning disable CA2000
-                worker = new RuleWorker(logger);
+                worker = new RuleWorker(logger, bodyFolder);
 #pragma warning restore CA2000
             }
             catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)

@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Overture.Contracts.Captures;
@@ -30,6 +32,38 @@ public sealed class RuleBodyTests
             {
                 response.BodyText = "never sent";
                 response.Headers["Transfer-Encoding"] = "chunked";
+            }
+        }
+        """;
+
+    private const string LargeBodyScript = """
+        void OnRequest(Request request)
+        {
+            if (request.Url.AbsolutePath == "/digest")
+            {
+                Array.Reverse(request.Body!);
+            }
+        }
+
+        void OnResponse(Response response)
+        {
+            response.Headers["X-Rule"] = $"body offered: {response.HasBody}";
+            if (!response.HasBody)
+            {
+                return;
+            }
+
+            switch (response.Url.Query)
+            {
+                case "?grow":
+                    response.Body = response.Body!.Concat(response.Body!).ToArray();
+                    break;
+                case "?small":
+                    response.BodyText = "small";
+                    break;
+                case "?throw":
+                    response.Body = new byte[response.Body!.Length + 1];
+                    throw new InvalidOperationException("failed after replacing the body");
             }
         }
         """;
@@ -138,6 +172,113 @@ public sealed class RuleBodyTests
         await Assert.That(posted.RequestRule!.BodyOffered).IsFalse();
         await Assert.That(posted.RequestRule.Outcome).IsEqualTo(RuleOutcome.Applied);
         await Assert.That(posted.RequestRule.ReplacedBodyLength).IsNull();
+    }
+
+    [Test]
+    public async Task RulesReadAndReplaceBodiesTooLargeToSendInline(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var client = proxy.CreateClient();
+        var loaded = await proxy.ConfigureRulesAsync(LargeBodyScript, timeout.Token);
+        await Assert.That(loaded.Error).IsNull();
+
+        // A 3 MB response doubled to 6 MB, both ways through the body file.
+        var grow = origin.Http("/huge?grow");
+        var grown = await client.GetByteArrayAsync(grow, timeout.Token);
+        await Assert.That(grown.Length).IsEqualTo(2 * LoopbackOrigin.HugeBodySize);
+        await Assert.That(grown.All(value => value == LoopbackOrigin.HugeBodyByte)).IsTrue();
+        var grownCapture = await proxy.WaitForCaptureAsync(
+            item => item.Url == grow.AbsoluteUri && item.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(grownCapture.ResponseRule!.Outcome).IsEqualTo(RuleOutcome.Applied);
+        await Assert.That(grownCapture.ResponseRule.BodyOffered).IsTrue();
+        await Assert.That(grownCapture.ResponseRule.BodyLimit).IsEqualTo(RuleLimits.DefaultBodyLimit);
+        await Assert.That(grownCapture.ResponseRule.ReplacedBodyLength).IsEqualTo(2 * LoopbackOrigin.HugeBodySize);
+        await Assert.That(grownCapture.ResponseBody!.Length).IsEqualTo(2 * LoopbackOrigin.HugeBodySize);
+
+        // A 3 MB response replaced with a short one, which comes back inline.
+        var shrink = origin.Http("/huge?small");
+        await Assert.That(await client.GetStringAsync(shrink, timeout.Token)).IsEqualTo("small");
+
+        // A 2 MB request reversed in place, so the replacement has the original's length.
+        var upload = new byte[2 * RuleLimits.BytesPerMiB];
+        new Random(7).NextBytes(upload);
+        using (var content = new ByteArrayContent(upload))
+        using (var response = await client.PostAsync(origin.Http("/digest"), content, timeout.Token))
+        {
+            var reversed = upload.Reverse().ToArray();
+            await Assert.That(await response.Content.ReadAsStringAsync(timeout.Token))
+                .IsEqualTo($"{reversed.Length} {Convert.ToHexString(SHA256.HashData(reversed))}");
+        }
+
+        var posted = await proxy.WaitForCaptureAsync(
+            item => item.Method == "POST" && item.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(posted.RequestRule!.ReplacedBodyLength).IsEqualTo(upload.Length);
+
+        // Each body's file goes once its exchange ends, which is just after the capture completes.
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (RuleBodyFiles(proxy).Length > 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        await Assert.That(RuleBodyFiles(proxy)).IsEmpty();
+    }
+
+    [Test]
+    public async Task RuleThatFailsOnALargeBodyForwardsTheOriginal(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var client = proxy.CreateClient();
+        await proxy.ConfigureRulesAsync(LargeBodyScript, timeout.Token);
+
+        var target = origin.Http("/huge?throw");
+        var body = await client.GetByteArrayAsync(target, timeout.Token);
+        await Assert.That(body.Length).IsEqualTo(LoopbackOrigin.HugeBodySize);
+        await Assert.That(body.All(value => value == LoopbackOrigin.HugeBodyByte)).IsTrue();
+
+        var capture = await proxy.WaitForCaptureAsync(
+            item => item.Url == target.AbsoluteUri && item.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(capture.ResponseRule!.Outcome).IsEqualTo(RuleOutcome.Failed);
+        await Assert.That(capture.ResponseRule.Error).Contains("after replacing").And.Contains("original response");
+        await Assert.That(capture.ResponseRule.ReplacedBodyLength).IsNull();
+        await Assert.That(capture.ResponseHeaders).Contains(
+            new CapturedHeader("Content-Length", LoopbackOrigin.HugeBodySize.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    [Test]
+    public async Task BodiesOverTheChosenLimitPassThroughUnoffered(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var client = proxy.CreateClient();
+        await proxy.ConfigureRulesAsync(LargeBodyScript, bodyLimitMiB: 1, timeout.Token);
+
+        var target = origin.Http("/huge?small");
+        var body = await client.GetByteArrayAsync(target, timeout.Token);
+        await Assert.That(body.Length).IsEqualTo(LoopbackOrigin.HugeBodySize);
+
+        var capture = await proxy.WaitForCaptureAsync(
+            item => item.Url == target.AbsoluteUri && item.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(capture.ResponseRule!.BodyOffered).IsFalse();
+        await Assert.That(capture.ResponseRule.BodyLimit).IsEqualTo(RuleLimits.BytesPerMiB);
+        await Assert.That(capture.ResponseRule.Outcome).IsEqualTo(RuleOutcome.Applied);
+        await Assert.That(capture.ResponseHeaders).Contains(new CapturedHeader("X-Rule", "body offered: False"));
+    }
+
+    /// <summary>The files of bodies offered to rules, and of replacements, that are still there.</summary>
+    private static string[] RuleBodyFiles(ProxyHarness proxy)
+    {
+        var captures = Path.Combine(proxy.DataDirectory, "captures");
+        return Directory.Exists(captures)
+            ? Directory.GetDirectories(captures, "rules", SearchOption.AllDirectories)
+                .SelectMany(folder => Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+                .ToArray()
+            : [];
     }
 
     private static CancellationTokenSource Timeout(CancellationToken cancellationToken)

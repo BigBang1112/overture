@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Overture.Contracts;
+using Overture.Contracts.Rules;
 
 namespace Overture.Desktop.Settings;
 
@@ -40,7 +41,14 @@ internal sealed class SettingsStore
         {
             using var stream = File.OpenRead(FilePath);
             var settings = JsonSerializer.Deserialize(stream, SettingsJsonContext.Default.DesktopSettings) ?? new DesktopSettings();
-            return ProxyPort.IsValid(settings.ProxyPort) ? settings : settings with { ProxyPort = ProxyPort.Default };
+            if (!ProxyPort.IsValid(settings.ProxyPort))
+            {
+                settings = settings with { ProxyPort = ProxyPort.Default };
+            }
+
+            return RuleLimits.IsValidBodyLimit(settings.RulesBodyLimitMiB)
+                ? settings
+                : settings with { RulesBodyLimitMiB = RuleLimits.DefaultBodyMiB };
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {

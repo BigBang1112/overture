@@ -5,8 +5,10 @@ namespace Overture.Scripting.Api;
 /// <summary>The response an <c>OnResponse</c> rule is handling, before Overture returns it to the client.</summary>
 public sealed class Response : Message
 {
-    internal Response(RuleResponse response)
-        : base(response.Headers, response.Body)
+    /// <param name="body">The original body, read from the body file when it was not sent inline.</param>
+    /// <param name="bodyLimit">The largest body the rule can set, in bytes.</param>
+    internal Response(RuleResponse response, byte[]? body, int bodyLimit)
+        : base(response.Headers, body, bodyLimit)
     {
         Method = response.Method;
         Url = new Uri(response.Url);

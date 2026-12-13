@@ -24,7 +24,11 @@ public sealed class RulesViewModelTests
         rules.Connect(SendAsync, CancellationToken.None);
 
         // Assert
-        await Assert.That(_sent).IsEquivalentTo(new ProxyCommand[] { new ConfigureRules("void OnRequest(Request request) { }") });
+        await Assert.That(_sent).IsEquivalentTo(new ProxyCommand[]
+        {
+            new SetRuleBodyLimit(RuleLimits.DefaultBodyMiB),
+            new ConfigureRules("void OnRequest(Request request) { }")
+        });
         await Assert.That(rules.StatusText).IsEqualTo("Loading the script…");
         await Assert.That(rules.Title).IsEqualTo("rules.csx (not saved)");
     }
@@ -43,6 +47,38 @@ public sealed class RulesViewModelTests
         await Assert.That(_sent[^1]).IsEqualTo(new ConfigureRules(null));
         await Assert.That(settings.Current.RulesEnabled).IsFalse();
         await Assert.That(rules.StatusText).StartsWith("Off");
+    }
+
+    [Test]
+    public async Task BodyLimitIndex_Changed_SendsItAndRemembersIt()
+    {
+        // Arrange
+        var (rules, settings, _) = Create("// saved", enabled: true);
+        rules.Connect(SendAsync, CancellationToken.None);
+        var index = rules.BodyLimitChoices.ToList().IndexOf("64 MB");
+
+        // Act
+        rules.BodyLimitIndex = index;
+
+        // Assert
+        await Assert.That(_sent[^1]).IsEqualTo(new SetRuleBodyLimit(64));
+        await Assert.That(settings.Current.RulesBodyLimitMiB).IsEqualTo(64);
+        await Assert.That(rules.BodyLimitIndex).IsEqualTo(index);
+    }
+
+    [Test]
+    public async Task Connect_LimitSetByHand_SendsItWithNoChoiceSelected()
+    {
+        // Arrange
+        var (rules, settings, _) = Create("// saved", enabled: false);
+        settings.Update(current => current with { RulesBodyLimitMiB = 12 });
+
+        // Act
+        rules.Connect(SendAsync, CancellationToken.None);
+
+        // Assert
+        await Assert.That(_sent[0]).IsEqualTo(new SetRuleBodyLimit(12));
+        await Assert.That(rules.BodyLimitIndex).IsEqualTo(-1);
     }
 
     [Test]

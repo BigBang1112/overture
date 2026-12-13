@@ -62,4 +62,7 @@ internal static partial class ProxyLog
 
     [LoggerMessage(19, LogLevel.Information, "Rules turned off")]
     public static partial void RulesStopped(ILogger logger);
+
+    [LoggerMessage(20, LogLevel.Warning, "Could not create a file for a body offered to rules: {ExceptionType}")]
+    public static partial void RuleBodyFileFailed(ILogger logger, string? exceptionType);
 }

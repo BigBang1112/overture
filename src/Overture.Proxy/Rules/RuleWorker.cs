@@ -6,7 +6,10 @@ using Overture.Contracts.Ipc.Worker;
 
 namespace Overture.Proxy.Rules;
 
-/// <summary>One rules worker process and its framed stdin/stdout channel.</summary>
+/// <summary>
+/// One rules worker process, its framed stdin/stdout channel, and its folder for replacement bodies too long to send
+/// inline; see <see cref="ReplacementFiles"/>.
+/// </summary>
 internal sealed class RuleWorker : IAsyncDisposable
 {
     private readonly Process _process;
@@ -18,9 +21,12 @@ internal sealed class RuleWorker : IAsyncDisposable
     private TaskCompletionSource<ScriptLoaded>? _load;
     private long _nextCallId;
 
-    public RuleWorker(ILogger logger)
+    /// <param name="bodyFolder">The folder in which the worker gets a folder of its own for replacement bodies.</param>
+    public RuleWorker(ILogger logger, string bodyFolder)
     {
         _logger = logger;
+        ReplacementFolder = Path.Combine(bodyFolder, $"worker-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(ReplacementFolder);
         var executable = OperatingSystem.IsWindows() ? "Overture.Scripting.exe" : "Overture.Scripting";
         var startInfo = new ProcessStartInfo
         {
@@ -29,7 +35,8 @@ internal sealed class RuleWorker : IAsyncDisposable
             CreateNoWindow = true,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            ArgumentList = { ReplacementFiles.FolderOption, ReplacementFolder }
         };
 
         _process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not launch the rules worker.");
@@ -37,6 +44,9 @@ internal sealed class RuleWorker : IAsyncDisposable
         _reading = ReadRepliesAsync();
         _draining = DrainErrorsAsync();
     }
+
+    /// <summary>Where this worker writes replacement bodies; deleted when it exits.</summary>
+    public string ReplacementFolder { get; }
 
     /// <summary>Whether the worker's channel has closed, usually because the process exited.</summary>
     public bool HasExited => _reading.IsCompleted;
@@ -65,9 +75,38 @@ internal sealed class RuleWorker : IAsyncDisposable
             await WriteAsync(createCall(id), cancellationToken);
             return await call.Task.WaitAsync(cancellationToken);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Either this call gives up first, and the reader discards the reply, or the reply came first and is
+            // discarded here.
+            if (!call.TrySetCanceled(cancellationToken) && call.Task.IsCompletedSuccessfully)
+            {
+                Discard(await call.Task);
+            }
+
+            throw;
+        }
         finally
         {
             _calls.TryRemove(id, out _);
+        }
+    }
+
+    /// <summary>Takes over the replacement file a call's reply names.</summary>
+    /// <returns>The file, or <see langword="null"/> if it is missing or does not have the length the reply gives.</returns>
+    public ReplacementFile? OpenReplacement(RuleCompleted completed)
+    {
+        return completed.FileBodyLength is { } length
+            ? ReplacementFile.TryOpen(ReplacementFiles.PathFor(ReplacementFolder, completed.CallId), length)
+            : null;
+    }
+
+    /// <summary>Deletes the replacement file a reply names, for a reply that won't be used.</summary>
+    public void Discard(RuleCompleted completed)
+    {
+        if (completed.FileBodyLength is not null)
+        {
+            ReplacementFile.Delete(ReplacementFiles.PathFor(ReplacementFolder, completed.CallId));
         }
     }
 
@@ -110,6 +149,20 @@ internal sealed class RuleWorker : IAsyncDisposable
         {
             _process.Dispose();
             _writeGate.Dispose();
+            DeleteReplacementFolder();
+        }
+    }
+
+    private void DeleteReplacementFolder()
+    {
+        try
+        {
+            // Replacements written for calls that timed out or were abandoned.
+            Directory.Delete(ReplacementFolder, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The proxy removes its capture folder, which holds this one, when it exits.
         }
     }
 
@@ -159,8 +212,13 @@ internal sealed class RuleWorker : IAsyncDisposable
                     case ScriptLoaded loaded:
                         Volatile.Read(ref _load)?.TrySetResult(loaded);
                         break;
-                    case RuleCompleted completed when _calls.TryGetValue(completed.CallId, out var call):
-                        call.TrySetResult(completed);
+                    case RuleCompleted completed:
+                        if (!_calls.TryGetValue(completed.CallId, out var call) || !call.TrySetResult(completed))
+                        {
+                            // A late reply to a call that gave up.
+                            Discard(completed);
+                        }
+
                         break;
                 }
             }

@@ -6,7 +6,7 @@
              x:DataType="rules:RulesViewModel">
   <Grid RowDefinitions="Auto,*,Auto" Margin="12,10,12,12">
     <Border Classes="workspace-panel workspace-toolbar" Margin="0,0,0,12">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" VerticalAlignment="Center">
         <CheckBox x:Name="RunRulesBox" Content="Run rules" IsChecked="{Binding IsEnabled}"
                   Margin="4,0,0,0" VerticalAlignment="Center"
                   AutomationProperties.HelpText="When on, the proxy runs the saved script for every request and response." />
@@ -17,7 +17,14 @@
                      Classes.emphasis="{Binding HasStatusError}" Classes.error="{Binding HasStatusError}"
                      TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
         </Border>
-        <Button Grid.Column="2" x:Name="SaveRulesButton" Content="Save" Command="{Binding SaveCommand}"
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <TextBlock Text="Body limit" Classes="muted" VerticalAlignment="Center" />
+          <ComboBox x:Name="BodyLimitBox" ItemsSource="{Binding BodyLimitChoices}"
+                    SelectedIndex="{Binding BodyLimitIndex}" MinWidth="88" VerticalAlignment="Center"
+                    AutomationProperties.Name="Body limit"
+                    ToolTip.Tip="The largest request or response body rules can read or replace. Larger bodies, and bodies without a Content-Length, pass through unchanged." />
+        </StackPanel>
+        <Button Grid.Column="3" x:Name="SaveRulesButton" Content="Save" Command="{Binding SaveCommand}"
                 MinWidth="72" VerticalAlignment="Center" />
       </Grid>
     </Border>

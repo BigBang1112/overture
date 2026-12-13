@@ -8,7 +8,8 @@ namespace Overture.Scripting;
 /// Serves the proxy's commands. Scripts load one at a time, in order, while rules keep running concurrently on the
 /// previous script, so a slow compile or slow top-level code never holds up requests.
 /// </summary>
-internal sealed class WorkerHost(Stream input, Stream output) : IDisposable
+/// <param name="replacementFolder">The proxy's folder for this worker's replacement bodies, if it gave one.</param>
+internal sealed class WorkerHost(Stream input, Stream output, string? replacementFolder = null) : IDisposable
 {
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(1);
     private readonly SemaphoreSlim _writeGate = new(1, 1);
@@ -81,8 +82,8 @@ internal sealed class WorkerHost(Stream input, Stream output) : IDisposable
     {
         var reply = (script, command) switch
         {
-            ({ } loaded, RunRequestRule call) => loaded.RunRequest(call),
-            ({ } loaded, RunResponseRule call) => loaded.RunResponse(call),
+            ({ } loaded, RunRequestRule call) => loaded.RunRequest(call, replacementFolder),
+            ({ } loaded, RunResponseRule call) => loaded.RunResponse(call, replacementFolder),
             (_, RunRequestRule call) => new RuleCompleted(call.CallId, 0, [], null, "No rules script is loaded."),
             (_, RunResponseRule call) => new RuleCompleted(call.CallId, 0, [], null, "No rules script is loaded."),
             _ => throw new ArgumentOutOfRangeException(nameof(command))

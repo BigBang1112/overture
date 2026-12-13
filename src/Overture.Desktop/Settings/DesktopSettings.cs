@@ -1,4 +1,5 @@
 using Overture.Contracts.Agents;
+using Overture.Contracts.Rules;
 
 namespace Overture.Desktop.Settings;
 
@@ -17,6 +18,9 @@ internal sealed record DesktopSettings
 
     /// <summary>Whether the proxy runs the saved rules script.</summary>
     public bool RulesEnabled { get; init; }
+
+    /// <summary>The largest body rules can read or replace, in MiB.</summary>
+    public int RulesBodyLimitMiB { get; init; } = RuleLimits.DefaultBodyMiB;
 
     /// <summary>Names redacted in shared captures, besides the built-in ones.</summary>
     public IReadOnlyList<string> RedactedNames { get; init; } = [];

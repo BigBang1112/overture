@@ -111,6 +111,14 @@ internal sealed class ProxyHarness : IAsyncDisposable
         return await NextAsync<RulesChanged>(_ => true, cancellationToken);
     }
 
+    /// <summary>Sets the rules body limit, then loads a script so the limit is in effect when this returns.</summary>
+    public async Task<RulesChanged> ConfigureRulesAsync(string script, int bodyLimitMiB, CancellationToken cancellationToken)
+    {
+        // The proxy handles commands in order, so the limit is set before the script's result is reported.
+        await SendAsync(new SetRuleBodyLimit(bodyLimitMiB), cancellationToken);
+        return await ConfigureRulesAsync(script, cancellationToken);
+    }
+
     public Task SendAsync(ProxyCommand command, CancellationToken cancellationToken)
     {
         return _process.SendAsync(command, cancellationToken);
