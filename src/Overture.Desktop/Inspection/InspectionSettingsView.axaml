@@ -42,7 +42,7 @@
             <TextBlock Classes="section-title" Text="Excluded hosts" />
             <TextBox x:Name="ExcludedHostsBox" Text="{Binding ExcludedHostsText}" AcceptsReturn="True" MinHeight="64"
                      PlaceholderText="One per line, such as api.example.com or *.example.com"
-                     FontFamily="{StaticResource CaptureMonospace}"
+                     FontFamily="{StaticResource CaptureEditorMonospace}"
                      AutomationProperties.Name="Hosts excluded from HTTPS inspection" />
             <Button x:Name="SaveExclusionsButton" Content="Save exclusions" Command="{Binding SaveExclusionsCommand}"
                     IsEnabled="{Binding CanAct}" />

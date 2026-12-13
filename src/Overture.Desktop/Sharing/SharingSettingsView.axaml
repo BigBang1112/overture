@@ -10,7 +10,7 @@
                  Text="Redaction replaces credentials, cookies, and values with secret-like names or token shapes. Add other names your services use for secrets." />
       <TextBox x:Name="RedactedNamesBox" Text="{Binding RedactedNamesText}" AcceptsReturn="True" MinHeight="64"
                PlaceholderText="One per line, such as X-Tenant or customer_id"
-               FontFamily="{StaticResource CaptureMonospace}"
+               FontFamily="{StaticResource CaptureEditorMonospace}"
                AutomationProperties.Name="More names to redact" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
                  Text="Matching ignores case, hyphens, and underscores." />

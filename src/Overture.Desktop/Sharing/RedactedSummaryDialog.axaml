@@ -13,7 +13,7 @@
     <TextBlock Grid.Row="1" TextWrapping="Wrap"
                Text="You can edit the text before copying it." />
     <TextBox Grid.Row="2" x:Name="SummaryBox" AcceptsReturn="True" TextWrapping="NoWrap"
-             FontFamily="{StaticResource CaptureMonospace}" FontSize="13"
+             FontFamily="{StaticResource CaptureEditorMonospace}" FontSize="13"
              ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
              AutomationProperties.Name="Redacted summary" />
     <StackPanel Grid.Row="3" Spacing="4">

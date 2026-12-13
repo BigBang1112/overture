@@ -24,7 +24,7 @@
     <TextBlock Grid.Row="2" x:Name="AccessAllNote" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
     <TextBlock Grid.Row="3" x:Name="PreviewLabel" FontWeight="SemiBold" TextWrapping="Wrap" />
     <TextBox Grid.Row="4" x:Name="PreviewBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
-             FontFamily="{StaticResource CaptureMonospace}" FontSize="13"
+             FontFamily="{StaticResource CaptureEditorMonospace}" FontSize="13"
              ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
              AutomationProperties.Name="What agents get" />
     <TextBlock Grid.Row="5" Classes="muted" TextWrapping="Wrap"

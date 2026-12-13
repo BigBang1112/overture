@@ -21,7 +21,7 @@
           <TextBlock Classes="section-title" Text="{Binding Title}" ToolTip.Tip="{Binding FilePath}" />
         </Border>
         <edit:TextEditor x:Name="ScriptEditor" ShowLineNumbers="True" FontSize="13" Padding="4,6,0,6"
-                         FontFamily="{StaticResource CaptureMonospace}"
+                         FontFamily="{StaticResource CaptureEditorMonospace}"
                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                          AutomationProperties.Name="Rules script" />
       </DockPanel>

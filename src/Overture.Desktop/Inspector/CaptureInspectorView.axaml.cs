@@ -1,5 +1,10 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Microsoft.Extensions.Logging.Abstractions;
+using Overture.Contracts.Captures;
 
 namespace Overture.Desktop.Inspector;
 
@@ -21,6 +26,26 @@ public sealed partial class CaptureInspectorView : UserControl
         InitializeComponent();
         InspectorDetails.DataContextChanged += (_, _) => Watch(InspectorDetails.DataContext as InspectorViewModel);
         Inspector.SelectionChanged += OnTabChanged;
+    }
+
+    private void OnCopyHeader(object? sender, RoutedEventArgs e)
+    {
+        CopyHeader(sender, header => $"{header.Name}: {header.Value}");
+    }
+
+    private void OnCopyHeaderValue(object? sender, RoutedEventArgs e)
+    {
+        CopyHeader(sender, header => header.Value);
+    }
+
+    private void CopyHeader(object? sender, Func<CapturedHeader, string> text)
+    {
+        if ((sender as MenuItem)?.DataContext is CapturedHeader header &&
+            TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        {
+            var logger = (Application.Current as App)?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
+            clipboard.SetTextAsync(text(header)).Forget(logger);
+        }
     }
 
     private void OnTabChanged(object? sender, SelectionChangedEventArgs e)

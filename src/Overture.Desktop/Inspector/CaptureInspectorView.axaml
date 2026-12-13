@@ -7,8 +7,22 @@
              x:DataType="capture:CaptureViewModel">
   <UserControl.Resources>
     <DataTemplate x:Key="HeaderTemplate" x:DataType="contracts:CapturedHeader">
-      <SelectableTextBlock FontFamily="{StaticResource CaptureMonospace}" TextWrapping="Wrap" Margin="0,0,0,4"><Run
-          Text="{Binding Name}" FontWeight="SemiBold" /><Run Text=": " /><Run Text="{Binding Value}" /></SelectableTextBlock>
+      <Border Classes="header-row">
+        <Border.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Copy header" Click="OnCopyHeader" />
+            <MenuItem Header="Copy value" Click="OnCopyHeaderValue" />
+          </ContextMenu>
+        </Border.ContextMenu>
+        <Grid ColumnSpacing="16" RowDefinitions="Auto,Auto">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" MaxWidth="220" SharedSizeGroup="HeaderName" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <SelectableTextBlock Classes="header-name" Text="{Binding Name}" />
+          <SelectableTextBlock Classes="header-value" Text="{Binding Value}" />
+        </Grid>
+      </Border>
     </DataTemplate>
   </UserControl.Resources>
 
@@ -65,13 +79,23 @@
               </ScrollViewer>
             </TabItem>
             <TabItem x:Name="InspectorHeadersTab" Header="Headers">
-              <ScrollViewer>
-                <StackPanel Spacing="6">
-                  <TextBlock Classes="section-title" Text="Request headers" />
-                  <ItemsControl ItemsSource="{Binding RequestHeaders}" ItemTemplate="{StaticResource HeaderTemplate}" />
-                  <TextBlock Classes="section-title" Text="Response headers" />
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Grid.IsSharedSizeScope="True" Margin="0,0,14,0"
+                            Container.Name="HeaderTable" Container.Sizing="Width">
+                  <StackPanel Classes="header-section" Orientation="Horizontal" Spacing="8">
+                    <TextBlock Classes="section-title" Text="Request" />
+                    <TextBlock Classes="muted" Text="{Binding RequestHeaders.Count}" />
+                  </StackPanel>
+                  <TextBlock Classes="muted" Text="No request headers." IsVisible="{Binding !HasRequestHeaders}" />
+                  <ItemsControl x:Name="RequestHeaderList" Classes="header-table" ItemsSource="{Binding RequestHeaders}"
+                                ItemTemplate="{StaticResource HeaderTemplate}" />
+                  <StackPanel Classes="header-section" Orientation="Horizontal" Spacing="8" Margin="0,18,0,0">
+                    <TextBlock Classes="section-title" Text="Response" />
+                    <TextBlock Classes="muted" Text="{Binding ResponseHeaders.Count}" IsVisible="{Binding HasResponseHeaders}" />
+                  </StackPanel>
                   <TextBlock Classes="muted" Text="No response headers." IsVisible="{Binding !HasResponseHeaders}" />
-                  <ItemsControl ItemsSource="{Binding ResponseHeaders}" ItemTemplate="{StaticResource HeaderTemplate}" />
+                  <ItemsControl x:Name="ResponseHeaderList" Classes="header-table" ItemsSource="{Binding ResponseHeaders}"
+                                ItemTemplate="{StaticResource HeaderTemplate}" />
                 </StackPanel>
               </ScrollViewer>
             </TabItem>

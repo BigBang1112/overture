@@ -3,10 +3,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Styling;
 using AvaloniaHex.Rendering;
 using Overture.Contracts.Captures;
@@ -87,6 +89,27 @@ public sealed class HttpCaptureTests
             var inspector = captures.Inspector ?? throw new InvalidOperationException("Selecting a row did not open the inspector.");
             await WaitUntilAsync(() => inspector.Loading.IsCompleted, cancellationToken);
             await Assert.That(inspector.ResponseHeaders.Any(header => header is { Name: "X-Origin", Value: "loopback" })).IsTrue();
+
+            // Right-clicking a header copies it, or just its value.
+            var tabs = DesktopTests.Find<TabControl>(window, "Inspector");
+            tabs.SelectedItem = DesktopTests.Find<TabItem>(window, "InspectorHeadersTab");
+            window.UpdateLayout();
+            var headerList = DesktopTests.Find<ItemsControl>(window, "ResponseHeaderList");
+            var originIndex = inspector.ResponseHeaders.ToList().FindIndex(header => header.Name == "X-Origin");
+            var headerRow = (Border)((ContentPresenter)headerList.ContainerFromIndex(originIndex)!).Child!;
+            var headerMenu = headerRow.ContextMenu!;
+            headerMenu.Open(headerRow);
+            foreach (var (item, expected) in new[] { ("Copy header", "X-Origin: loopback"), ("Copy value", "loopback") })
+            {
+                headerMenu.Items.OfType<MenuItem>().Single(menuItem => (string?)menuItem.Header == item)
+                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                while (await window.Clipboard!.TryGetTextAsync() != expected)
+                {
+                    await Task.Delay(20, cancellationToken);
+                }
+            }
+
+            headerMenu.Close();
             await Assert.That(inspector.ResponseRaw).Contains(LoopbackOrigin.SampleBody.TrimEnd());
             using var inspectorProcess = OperatingSystem.IsWindows() ? Process.GetCurrentProcess() : null;
             await Assert.That(inspector.Fields).Contains(new InspectorField(

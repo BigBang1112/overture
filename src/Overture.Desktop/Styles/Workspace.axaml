@@ -24,6 +24,40 @@
     <Setter Property="Margin" Value="12,0,12,6" />
   </Style>
 
+  <Style Selector="StackPanel.header-section">
+    <Setter Property="Margin" Value="0,0,0,6" />
+  </Style>
+  <Style Selector="Border.header-row">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureRowRule}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="0,5" />
+  </Style>
+  <Style Selector="Border.header-row:pointerover">
+    <Setter Property="Background" Value="{DynamicResource CaptureHover}" />
+  </Style>
+  <Style Selector="ItemsControl.header-table > ContentPresenter:nth-last-child(1) > Border.header-row">
+    <Setter Property="BorderThickness" Value="0,1,0,1" />
+  </Style>
+  <Style Selector="SelectableTextBlock.header-name">
+    <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
+    <Setter Property="Foreground" Value="{DynamicResource CaptureMuted}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="SelectableTextBlock.header-value">
+    <Setter Property="Grid.Column" Value="1" />
+    <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <ContainerQuery Name="HeaderTable" Query="max-width:380">
+    <Style Selector="SelectableTextBlock.header-value">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="Margin" Value="0,2,0,0" />
+    </Style>
+  </ContainerQuery>
+
   <Style Selector="TabControl.workspace-navigation">
     <Setter Property="Padding" Value="0" />
   </Style>
@@ -51,7 +85,7 @@
   </Style>
   <!-- PayloadEditor keeps TextEditor's style key, so it is styled through this class. -->
   <Style Selector="edit|TextEditor.payload">
-    <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
+    <Setter Property="FontFamily" Value="{StaticResource CaptureEditorMonospace}" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="Background" Value="{DynamicResource TextControlBackground}" />
     <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}" />
