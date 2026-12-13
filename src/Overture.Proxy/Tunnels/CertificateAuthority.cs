@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Security;
 using System.Security.Cryptography;
@@ -11,7 +12,11 @@ namespace Overture.Proxy.Tunnels;
 /// The per-user root that signs certificates for inspected hosts. It is generated on this machine, its private
 /// key never leaves the user's profile, and host certificates are short-lived and kept in memory only.
 /// </summary>
-internal sealed class CertificateAuthority
+/// <remarks>
+/// On Windows, each host certificate's key is also written to the user's key store until the certificate is
+/// disposed, so every one is disposed when it is replaced and when the authority is.
+/// </remarks>
+internal sealed class CertificateAuthority : IDisposable
 {
     public const string CertificateFileName = "overture-ca.pem";
     public const string KeyFileName = "overture-ca-key.pem";
@@ -21,9 +26,15 @@ internal sealed class CertificateAuthority
     private static readonly TimeSpan HostLifetime = TimeSpan.FromDays(30);
     private static readonly TimeSpan RenewalMargin = TimeSpan.FromDays(1);
 
+    /// <summary>How long a replaced host certificate is kept, so handshakes that already chose it can finish.</summary>
+    private static readonly TimeSpan RetirementGrace = TimeSpan.FromMinutes(1);
+
     private readonly X509Certificate2 _certificate;
     private readonly X509Certificate2Collection _chain;
-    private readonly ConcurrentDictionary<string, SslStreamCertificateContext> _hosts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, HostCertificate> _hosts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lock _gate = new();
+    private readonly List<(X509Certificate2 Leaf, long RetiredAt)> _retired = [];
+    private bool _disposed;
 
     private CertificateAuthority(X509Certificate2 certificate, string certificatePath)
     {
@@ -97,20 +108,97 @@ internal sealed class CertificateAuthority
     /// <summary>Returns a certificate context for <paramref name="host"/>, signing a new one when needed.</summary>
     public SslStreamCertificateContext GetContext(string host)
     {
-        if (_hosts.TryGetValue(host, out var cached) &&
-            cached.TargetCertificate.NotAfter.ToUniversalTime() > DateTime.UtcNow + RenewalMargin)
+        if (_hosts.TryGetValue(host, out var cached) && IsCurrent(cached))
         {
-            return cached;
+            return cached.Context;
         }
 
-        if (_hosts.Count >= MaxCachedHosts)
+        // Signing takes a few milliseconds, so concurrent handshakes for other hosts don't wait for it.
+        var issued = Issue(host);
+        lock (_gate)
         {
+            if (_disposed)
+            {
+                issued.Leaf.Dispose();
+                throw new ObjectDisposedException(nameof(CertificateAuthority));
+            }
+
+            if (_hosts.TryGetValue(host, out var current) && IsCurrent(current))
+            {
+                // Another handshake for this host signed one first; this one was never handed out.
+                issued.Leaf.Dispose();
+                return current.Context;
+            }
+
+            DisposeRetired(RetirementGrace);
+            if (current is not null)
+            {
+                Retire(current);
+            }
+            else if (_hosts.Count >= MaxCachedHosts)
+            {
+                foreach (var evicted in _hosts.Values)
+                {
+                    Retire(evicted);
+                }
+
+                _hosts.Clear();
+            }
+
+            _hosts[host] = issued;
+            return issued.Context;
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            foreach (var host in _hosts.Values)
+            {
+                host.Leaf.Dispose();
+            }
+
             _hosts.Clear();
+            DisposeRetired(TimeSpan.Zero);
         }
 
-        var context = Issue(host);
-        _hosts[host] = context;
-        return context;
+        foreach (var certificate in _chain)
+        {
+            certificate.Dispose();
+        }
+
+        _certificate.Dispose();
+    }
+
+    private void Retire(HostCertificate host)
+    {
+        _retired.Add((host.Leaf, Stopwatch.GetTimestamp()));
+    }
+
+    /// <summary>Disposes the replaced certificates retired at least <paramref name="minimumAge"/> ago.</summary>
+    private void DisposeRetired(TimeSpan minimumAge)
+    {
+        var expired = 0;
+        foreach (var (leaf, retiredAt) in _retired)
+        {
+            // Retired in order, so the rest are younger.
+            if (Stopwatch.GetElapsedTime(retiredAt) < minimumAge)
+            {
+                break;
+            }
+
+            leaf.Dispose();
+            expired++;
+        }
+
+        _retired.RemoveRange(0, expired);
     }
 
     private static void CreatePrivateDirectory(string directory)
@@ -143,7 +231,7 @@ internal sealed class CertificateAuthority
         writer.Write(contents);
     }
 
-    private SslStreamCertificateContext Issue(string host)
+    private HostCertificate Issue(string host)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var name = new X500DistinguishedNameBuilder();
@@ -181,8 +269,22 @@ internal sealed class CertificateAuthority
         using var signed = request.Create(_certificate, now.AddDays(-1), notAfter, serial);
         using var withKey = signed.CopyWithPrivateKey(key);
 
-        // Reload through PKCS#12 so every platform's TLS stack can use the private key.
+        // Reload through PKCS#12 so every platform's TLS stack can use the private key. On Windows this stores the
+        // key in the user's profile until the leaf is disposed.
         var leaf = X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pkcs12), password: null);
-        return SslStreamCertificateContext.Create(leaf, _chain, offline: true);
+        try
+        {
+            return new HostCertificate(SslStreamCertificateContext.Create(leaf, _chain, offline: true), leaf);
+        }
+        catch
+        {
+            leaf.Dispose();
+            throw;
+        }
+    }
+
+    private static bool IsCurrent(HostCertificate host)
+    {
+        return host.Leaf.NotAfter.ToUniversalTime() > DateTime.UtcNow + RenewalMargin;
     }
 }

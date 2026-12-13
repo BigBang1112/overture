@@ -58,11 +58,15 @@ internal static class TestCertificate
         request.CertificateExtensions.Add(
             new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, critical: true));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
-        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1));
-        return Reload(certificate);
+        // The root only signs, so its key stays in memory. A reload would store it in the user's profile on Windows,
+        // and this static is never disposed to remove it.
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1));
     }
 
-    /// <summary>Reloads so the private key is usable by SslStream on every platform.</summary>
+    /// <summary>
+    /// Reloads so the private key is usable by SslStream on every platform. On Windows the key is stored in the user's
+    /// profile until the returned certificate is disposed.
+    /// </summary>
     private static X509Certificate2 Reload(X509Certificate2 certificate)
     {
         return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), password: null);

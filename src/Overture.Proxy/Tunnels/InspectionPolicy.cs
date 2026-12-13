@@ -5,10 +5,14 @@ using Overture.Contracts.Ipc.Events;
 namespace Overture.Proxy.Tunnels;
 
 /// <summary>Decides which tunnels are decrypted, and manages the certificate authority that makes it possible.</summary>
-internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger)
+internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger) : IDisposable
 {
     private readonly Lock _gate = new();
     private readonly string _directory = OvertureDirectories.CertificateAuthority;
+
+    /// <summary>Deleted authorities, which tunnels opened before the delete may still use until the proxy stops.</summary>
+    private readonly List<CertificateAuthority> _deleted = [];
+
     private volatile InspectionSnapshot _snapshot = new(false, null, []);
 
     public InspectionSnapshot Current => _snapshot;
@@ -95,6 +99,11 @@ internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger)
     {
         lock (_gate)
         {
+            if (_snapshot.Authority is { } authority)
+            {
+                _deleted.Add(authority);
+            }
+
             _snapshot = _snapshot with { Enabled = false, Authority = null };
             string? error = null;
             try
@@ -108,6 +117,21 @@ internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger)
             }
 
             return Describe(error);
+        }
+    }
+
+    /// <summary>Releases the authorities, which on Windows removes their host certificates' keys from the profile.</summary>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _snapshot.Authority?.Dispose();
+            foreach (var authority in _deleted)
+            {
+                authority.Dispose();
+            }
+
+            _deleted.Clear();
         }
     }
 
