@@ -18,6 +18,9 @@ internal sealed class HttpForwarder(
     public const string UpgradedNote =
         "The connection switched protocols. Overture relays the upgraded traffic without inspecting it.";
 
+    /// <summary>How long a client connection may wait for its next request before the proxy closes it.</summary>
+    public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(45);
+
     private readonly ConnectTunnel _connect = new(outbox, inspection, logger, endpoints);
 
     public async Task ServeAsync(HttpConnection client, InspectedTunnel? tunnel, CancellationToken cancellationToken)
@@ -295,7 +298,7 @@ internal sealed class HttpForwarder(
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(45));
+            timeout.CancelAfter(IdleTimeout);
             var wire = await HttpWireHead.ReadAsync(client.Input, timeout.Token);
             return wire is null ? null : HttpRequestHead.Parse(wire);
         }

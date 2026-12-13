@@ -5,11 +5,16 @@ namespace Overture.Proxy.Transport;
 
 internal sealed class ProxySocketServer(TcpListener listener, HttpForwarder http, ILogger logger)
 {
-    private const int MaxConnections = 128;
+    /// <summary>
+    /// Bounds memory if a client opens connections without end. Tunnels and WebSockets stay open as long as their
+    /// peers keep them, and every app that uses the system proxy shares this limit, so it is far above normal use.
+    /// </summary>
+    private const int MaxConnections = 1024;
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         var clients = new List<Task>();
+        var atLimit = false;
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
@@ -18,9 +23,19 @@ internal sealed class ProxySocketServer(TcpListener listener, HttpForwarder http
                 clients.RemoveAll(task => task.IsCompletedSuccessfully);
                 if (clients.Count >= MaxConnections)
                 {
+                    if (!atLimit)
+                    {
+                        // Once per episode: new clients hang until a connection closes, which is otherwise silent.
+                        ProxyLog.ConnectionLimitReached(logger, MaxConnections);
+                        atLimit = true;
+                    }
+
                     await Task.WhenAny(clients).WaitAsync(cancellationToken);
                     continue;
                 }
+
+                // Hovering at the limit counts as one episode, so it isn't logged for every connection.
+                atLimit &= clients.Count >= MaxConnections * 9 / 10;
 
                 var socket = await listener.AcceptSocketAsync(cancellationToken);
                 clients.Add(HandleAsync(socket, stopping.Token));

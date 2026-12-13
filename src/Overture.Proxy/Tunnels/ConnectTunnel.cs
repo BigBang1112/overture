@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.IO.Pipelines;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
@@ -20,6 +21,11 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspe
 
     public const string InspectedNote =
         "HTTPS inspection decrypted this tunnel. Its requests appear as separate captures.";
+
+    public const string NoRequestNote =
+        "The client finished the TLS handshake but sent no request before the tunnel closed. Browsers open " +
+        "connections in advance and close the ones they don't use. A client that rejects Overture's certificate " +
+        "without sending an alert looks the same.";
 
     public async Task HandleAsync(
         HttpConnection client, HttpRequestHead request, HttpForwarder forwarder, CancellationToken cancellationToken)
@@ -156,44 +162,77 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspe
         await using var tls = new SslStream(buffered, leaveInnerStreamOpen: true);
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            await tls.AuthenticateAsServerAsync(SelectServerOptions, (authority, address.IdnHost), timeout.Token);
-
-            // A client can finish its part of a TLS 1.3 handshake, then reject our certificate before sending HTTP.
-            await using var decrypted = new HttpConnection(client.Socket, tls, client.ClientProcess);
-            var first = await decrypted.Input.ReadAsync(timeout.Token);
-            var empty = first.Buffer.IsEmpty;
-            decrypted.Input.AdvanceTo(first.Buffer.Start);
-            if (empty)
+            using (var handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
-                FailClientTls(capture, address.IdnHost);
-                return;
+                handshake.CancelAfter(TimeSpan.FromSeconds(10));
+                await tls.AuthenticateAsServerAsync(SelectServerOptions, (authority, address.IdnHost), handshake.Token);
             }
 
+            await using var decrypted = new HttpConnection(client.Socket, tls, client.ClientProcess);
             var clientTls = new CapturedTls(tls.SslProtocol.ToString(), tls.NegotiatedCipherSuite.ToString());
-            using var tunnel = new InspectedTunnel(address.IdnHost, address.Port, clientTls, upstream, connectTime);
             if (capture is not null)
             {
                 capture.IsInspected = true;
                 capture.ClientTls = clientTls;
+            }
+
+            // A client can finish its part of a TLS 1.3 handshake, then reject our certificate with an alert, which
+            // fails this read. Browsers also open connections in advance and close them unused, which is no failure.
+            if (!await ReceivesRequestAsync(decrypted.Input, cancellationToken))
+            {
+                CompleteTunnel(capture, NoRequestNote, buffered);
+                return;
+            }
+
+            using var tunnel = new InspectedTunnel(address.IdnHost, address.Port, clientTls, upstream, connectTime);
+            if (capture is not null)
+            {
                 capture.Note = InspectedNote;
                 capture.Publish(CaptureState.InProgress);
             }
 
             // Preserve both read-ahead buffers. The same HTTP engine reads plaintext or TLS.
             await forwarder.ServeAsync(decrypted, tunnel, cancellationToken);
-            if (capture is not null)
-            {
-                capture.BytesSent = buffered.BytesRead;
-                capture.BytesReceived = buffered.BytesWritten;
-                capture.Publish(CaptureState.Completed);
-            }
+            CompleteTunnel(capture, InspectedNote, buffered);
         }
         catch (Exception exception) when (exception is AuthenticationException or IOException or OperationCanceledException)
         {
             FailClientTls(capture, address.IdnHost);
         }
+    }
+
+    /// <summary>
+    /// Waits for the client's first decrypted bytes, as long as for any request. Returns false if the client closes
+    /// the tunnel or leaves it idle without sending any.
+    /// </summary>
+    private static async Task<bool> ReceivesRequestAsync(PipeReader input, CancellationToken cancellationToken)
+    {
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        idle.CancelAfter(HttpForwarder.IdleTimeout);
+        try
+        {
+            var first = await input.ReadAsync(idle.Token);
+            var empty = first.Buffer.IsEmpty;
+            input.AdvanceTo(first.Buffer.Start);
+            return !empty;
+        }
+        catch (OperationCanceledException) when (idle.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private static void CompleteTunnel(ExchangeCapture? capture, string note, BufferedConnectionStream buffered)
+    {
+        if (capture is null)
+        {
+            return;
+        }
+
+        capture.Note = note;
+        capture.BytesSent = buffered.BytesRead;
+        capture.BytesReceived = buffered.BytesWritten;
+        capture.Publish(CaptureState.Completed);
     }
 
     private static void FailClientTls(ExchangeCapture? capture, string host)
@@ -204,6 +243,7 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspe
         }
 
         capture.Note = null;
+        capture.IsInspected = false;
         HttpErrorResponse.Fail(capture,
             "The TLS handshake with the client failed. If the client does not trust Overture's certificate, " +
             $"trust it in that client, or exclude {host} from HTTPS inspection.");

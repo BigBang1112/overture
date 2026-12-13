@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
 using System.Net;
+using System.Net.Security;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -150,6 +151,37 @@ public sealed class HttpsInspectionTests
         var tunnel = await proxy.WaitForCaptureAsync(
             capture => capture.Kind == CaptureKind.Tunnel && capture.State == CaptureState.Failed, timeout.Token);
         await Assert.That(tunnel.Failure).Contains("exclude 127.0.0.1 from HTTPS inspection");
+    }
+
+    [Test]
+    public async Task TunnelsClosedWithoutARequestAreNotReportedAsTrustFailures(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var overtureRoot = await proxy.EnableInspectionAsync(timeout.Token);
+        var authority = origin.Https("/").Authority;
+
+        // Like a browser's connection opened in advance: it completes TLS, then closes without using it.
+        using (var connect = await RawHttp.ConnectAsync(proxy.Listening.Port, timeout.Token))
+        {
+            await connect.SendAsync($"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n", timeout.Token);
+            await Assert.That(await connect.ReadHeadAsync(timeout.Token)).StartsWith("HTTP/1.1 200 ");
+            await using var tls = new SslStream(connect.Stream, leaveInnerStreamOpen: true);
+            await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+            {
+                TargetHost = "127.0.0.1",
+                RemoteCertificateValidationCallback = proxy.CreateValidator(overtureRoot)
+            }, timeout.Token);
+            await tls.ShutdownAsync();
+        }
+
+        var tunnel = await proxy.WaitForCaptureAsync(
+            capture => capture.Kind == CaptureKind.Tunnel && capture.State != CaptureState.InProgress, timeout.Token);
+        await Assert.That(tunnel.State).IsEqualTo(CaptureState.Completed);
+        await Assert.That(tunnel.Failure).IsNull();
+        await Assert.That(tunnel.Note).IsEqualTo(ConnectTunnel.NoRequestNote);
+        await Assert.That(tunnel.ClientTls).IsNotNull();
     }
 
     [Test]

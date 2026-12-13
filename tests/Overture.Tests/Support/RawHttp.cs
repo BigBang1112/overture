@@ -10,6 +10,9 @@ internal sealed class RawHttp : IDisposable
     private readonly TcpClient _client = new();
     private NetworkStream? _stream;
 
+    /// <summary>The connection itself, for speaking another protocol, such as TLS, once a tunnel is open.</summary>
+    public Stream Stream => _stream!;
+
     public static async Task<RawHttp> ConnectAsync(int port, CancellationToken cancellationToken)
     {
         var raw = new RawHttp();

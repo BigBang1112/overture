@@ -65,4 +65,7 @@ internal static partial class ProxyLog
 
     [LoggerMessage(20, LogLevel.Warning, "Could not create a file for a body offered to rules: {ExceptionType}")]
     public static partial void RuleBodyFileFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(21, LogLevel.Warning, "Reached {MaxConnections} open client connections; new ones wait until one closes")]
+    public static partial void ConnectionLimitReached(ILogger logger, int maxConnections);
 }
