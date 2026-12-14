@@ -114,6 +114,7 @@ internal static class SocialPreview
             }
         };
 
+        TextOptions.SetTextRenderingMode(window, TextRenderingMode.Antialias);
         window.Show();
         for (var pass = 0; pass < 3; pass++)
         {

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Overture.Contracts;
 using Overture.Desktop.Views;
@@ -50,6 +51,9 @@ internal static class Walkthrough
     {
         Application.Current!.RequestedThemeVariant = theme;
         var window = new MainWindow(data, new NoCertificateTrust());
+
+        // Subpixel text suits the pixels of an LCD, not a picture shown at any size; it fringes letters with color.
+        TextOptions.SetTextRenderingMode(window, TextRenderingMode.Antialias);
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
         window.Show();
