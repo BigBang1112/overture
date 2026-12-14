@@ -74,4 +74,7 @@ internal static partial class DesktopLog
 
     [LoggerMessage(23, LogLevel.Warning, "Saving the body of a request to resend failed with {ExceptionType}")]
     public static partial void ResendBodyFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(24, LogLevel.Warning, "Saving a HAR file failed with {ExceptionType}")]
+    public static partial void HarExportFailed(ILogger logger, string? exceptionType);
 }

@@ -49,10 +49,15 @@ internal sealed partial class Redactor(SecretNames names)
     public static Redactor BuiltIn { get; } = new(SecretNames.BuiltIn);
 
     /// <summary>Redacts a whole capture, with its bodies cut to <paramref name="bodyLength"/> characters.</summary>
+    /// <param name="report">The report to add to, so several captures share one; null starts a new report.</param>
     public RedactedCapture Redact(
-        CapturedExchange capture, DecodedBody requestBody, DecodedBody responseBody, int bodyLength = SharedBodyLength)
+        CapturedExchange capture,
+        DecodedBody requestBody,
+        DecodedBody responseBody,
+        int bodyLength = SharedBodyLength,
+        RedactionReport? report = null)
     {
-        var report = new RedactionReport();
+        report ??= new RedactionReport();
         var url = RedactUrl(capture.Url, UrlPlace, report);
         var requestHeaders = RedactHeaders(capture.RequestHeaders, RequestHeadersPlace, report);
         var request = RedactBody(requestBody, RequestBodyPlace, report, bodyLength);
@@ -178,6 +183,12 @@ internal sealed partial class Redactor(SecretNames names)
             return RedactCookies(name, cookie, place, report) + (end < 0 ? string.Empty : value[end..]);
         }
 
+        if (IsUrlHeader(name))
+        {
+            // A redirect or referring URL can carry the same query secrets as the request URL, such as an OAuth code.
+            return RedactUrl(value, place, report);
+        }
+
         if (!names.IsSecret(name, NameContext.Header))
         {
             return SecretValues.Redact(value, place, report);
@@ -188,6 +199,13 @@ internal sealed partial class Redactor(SecretNames names)
         return name.EndsWith("Authorization", StringComparison.OrdinalIgnoreCase) && space > 0
             ? value[..(space + 1)] + Mask
             : Mask;
+    }
+
+    private static bool IsUrlHeader(string name)
+    {
+        return string.Equals(name, "Location", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, "Content-Location", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, "Referer", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string RedactCookies(string name, string value, string place, RedactionReport report)

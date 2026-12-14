@@ -68,6 +68,26 @@ public sealed class RedactorTests
     }
 
     [Test]
+    public async Task RedactHeaders_UrlHeadersWithSecretQueries_RedactsThemLikeTheRequestUrl()
+    {
+        // Arrange
+        var report = new RedactionReport();
+        CapturedHeader[] headers =
+        [
+            new("Location", "/callback?access_token=t0k3n&state=1"),
+            new("Referer", "https://example.com/?api_key=k3y")
+        ];
+
+        // Act
+        var redacted = Redactor.BuiltIn.RedactHeaders(headers, Place, report);
+
+        // Assert
+        await Assert.That(redacted[0].Value).IsEqualTo("/callback?access_token=[redacted]&state=1");
+        await Assert.That(redacted[1].Value).IsEqualTo("https://example.com/?api_key=[redacted]");
+        await Assert.That(report.NamesIn(Place)).IsEquivalentTo(["access_token", "api_key"]);
+    }
+
+    [Test]
     public async Task RedactUrl_UserInfoAndSecretQueryParameters_RedactsValuesAndKeepsTheRest()
     {
         // Arrange

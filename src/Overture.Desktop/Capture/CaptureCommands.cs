@@ -13,4 +13,5 @@ internal sealed record CaptureCommands(
     CopyCommands Copy,
     ICommand Share,
     ICommand StopSharing,
-    ICommand Resend);
+    ICommand Resend,
+    ICommand ExportHar);

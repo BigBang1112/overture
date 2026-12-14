@@ -90,7 +90,8 @@ public sealed partial class MainWindow : Window
                 new UiCommand(() => CopyRedactedSummaryAsync().Forget(_logger))),
             new UiCommand(() => ShareSelectedAsync().Forget(_logger)),
             new UiCommand(StopSharingSelected),
-            new UiCommand(() => EditAndResendAsync().Forget(_logger))))
+            new UiCommand(() => EditAndResendAsync().Forget(_logger)),
+            new UiCommand(() => ExportHarAsync().Forget(_logger))))
         {
             Sharing = _sharing,
             Agents = _agentSettings = new AgentSettingsViewModel(_settings, activity),
@@ -119,12 +120,19 @@ public sealed partial class MainWindow : Window
                 ? Task.FromResult<AgentReply>(BringToFront())
                 : agents.HandleAsync(request, cancellationToken)),
             _logger);
+        PickHarFile = PickHarFileAsync;
         DataContext = _captures;
         RulesWorkspace.DataContext = _rules;
         KeyDown += OnWindowKeyDown;
     }
 
     internal RulesViewModel Rules => _rules;
+
+    /// <summary>
+    /// Asks where to save a HAR file, given a suggested name, and opens it for writing; null when the user cancels.
+    /// Tests replace it, since they can't answer a system file dialog.
+    /// </summary>
+    internal Func<string, Task<(Stream Stream, string Name)?>> PickHarFile { get; set; }
 
     /// <summary>Sends one request through the proxy to the built-in sample server and reports the outcome.</summary>
     internal async Task TestCaptureAsync()
@@ -555,6 +563,76 @@ public sealed partial class MainWindow : Window
 
         await clipboard.SetTextAsync(text);
         _captures.Notice = "Copied the redacted summary.";
+    }
+
+    /// <summary>Redacts the selected requests, shows what was redacted, and saves them as a HAR file.</summary>
+    internal async Task ExportHarAsync()
+    {
+        var selected = SelectedRequests();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        var har = await HarFile.PrepareAsync(
+            selected.Select(request => request.Capture).ToArray(), _sharing.CreateRedactor(), _shutdown.Token);
+        if (har.Entries.Count == 0)
+        {
+            _captures.Notice = "A tunnel has no HTTP messages to export as HAR.";
+            return;
+        }
+
+        if (!await new HarExportDialog(har).ShowDialog<bool>(this) ||
+            await PickHarFile(string.Create(CultureInfo.InvariantCulture, $"overture-{DateTime.Now:yyyy-MM-dd-HHmmss}.har"))
+                is not var (stream, name))
+        {
+            return;
+        }
+
+        try
+        {
+            await using (stream)
+            {
+                await har.WriteAsync(stream, _shutdown.Token);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            DesktopLog.HarExportFailed(_logger, exception.GetType().FullName);
+            _captures.Notice = $"Overture could not save {name}.";
+            return;
+        }
+
+        var count = har.Entries.Count == 1 ? "1 request" : $"{har.Entries.Count} requests";
+        _captures.Notice = $"Saved {count} to {name}.";
+    }
+
+    private async Task<(Stream Stream, string Name)?> PickHarFileAsync(string suggestedName)
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export as HAR",
+            SuggestedFileName = suggestedName,
+            DefaultExtension = "har",
+            ShowOverwritePrompt = true,
+            FileTypeChoices = [new FilePickerFileType("HAR file") { Patterns = ["*.har"] }]
+        });
+        if (file is null)
+        {
+            return null;
+        }
+
+        using (file)
+        {
+            var stream = await file.OpenWriteAsync();
+            if (stream.CanSeek)
+            {
+                // Replacing a longer file must not leave its end behind.
+                stream.SetLength(0);
+            }
+
+            return (stream, file.Name);
+        }
     }
 
     private async Task OpenWindowsProxySettingsAsync()

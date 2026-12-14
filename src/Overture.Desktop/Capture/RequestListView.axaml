@@ -75,6 +75,7 @@
             <Separator />
             <MenuItem Header="Copy redacted summary…" Command="{Binding Commands.Copy.RedactedSummary}"
                       IsEnabled="{Binding HasInspector}" />
+            <MenuItem Header="Export as HAR…" Command="{Binding Commands.ExportHar}" IsEnabled="{Binding HasInspector}" />
             <Separator />
             <MenuItem Header="Share with agents…" Command="{Binding Commands.Share}" IsEnabled="{Binding HasInspector}" />
             <MenuItem Header="Stop sharing" Command="{Binding Commands.StopSharing}" IsEnabled="{Binding SelectionIsShared}" />

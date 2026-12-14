@@ -1,0 +1,30 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Overture.Desktop.Sharing.HarExportDialog"
+        Title="Export as HAR"
+        Icon="/Assets/Overture.ico"
+        Width="560" SizeToContent="Height" MinWidth="420" MaxHeight="640"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource CaptureSurface}"
+        Foreground="{DynamicResource CaptureText}">
+  <Grid Margin="20,16,20,18" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" RowSpacing="8">
+    <TextBlock Classes="section-title" Text="Review what was redacted before you save" TextWrapping="Wrap" />
+    <TextBlock Grid.Row="1" x:Name="ContentsText" TextWrapping="Wrap" />
+    <StackPanel Grid.Row="2" Spacing="4">
+      <TextBlock FontWeight="SemiBold" Text="Redacted" />
+      <ScrollViewer MaxHeight="280" HorizontalScrollBarVisibility="Disabled">
+        <SelectableTextBlock x:Name="ReportText" TextWrapping="Wrap" />
+      </ScrollViewer>
+    </StackPanel>
+    <TextBlock Grid.Row="3" x:Name="LeftOutText" TextWrapping="Wrap" />
+    <TextBlock Grid.Row="4" Classes="muted" TextWrapping="Wrap"
+               Text="Redaction covers known secret names and formats, not every secret. Add your own names under Settings → Redaction." />
+    <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+      <Button x:Name="SaveHarButton" Content="Save…" IsDefault="True" MinWidth="80"
+              HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelHarButton" Content="Cancel" IsCancel="True" MinWidth="80"
+              HorizontalContentAlignment="Center" />
+    </StackPanel>
+  </Grid>
+</Window>
