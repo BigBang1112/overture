@@ -340,6 +340,42 @@ public sealed class HttpCaptureTests
 
             inspectorTabs.SelectedItem = bodyTab;
 
+            // HEAD can carry a request body, but Content-Length on its response describes the GET representation.
+            var headTarget = origin.Http("/fixed?head");
+            using (var head = new HttpRequestMessage(HttpMethod.Head, headTarget))
+            using (var response = await client.SendAsync(head, cancellationToken))
+            {
+                await Assert.That(response.Content.Headers.ContentLength ?? 0).IsGreaterThan(0);
+                await Assert.That(await response.Content.ReadAsStringAsync(cancellationToken)).IsEmpty();
+            }
+
+            await WaitUntilAsync(
+                () => captures.Requests.Any(item => item.Url == headTarget.AbsoluteUri && item.Capture.State == CaptureState.Completed),
+                cancellationToken);
+            list.SelectedItem = captures.Requests.Single(item => item.Url == headTarget.AbsoluteUri);
+            window.UpdateLayout();
+            await Assert.That(bodyTab.IsVisible).IsFalse();
+            await Assert.That(DesktopTests.Find<TabItem>(inspectorTabs, "InspectorHexTab").IsVisible).IsFalse();
+            await Assert.That(DesktopTests.Find<TabItem>(inspectorTabs, "InspectorRawTab").IsVisible).IsTrue();
+            await Assert.That((inspectorTabs.SelectedItem as TabItem)?.Name).IsEqualTo("InspectorOverviewTab");
+
+            var headUpload = origin.Http("/digest?head-upload");
+            using (var head = new HttpRequestMessage(HttpMethod.Head, headUpload) { Content = new StringContent("HEAD body") })
+            using (var response = await client.SendAsync(head, cancellationToken))
+            {
+                await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            }
+
+            await WaitUntilAsync(
+                () => captures.Requests.Any(item => item.Url == headUpload.AbsoluteUri && item.Capture.State == CaptureState.Completed),
+                cancellationToken);
+            list.SelectedItem = captures.Requests.Single(item => item.Url == headUpload.AbsoluteUri);
+            await captures.InspectorReady.WaitAsync(cancellationToken);
+            window.UpdateLayout();
+            await Assert.That(bodyTab.IsVisible).IsTrue();
+            await Assert.That((inspectorTabs.SelectedItem as TabItem)?.Name).IsEqualTo("InspectorBodyTab");
+            await Assert.That(captures.Inspector!.RequestRaw).Contains("HEAD body");
+
             // A tunnel has only Overview and Headers; the Body tab comes back with the next HTTP request.
             var closedPort = DesktopTests.FreePort();
             using (var connect = await RawHttp.ConnectAsync(proxyAddress.Port, cancellationToken))

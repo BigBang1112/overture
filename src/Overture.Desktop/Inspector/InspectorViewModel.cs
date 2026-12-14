@@ -52,6 +52,10 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     /// <summary>Whether this is a tunnel, which has no HTTP bodies, bytes, or rules to show.</summary>
     public bool IsTunnel => _capture.Kind == CaptureKind.Tunnel;
 
+    /// <summary>A HEAD response has no body, but the request itself can still carry one.</summary>
+    public bool HasBodyTabs => !IsTunnel &&
+        (_capture.Method != "HEAD" || _capture.RequestBody is { Length: > 0 } or { IsComplete: false });
+
     /// <summary>Whether the response has arrived, so it can be copied.</summary>
     public bool HasResponse => _capture.StatusCode is not null;
 

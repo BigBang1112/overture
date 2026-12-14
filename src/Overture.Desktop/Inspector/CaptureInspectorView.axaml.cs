@@ -90,31 +90,25 @@ public sealed partial class CaptureInspectorView : UserControl
     }
 
     /// <summary>
-    /// A tunnel has only Overview and Headers, so the other tabs hide and Overview shows in their place. The tab the
-    /// user chose comes back with the next request that has it.
+    /// Falls back to Overview when a capture doesn't have the chosen tab. The choice comes back on the next capture
+    /// that has it.
     /// </summary>
     private void ShowChosenTab(InspectorViewModel inspector)
     {
-        TabItem[] httpOnly = [InspectorBodyTab, InspectorRawTab, InspectorRulesTab, InspectorHexTab];
         var tab = _chosenTab ?? InspectorOverviewTab;
-        if (inspector.IsTunnel && httpOnly.Contains(tab))
+        InspectorBodyTab.IsVisible = inspector.HasBodyTabs;
+        InspectorHexTab.IsVisible = inspector.HasBodyTabs;
+        InspectorRawTab.IsVisible = !inspector.IsTunnel;
+        InspectorRulesTab.IsVisible = !inspector.IsTunnel;
+        if (!tab.IsVisible)
         {
             tab = InspectorOverviewTab;
         }
 
-        SetVisible(httpOnly, !inspector.IsTunnel);
         if (!ReferenceEquals(Inspector.SelectedItem, tab))
         {
             _selectingTab = tab;
             Inspector.SelectedItem = tab;
-        }
-    }
-
-    private static void SetVisible(TabItem[] tabs, bool visible)
-    {
-        foreach (var tab in tabs)
-        {
-            tab.IsVisible = visible;
         }
     }
 
