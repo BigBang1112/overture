@@ -174,7 +174,7 @@ internal sealed class HttpWireHead
     public static HttpWireHead CreateResponse(
         int statusCode, IReadOnlyList<CapturedHeader> fields, long contentLength, bool closes)
     {
-        var reason = Microsoft.AspNetCore.WebUtilities.ReasonPhrases.GetReasonPhrase(statusCode);
+        var reason = HttpReasonPhrases.For(statusCode);
         var status = string.Create(CultureInfo.InvariantCulture, $"HTTP/1.1 {statusCode} {reason}").TrimEnd();
         var startLine = Encoding.ASCII.GetBytes(status + "\r\n");
         var headers = new List<HttpWireHeader>(fields.Count + 2);

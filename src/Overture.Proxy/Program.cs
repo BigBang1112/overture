@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
-using Microsoft.AspNetCore.Connections;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
+using System.Runtime.InteropServices;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Console;
 using Overture.Contracts;
 using Overture.Contracts.Captures;
@@ -16,58 +16,39 @@ using Overture.Proxy.Throttling;
 using Overture.Proxy.Transport;
 using Overture.Proxy.Tunnels;
 
-var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
-{
-    // The launcher owns the endpoint; do not load Kestrel endpoints from appsettings.
-    EnvironmentName = Environments.Production
-});
-builder.Configuration.Sources.Clear();
-
 // Diagnostics go to stderr as JSON lines; stdout carries only protocol frames.
-builder.Logging.ClearProviders();
-builder.Logging.AddJsonConsole(options =>
+using var loggerFactory = LoggerFactory.Create(logging =>
 {
-    options.TimestampFormat = "O";
-    options.UseUtcTimestamp = true;
+    logging.AddJsonConsole(options =>
+    {
+        options.TimestampFormat = "O";
+        options.UseUtcTimestamp = true;
+    });
+    logging.Services.Configure<ConsoleLoggerOptions>(options =>
+    {
+        options.LogToStandardErrorThreshold = LogLevel.Trace;
+        // Logging must never hold up forwarding.
+        options.QueueFullMode = ConsoleLoggerQueueFullMode.DropWrite;
+        options.MaxQueueLength = 1024;
+    });
+    logging.AddFilter<ConsoleLoggerProvider>("Microsoft", LogLevel.None);
+    logging.AddFilter<ConsoleLoggerProvider>("System", LogLevel.None);
 });
-builder.Logging.AddFilter<ConsoleLoggerProvider>("Microsoft", LogLevel.None);
-builder.Logging.AddFilter<ConsoleLoggerProvider>("System", LogLevel.None);
+var logger = loggerFactory.CreateLogger("Overture.Proxy");
 
 // The desktop names the folder for captured bodies and removes it; a proxy started on its own uses and removes its own.
 var givenCaptureFolder = CaptureFolder.FromArguments(args);
 var captureFolder = givenCaptureFolder ??
     Path.Combine(OvertureDirectories.Captures, $"proxy-{Environment.ProcessId}-{Guid.NewGuid():N}");
 var outbox = new CaptureOutbox(captureFolder);
-builder.Services.Configure<ConsoleLoggerOptions>(options =>
-{
-    options.LogToStandardErrorThreshold = LogLevel.Trace;
-    // Logging must never hold up forwarding.
-    options.QueueFullMode = ConsoleLoggerQueueFullMode.DropWrite;
-    options.MaxQueueLength = 1024;
-});
-
 var portIsValid = ProxyPort.TryParseArguments(args, out var requestedPort);
 var endpoints = new ProxyEndpoints();
-builder.Services.AddSingleton<InspectionPolicy>();
+using var inspection = new InspectionPolicy(loggerFactory.CreateLogger<InspectionPolicy>());
 
-ListenOptions? sampleListener = null;
-builder.WebHost.ConfigureKestrel(options =>
-{
-    options.AddServerHeader = false;
-
-    options.Listen(IPAddress.Loopback, 0, endpoint =>
-    {
-        sampleListener = endpoint;
-        endpoint.Protocols = HttpProtocols.Http1;
-    });
-});
-
-await using var app = builder.Build();
-var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Overture.Proxy");
-var inspection = app.Services.GetRequiredService<InspectionPolicy>();
-app.Run(SampleServer.HandleAsync);
-
-using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
+// Ctrl+C, or the system asking the proxy to end, stops it the way closing its input does: in order, cleaning up.
+using var shutdown = new CancellationTokenSource();
+using var interrupted = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
+using var terminated = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
 using var parentInput = Console.OpenStandardInput();
 using var eventOutput = Console.OpenStandardOutput();
 if (!portIsValid)
@@ -78,12 +59,13 @@ if (!portIsValid)
 }
 
 using var proxyListener = new TcpListener(IPAddress.Loopback, requestedPort);
+using var sampleListener = new TcpListener(IPAddress.Loopback, 0);
 try
 {
     proxyListener.Start();
-    await app.StartAsync(shutdown.Token);
+    sampleListener.Start();
 }
-catch (Exception exception) when (exception is IOException or SocketException or AddressInUseException)
+catch (SocketException exception)
 {
     ProxyLog.ListenFailed(logger, requestedPort, exception.GetType().FullName);
     await ProxyFraming.WriteEventAsync(
@@ -91,14 +73,16 @@ catch (Exception exception) when (exception is IOException or SocketException or
     return 1;
 }
 
+var sample = new SampleServer(sampleListener);
 endpoints.ProxyPort = ((IPEndPoint)proxyListener.LocalEndpoint).Port;
-endpoints.SamplePort = sampleListener!.IPEndPoint!.Port;
+endpoints.SamplePort = sample.Port;
 await using var rules = new RuleHost(outbox.Enqueue, Path.Combine(captureFolder, "rules"), logger);
 var throttling = new ThrottlePolicy(logger);
 var forwarder = new HttpForwarder(outbox, endpoints, inspection, rules, throttling, logger);
 var server = new ProxySocketServer(proxyListener, forwarder, logger);
 var resender = new RequestResender(forwarder, outbox, captureFolder, logger);
 var serving = server.RunAsync(shutdown.Token);
+var sampling = sample.RunAsync(shutdown.Token);
 var runningRules = rules.RunAsync(shutdown.Token);
 try
 {
@@ -142,6 +126,7 @@ finally
     try
     {
         await serving;
+        await sampling;
         await resender.WhenStoppedAsync();
         await runningRules;
     }
@@ -151,7 +136,6 @@ finally
     }
     finally
     {
-        await app.StopAsync();
         if (givenCaptureFolder is null)
         {
             CaptureFolder.TryDelete(captureFolder);
@@ -161,16 +145,19 @@ finally
 
 return 0;
 
-static string DescribeListenFailure(Exception exception, int port)
+static string DescribeListenFailure(SocketException exception, int port)
 {
-    var inUse = exception is AddressInUseException ||
-        exception.InnerException is AddressInUseException ||
-        exception is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse } ||
-        exception.InnerException is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse };
-    return inUse
+    return exception.SocketErrorCode == SocketError.AddressAlreadyInUse
         ? $"Port {port} is already in use by another program. Close it, or choose another port for Overture."
         : $"Overture could not listen on port {port}. The system may reserve it, or it may need administrator " +
           "rights. Choose another port.";
+}
+
+void Stop(PosixSignalContext context)
+{
+    // Overture ends the process itself, once it has stopped.
+    context.Cancel = true;
+    shutdown.Cancel();
 }
 
 async Task ReadCommandsAsync(CancellationToken cancellationToken)

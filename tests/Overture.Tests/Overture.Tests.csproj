@@ -9,6 +9,8 @@
     <!-- A real MCP client drives the overture helper in the agent tests. -->
     <PackageReference Include="ModelContextProtocol.Core" />
     <PackageReference Include="TUnit" />
+    <!-- Kestrel serves the loopback origin that tests send traffic to through the proxy. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../src/Overture.Desktop/Overture.Desktop.csproj" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <!-- One local user's traffic doesn't need a heap and GC thread per core; this roughly halves private memory. -->
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -7,7 +8,22 @@
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <!--
+      A development build runs the proxy from the folder of whatever references it. The tests get the logging
+      assemblies from the ASP.NET Core framework instead of as files, so the proxy finds its own in the package cache.
+    -->
+    <GenerateRuntimeConfigDevFile>true</GenerateRuntimeConfigDevFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AdditionalProbingPath Include="$(NuGetPackageRoot)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Diagnostics go to stderr as JSON lines, which the desktop keeps in its log. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />

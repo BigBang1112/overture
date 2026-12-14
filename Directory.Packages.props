@@ -16,6 +16,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
     <!-- Match the shared framework so the desktop and the proxy log through the same version. -->
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="11.0.0" />
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
     <PackageVersion Include="TUnit" Version="1.91.1" />
     <PackageVersion Include="Velopack" Version="1.2.161" />
