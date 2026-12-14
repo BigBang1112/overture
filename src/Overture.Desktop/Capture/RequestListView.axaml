@@ -47,7 +47,7 @@
             <!-- Sizes the column for the longest standard methods, OPTIONS and CONNECT, in the row font. Longer
                  methods are trimmed so they don't widen the column for every row. -->
             <TextBlock x:Name="MethodColumnSizer" Text="OPTIONS" FontFamily="{StaticResource CaptureMonospace}"
-                       Opacity="0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+                       FontSize="12" Opacity="0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
           </Panel>
           <TextBlock Grid.Column="1" Text="URL" FontWeight="SemiBold" VerticalAlignment="Center" />
           <TextBlock Grid.Column="2" Classes="request-process" Text="Process" FontWeight="SemiBold"
@@ -85,7 +85,7 @@
           <DataTemplate x:DataType="capture:RequestViewModel">
             <Border Padding="10,8,12,8" BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,0,0,1">
               <Grid ColumnSpacing="8" TextElement.FontFamily="{StaticResource CaptureMonospace}"
-                    Classes="request-row" Classes.secondary="{Binding IsSecondary}">
+                    TextElement.FontSize="12" Classes="request-row" Classes.secondary="{Binding IsSecondary}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" SharedSizeGroup="Method" />
                   <ColumnDefinition Width="*" />

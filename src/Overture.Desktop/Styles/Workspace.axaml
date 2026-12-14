@@ -60,6 +60,7 @@
   <Style Selector="SelectableTextBlock.header-value">
     <Setter Property="Grid.Column" Value="1" />
     <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
+    <Setter Property="FontSize" Value="12" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
   <ContainerQuery Name="HeaderTable" Query="max-width:380">

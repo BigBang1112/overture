@@ -49,7 +49,7 @@
       <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="12,11,12,8">
         <TextBlock Classes="pane-title" Text="Inspector" VerticalAlignment="Center" />
         <SelectableTextBlock Classes="compact-inspector-target" Text="{Binding Inspector.Title}"
-                             FontFamily="{StaticResource CaptureMonospace}" TextTrimming="CharacterEllipsis"
+                             FontFamily="{StaticResource CaptureMonospace}" FontSize="12" TextTrimming="CharacterEllipsis"
                              ToolTip.Tip="{Binding Inspector.Title}" VerticalAlignment="Center" />
         <Button Grid.Column="1" x:Name="ResendCaptureButton" Content="Resend"
                 IsEnabled="{Binding Inspector.CanResend, FallbackValue=False}"
@@ -84,8 +84,9 @@
       <Panel Grid.Row="1" IsVisible="{Binding HasInspector}">
         <Grid x:Name="InspectorDetails" RowDefinitions="Auto,*" DataContext="{Binding Inspector}"
               x:DataType="inspector:InspectorViewModel" Container.Name="InspectorTabs" Container.Sizing="Width">
-          <SelectableTextBlock Classes="inspector-target" Text="{Binding Title}"
-                               FontFamily="{StaticResource CaptureMonospace}" TextWrapping="Wrap"
+          <SelectableTextBlock Classes="inspector-target"
+                               inspector:WrapAnywhere.Text="{Binding Title}"
+                               FontFamily="{StaticResource CaptureMonospace}" FontSize="12" TextWrapping="Wrap"
                                MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
 
           <TabControl Grid.Row="1" x:Name="Inspector" Classes="inspector-tabs"
@@ -215,7 +216,7 @@
                             <ItemsControl.ItemTemplate>
                               <DataTemplate x:DataType="x:String">
                                 <SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,3"
-                                                     FontFamily="{StaticResource CaptureMonospace}" />
+                                                     FontFamily="{StaticResource CaptureMonospace}" FontSize="12" />
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>
