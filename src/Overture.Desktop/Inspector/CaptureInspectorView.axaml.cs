@@ -29,6 +29,9 @@ public sealed partial class CaptureInspectorView : UserControl
         RequestRaw.DocumentChanged += (_, _) => SizeRawRows();
         ResponseRaw.DocumentChanged += (_, _) => SizeRawRows();
         RawLayout.SizeChanged += (_, _) => SizeRawRows();
+        RequestBodyPane.BodyText.DocumentChanged += (_, _) => SizeBodyRows();
+        ResponseBodyPane.BodyText.DocumentChanged += (_, _) => SizeBodyRows();
+        BodyLayout.SizeChanged += (_, _) => SizeBodyRows();
     }
 
     private void OnCopyHeader(object? sender, RoutedEventArgs e)
@@ -144,8 +147,30 @@ public sealed partial class CaptureInspectorView : UserControl
     /// </summary>
     private void SizeRows()
     {
-        Split(BodyLayout, 1, _inspector?.RequestBody.FillsSpace == true, _inspector?.ResponseBody.FillsSpace == true);
+        SizeBodyRows();
         Split(HexLayout, 1, _inspector?.RequestHex.HasBytes == true, _inspector?.ResponseHex.HasBytes == true);
+    }
+
+    /// <summary>
+    /// When both bodies show as text, gives the shorter the height it needs, up to half the tab, as the Raw tab does,
+    /// so a short request body doesn't take half the tab from a long response.
+    /// </summary>
+    private void SizeBodyRows()
+    {
+        var request = _inspector?.RequestBody;
+        var response = _inspector?.ResponseBody;
+        Split(BodyLayout, 1, request?.FillsSpace == true, response?.FillsSpace == true);
+        RequestBodyPane.MaxHeight = double.PositiveInfinity;
+        ResponseBodyPane.MaxHeight = double.PositiveInfinity;
+        if (request?.ShowsText != true || response?.ShowsText != true)
+        {
+            return;
+        }
+
+        var requestShorter = RequestBodyPane.BodyText.Document.LineCount <= ResponseBodyPane.BodyText.Document.LineCount;
+        var shorter = requestShorter ? RequestBodyPane : ResponseBodyPane;
+        BodyLayout.RowDefinitions[requestShorter ? 1 : 3].Height = GridLength.Auto;
+        shorter.MaxHeight = Math.Max(BodyLayout.Bounds.Height / 2, 80);
     }
 
     /// <summary>

@@ -39,8 +39,13 @@ public sealed partial class RulesWorkspaceView : UserControl
         options.EnableEmailHyperlinks = false;
         ScriptEditor.TextArea.TextView.BackgroundRenderers.Add(_problems);
 
-        // Space between the line numbers and the code.
-        ScriptEditor.TextArea.LeftMargins.Add(new Border { Width = 10 });
+        // Space, without the editor's dotted rule, between the line numbers and the code.
+        foreach (var rule in ScriptEditor.TextArea.LeftMargins.OfType<Avalonia.Controls.Shapes.Line>())
+        {
+            rule.IsVisible = false;
+        }
+
+        ScriptEditor.TextArea.LeftMargins.Add(new Border { Width = 16 });
         ScriptEditor.Bind(TextEditor.LineNumbersForegroundProperty, this.GetResourceObservable("CaptureMuted"));
         ScriptEditor.TextChanged += OnTextChanged;
         ScriptEditor.TextArea.TextEntering += OnTextEntering;
