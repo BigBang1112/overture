@@ -33,6 +33,20 @@ public sealed class RequestListTests
     }
 
     [Test]
+    public async Task ListKeepsFollowingWhenARequestArrivesDuringItsScroll(CancellationToken cancellationToken)
+    {
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        try
+        {
+            await session.Dispatch(VerifyScrollRaceAsync, cancellationToken);
+        }
+        finally
+        {
+            await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    [Test]
     public async Task MethodColumnFitsEveryStandardMethodAndTrimsLongerOnes(CancellationToken cancellationToken)
     {
         var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
@@ -168,6 +182,45 @@ public sealed class RequestListTests
             Settle(window);
             await Assert.That(captures.Requests.Count).IsEqualTo(0);
             await Assert.That(jump.IsVisible).IsFalse();
+            await Assert.That(list.IsFollowing).IsTrue();
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        return true;
+    }
+
+    private async Task<bool> VerifyScrollRaceAsync()
+    {
+        var captures = CreateCaptures();
+        var list = new RequestListView { DataContext = captures };
+        var window = new Window { Width = 700, Height = 420, Content = list };
+        window.Show();
+        try
+        {
+            var listBox = DesktopTests.Find<ListBox>(list, "RequestList");
+            Add(1);
+            Settle(window);
+            var viewer = listBox.GetVisualDescendants().OfType<ScrollViewer>().First();
+
+            // Rows up to the first one that doesn't fit, which is then on screen but cut off.
+            while (viewer.Extent.Height <= viewer.Viewport.Height)
+            {
+                Add(1);
+                window.UpdateLayout();
+            }
+
+            // The list's own scroll to the newest request, and another request before the layout pass that reports
+            // it: the scroll then ends short of the newest request without the user moving the list.
+            listBox.ScrollIntoView(listBox.ItemCount - 1);
+            Add(1);
+            window.UpdateLayout();
+            await Assert.That(list.IsFollowing).IsTrue();
+
+            Settle(window);
+            await Assert.That(IsAtNewest(viewer)).IsTrue();
             await Assert.That(list.IsFollowing).IsTrue();
         }
         finally

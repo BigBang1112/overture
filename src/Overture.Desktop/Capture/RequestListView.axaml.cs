@@ -165,19 +165,29 @@ public sealed partial class RequestListView : UserControl
     private void OnScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
         // Only a change of position counts: new rows grow the list without moving it. Scrolling to the newest
-        // request resumes following, and scrolling away from it stops.
+        // request resumes following, and scrolling up away from it stops.
         if (e.OffsetDelta.Y == 0)
         {
             return;
         }
 
         var atLatest = IsAtLatest();
-        if (atLatest != IsFollowing)
+        if (!IsFollowing && atLatest)
         {
-            IsFollowing = atLatest;
-            if (atLatest)
+            IsFollowing = true;
+            _unseen = 0;
+        }
+        else if (IsFollowing && !atLatest)
+        {
+            if (e.OffsetDelta.Y < 0)
             {
-                _unseen = 0;
+                IsFollowing = false;
+            }
+            else
+            {
+                // The list's own scroll, reported in the same layout pass as rows that arrived after it, so it
+                // ended short of the newest request. Catch up rather than stop following.
+                ScheduleScrollToLatest();
             }
         }
 
