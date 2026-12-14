@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.ComponentModel;
 using System.Text;
 using Overture.Contracts.Agents;
 using Overture.Contracts.Captures;
@@ -43,9 +43,6 @@ internal sealed class AgentService(
 
     /// <summary>How long a recording change may take to reach the proxy and come back.</summary>
     private static readonly TimeSpan RecordingTimeout = TimeSpan.FromSeconds(5);
-
-    /// <summary>How often a wait for a capture looks again.</summary>
-    private static readonly TimeSpan WaitInterval = TimeSpan.FromMilliseconds(100);
 
     public async Task<AgentReply> HandleAsync(AgentRequest request, CancellationToken cancellationToken)
     {
@@ -113,17 +110,34 @@ internal sealed class AgentService(
 
         if (proxy.IsRecording != isRecording)
         {
-            if (!await actions.SetRecordingAsync(isRecording, cancellationToken))
+            // The proxy confirms the change, which then shows in the app.
+            var confirmed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnProxyChanged(object? sender, PropertyChangedEventArgs e)
             {
-                return new AgentError(
-                    AgentErrorCode.ProxyNotRunning, "Overture's proxy isn't running, so recording can't change now.");
+                if (proxy.IsRecording == isRecording)
+                {
+                    confirmed.TrySetResult();
+                }
             }
 
-            // The proxy confirms the change, which then shows in the app.
-            var waited = Stopwatch.StartNew();
-            while (proxy.IsRecording != isRecording && waited.Elapsed < RecordingTimeout)
+            proxy.PropertyChanged += OnProxyChanged;
+            try
             {
-                await Task.Delay(20, cancellationToken);
+                if (!await actions.SetRecordingAsync(isRecording, cancellationToken))
+                {
+                    return new AgentError(
+                        AgentErrorCode.ProxyNotRunning, "Overture's proxy isn't running, so recording can't change now.");
+                }
+
+                await confirmed.Task.WaitAsync(RecordingTimeout, cancellationToken);
+            }
+            catch (TimeoutException)
+            {
+                // Answered below from the state the app shows.
+            }
+            finally
+            {
+                proxy.PropertyChanged -= OnProxyChanged;
             }
         }
 
@@ -348,7 +362,8 @@ internal sealed class AgentService(
 
     /// <summary>
     /// Returns the first capture newer than the request's starting point that matches, has finished, and agents may
-    /// see; or says that none did in time. It looks again until then, checking access each time.
+    /// see; or says that none did in time. After one look at the captures already there, it checks each capture as it
+    /// arrives, changes, or is shared, and looks at all of them again only when the settings change.
     /// </summary>
     private async Task<AgentReply> WaitAsync(WaitForCaptureRequest request, CancellationToken cancellationToken)
     {
@@ -371,29 +386,73 @@ internal sealed class AgentService(
             Method = request.Method,
             NewerThan = request.After ?? captures.Captures.LastOrDefault()?.Id ?? 0
         };
-        var timeout = TimeSpan.FromSeconds(request.TimeoutSeconds);
-        var waited = Stopwatch.StartNew();
-        while (true)
+        // Completes with the capture to return, or with null when agents may no longer see captures.
+        var found = new TaskCompletionSource<CapturedExchange?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Check(CapturedExchange capture)
+        {
+            if (capture.State != CaptureState.InProgress && Matches(capture, filter) && DetailOf(capture) is not null)
+            {
+                found.TrySetResult(capture);
+            }
+        }
+
+        void CheckAll()
+        {
+            if (settings.Current.AgentAccess == AgentAccess.None)
+            {
+                found.TrySetResult(null);
+                return;
+            }
+
+            foreach (var capture in captures.Captures)
+            {
+                Check(capture);
+            }
+        }
+
+        void OnCapture(object? sender, CapturedExchange capture) => Check(capture);
+        void OnSettingsChanged(object? sender, EventArgs e) => CheckAll();
+        void OnSharingChanged(object? sender, IReadOnlyList<long> ids)
+        {
+            foreach (var id in ids)
+            {
+                if (captures.Find(id, out var capture) == CaptureLookup.Found)
+                {
+                    Check(capture!);
+                }
+            }
+        }
+
+        captures.Added += OnCapture;
+        captures.Updated += OnCapture;
+        captures.SharingChanged += OnSharingChanged;
+        settings.Changed += OnSettingsChanged;
+        try
+        {
+            CheckAll();
+            var finished = await found.Task.WaitAsync(TimeSpan.FromSeconds(request.TimeoutSeconds), cancellationToken);
+            return finished is null
+                ? new AgentError(AgentErrorCode.AccessOff, AccessOffMessage)
+                : await DescribeAsync(finished, DetailOf(finished)!.Value, createRedactor(), cancellationToken);
+        }
+        catch (TimeoutException)
         {
             if (settings.Current.AgentAccess == AgentAccess.None)
             {
                 return new AgentError(AgentErrorCode.AccessOff, AccessOffMessage);
             }
 
-            var matches = captures.Captures
+            var inProgress = captures.Captures
                 .Where(capture => Matches(capture, filter) && DetailOf(capture) is not null)
                 .ToList();
-            if (matches.FirstOrDefault(capture => capture.State != CaptureState.InProgress) is { } finished)
-            {
-                return await DescribeAsync(finished, DetailOf(finished)!.Value, createRedactor(), cancellationToken);
-            }
-
-            if (waited.Elapsed >= timeout)
-            {
-                return new AgentDone(NothingArrived(request, matches));
-            }
-
-            await Task.Delay(WaitInterval, cancellationToken);
+            return new AgentDone(NothingArrived(request, inProgress));
+        }
+        finally
+        {
+            captures.Added -= OnCapture;
+            captures.Updated -= OnCapture;
+            captures.SharingChanged -= OnSharingChanged;
+            settings.Changed -= OnSettingsChanged;
         }
     }
 

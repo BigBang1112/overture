@@ -103,6 +103,54 @@ public sealed class AgentServiceTests
     }
 
     [Test]
+    public async Task HandleAsync_WaitForCaptureThatFinishesLater_ReturnsItWhenItFinishes()
+    {
+        // Arrange
+        var (service, captures, _) = Create(AgentAccess.All);
+        captures.Apply(Capture(1));
+        var waiting = service.HandleAsync(new WaitForCaptureRequest { After = 1, TimeoutSeconds = 30 }, CancellationToken.None);
+        captures.Apply(Capture(2) with { State = CaptureState.InProgress, StatusCode = null });
+
+        // Act
+        captures.Apply(Capture(2));
+        var reply = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Assert
+        await Assert.That(((CaptureDetails)reply).Capture.Summary.Id).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task HandleAsync_WaitForCaptureThatTheUserSharesLater_ReturnsItWhenShared()
+    {
+        // Arrange
+        var (service, captures, _) = Create(AgentAccess.Shared);
+        captures.Apply(Capture(1));
+        var waiting = service.HandleAsync(new WaitForCaptureRequest { After = 0, TimeoutSeconds = 30 }, CancellationToken.None);
+
+        // Act
+        captures.Share([1], AgentDetail.Summary);
+        var reply = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Assert
+        await Assert.That(((CaptureDetails)reply).Capture.Summary.Id).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task HandleAsync_WaitForCaptureWhenAccessTurnsOff_RefusesWithoutWaitingForTheTimeout()
+    {
+        // Arrange
+        var (service, _, settings) = Create(AgentAccess.All);
+        var waiting = service.HandleAsync(new WaitForCaptureRequest { TimeoutSeconds = 30 }, CancellationToken.None);
+
+        // Act
+        settings.Update(current => current with { AgentAccess = AgentAccess.None });
+        var reply = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Assert
+        await Assert.That(((AgentError)reply).Code).IsEqualTo(AgentErrorCode.AccessOff);
+    }
+
+    [Test]
     public async Task HandleAsync_WaitForCaptureTooLong_RefusesIt()
     {
         // Arrange
@@ -272,6 +320,22 @@ public sealed class AgentServiceTests
         // Assert
         await Assert.That(((AgentDone)reply).Message).StartsWith("Recording is paused.");
         await Assert.That(_proxy.IsRecording).IsFalse();
+    }
+
+    [Test]
+    public async Task HandleAsync_SetRecordingConfirmedLater_AnswersWhenTheProxyConfirms()
+    {
+        // Arrange
+        var actions = new AgentActions((_, _) => Task.FromResult(true), _ => { });
+        var (service, _, _) = Create(AgentAccess.None, control: true, actions: actions);
+        var setting = service.HandleAsync(new SetRecordingRequest(false), CancellationToken.None);
+
+        // Act
+        _connection.Receive(new RecordingChanged(false));
+        var reply = await setting.WaitAsync(TimeSpan.FromSeconds(4));
+
+        // Assert
+        await Assert.That(((AgentDone)reply).Message).StartsWith("Recording is paused.");
     }
 
     [Test]

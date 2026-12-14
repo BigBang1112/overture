@@ -21,6 +21,9 @@ internal sealed class SettingsStore
         Current = Load();
     }
 
+    /// <summary>Raised after <see cref="Current"/> changes.</summary>
+    public event EventHandler? Changed;
+
     public string FilePath { get; }
 
     public DesktopSettings Current { get; private set; }
@@ -32,6 +35,7 @@ internal sealed class SettingsStore
         {
             Current = changed;
             Save(changed);
+            Changed?.Invoke(this, EventArgs.Empty);
         }
     }
 
