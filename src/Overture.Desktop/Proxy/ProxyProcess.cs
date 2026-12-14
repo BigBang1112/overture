@@ -7,7 +7,7 @@ using Overture.Contracts.Ipc;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
 
-namespace Overture.Desktop;
+namespace Overture.Desktop.Proxy;
 
 internal sealed class ProxyProcess : IAsyncDisposable
 {

@@ -44,10 +44,11 @@ public sealed class HarExportTests
         var window = new MainWindow(new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
-        var captures = (CaptureViewModel)window.DataContext!;
+        var model = window.Model;
+        var captures = model.Captures;
         var saved = new MemoryStream();
         var picks = 0;
-        window.PickHarFile = _ =>
+        window.CaptureActions.PickHarFile = _ =>
         {
             picks++;
             return Task.FromResult<(Stream, string)?>(picks == 1 ? null : (saved, "traffic.har"));
@@ -55,8 +56,8 @@ public sealed class HarExportTests
         window.Show();
         try
         {
-            await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
-            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) })
+            await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null, cancellationToken);
+            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(model.Proxy.ProxyAddress!), BypassOnLocal: false) })
             using (var client = new HttpClient(handler, disposeHandler: false))
             {
                 for (var page = 1; page <= 2; page++)
@@ -99,7 +100,7 @@ public sealed class HarExportTests
             // Saving writes both requests, redacted, oldest first.
             exportHar.Execute(null);
             DesktopTests.Click(await DialogAsync(window, cancellationToken), "SaveHarButton");
-            await WaitUntilAsync(() => captures.Notice == "Saved 2 requests to traffic.har.", cancellationToken);
+            await WaitUntilAsync(() => model.Notice == "Saved 2 requests to traffic.har.", cancellationToken);
             var text = Encoding.UTF8.GetString(saved.ToArray());
             await Assert.That(text).DoesNotContain(BearerToken).And.DoesNotContain(Password);
             using var document = JsonDocument.Parse(text);

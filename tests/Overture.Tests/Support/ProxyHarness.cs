@@ -9,7 +9,7 @@ using Overture.Contracts;
 using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
-using Overture.Desktop;
+using Overture.Desktop.Proxy;
 
 namespace Overture.Tests.Support;
 

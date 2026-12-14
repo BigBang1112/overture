@@ -8,6 +8,7 @@ using Overture.Contracts.Throttling;
 using Overture.Desktop.Agents;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
+using Overture.Desktop.Proxy;
 using Overture.Desktop.Rules;
 using Overture.Desktop.Settings;
 using Overture.Desktop.Sharing;
@@ -19,6 +20,10 @@ namespace Overture.Tests.Unit;
 [UnitTest]
 public sealed class AgentServiceTests
 {
+    private readonly CaptureStore _captures = new();
+    private readonly ProxyStatusViewModel _proxy = new();
+    private ThrottlingViewModel? _throttling;
+
     [Test]
     public async Task HandleAsync_AccessOff_RefusesCapturesButReportsStatus()
     {
@@ -228,6 +233,7 @@ public sealed class AgentServiceTests
     {
         // Arrange
         var (service, captures, _) = Create(AgentAccess.All);
+        var list = new CaptureViewModel(captures, _proxy);
         captures.Apply(Capture(1));
 
         // Act
@@ -237,31 +243,29 @@ public sealed class AgentServiceTests
         // Assert
         await Assert.That(recording.Code).IsEqualTo(AgentErrorCode.ControlOff);
         await Assert.That(show.Code).IsEqualTo(AgentErrorCode.ControlOff);
-        await Assert.That(captures.IsRecording).IsTrue();
-        await Assert.That(captures.SelectedRequest).IsNull();
+        await Assert.That(_proxy.IsRecording).IsTrue();
+        await Assert.That(list.SelectedRequest).IsNull();
     }
 
     [Test]
     public async Task HandleAsync_SetRecordingWithControlOn_UsesTheAppHandlerAndWaitsForTheProxy()
     {
         // Arrange
-        CaptureViewModel? view = null;
         var actions = new AgentActions(
             (isRecording, _) =>
             {
-                view!.Apply(new RecordingChanged(isRecording));
+                _proxy.Apply(new RecordingChanged(isRecording));
                 return Task.FromResult(true);
             },
             _ => { });
-        var (service, captures, _) = Create(AgentAccess.None, control: true, actions: actions);
-        view = captures;
+        var (service, _, _) = Create(AgentAccess.None, control: true, actions: actions);
 
         // Act
         var reply = await service.HandleAsync(new SetRecordingRequest(false), CancellationToken.None);
 
         // Assert
         await Assert.That(((AgentDone)reply).Message).StartsWith("Recording is paused.");
-        await Assert.That(captures.IsRecording).IsFalse();
+        await Assert.That(_proxy.IsRecording).IsFalse();
     }
 
     [Test]
@@ -269,10 +273,9 @@ public sealed class AgentServiceTests
     {
         // Arrange
         var shown = new List<long>();
-        CaptureViewModel? view = null;
-        var actions = new AgentActions((_, _) => Task.FromResult(true), id => { shown.Add(id); view!.Show(id); });
+        var list = new CaptureViewModel(_captures, _proxy);
+        var actions = new AgentActions((_, _) => Task.FromResult(true), id => { shown.Add(id); list.Show(id); });
         var (service, captures, _) = Create(AgentAccess.Shared, control: true, actions: actions);
-        view = captures;
         captures.Apply(Capture(1));
         captures.Apply(Capture(2));
         captures.Share([1], AgentDetail.Headers);
@@ -285,7 +288,7 @@ public sealed class AgentServiceTests
         await Assert.That(visible).IsTypeOf<AgentDone>();
         await Assert.That(((AgentError)hidden).Code).IsEqualTo(AgentErrorCode.NotShared);
         await Assert.That(shown).IsEquivalentTo([1L]);
-        await Assert.That(captures.SelectedRequest?.Capture.Id).IsEqualTo(1);
+        await Assert.That(list.SelectedRequest?.Capture.Id).IsEqualTo(1);
     }
 
     [Test]
@@ -319,7 +322,7 @@ public sealed class AgentServiceTests
 
         // Assert
         await Assert.That(((AgentError)reply).Code).IsEqualTo(AgentErrorCode.ControlOff);
-        await Assert.That(captures.Throttling!.IsEnabled).IsFalse();
+        await Assert.That(_throttling!.IsEnabled).IsFalse();
     }
 
     [Test]
@@ -341,8 +344,8 @@ public sealed class AgentServiceTests
         await Assert.That(((AgentDone)reply).Message).StartsWith(
             "The slow network is on. All hosts: 2,000 ms latency · 400 kbit/s down. api.example.com: 100 kbit/s down. " +
             "localhost: full speed.");
-        await Assert.That(captures.Throttling!.IsEnabled).IsTrue();
-        await Assert.That(captures.Throttling.Message).IsEqualTo("An agent turned the slow network on.");
+        await Assert.That(_throttling!.IsEnabled).IsTrue();
+        await Assert.That(_throttling.Message).IsEqualTo("An agent turned the slow network on.");
         await Assert.That(settings.Current.ThrottledHosts[0].Host).IsEqualTo("api.example.com");
         await Assert.That(status.SlowNetwork!.On).IsTrue();
         await Assert.That(status.SlowNetwork.AllHosts).IsEqualTo(new NetworkLimits(2_000, 400, 0));
@@ -367,7 +370,7 @@ public sealed class AgentServiceTests
 
         // Assert
         await Assert.That(((AgentError)reply).Code).IsEqualTo(AgentErrorCode.InvalidRequest);
-        await Assert.That(captures.Throttling!.IsEnabled).IsFalse();
+        await Assert.That(_throttling!.IsEnabled).IsFalse();
         await Assert.That(settings.Current.ThrottleAllHosts.IsNone).IsTrue();
     }
 
@@ -385,7 +388,7 @@ public sealed class AgentServiceTests
         // Assert
         await Assert.That(((AgentDone)reply).Message).StartsWith(
             "The slow network is off, so traffic goes through at full speed. Saved limits: All hosts: 560 ms latency");
-        await Assert.That(captures.Throttling!.IsEnabled).IsFalse();
+        await Assert.That(_throttling!.IsEnabled).IsFalse();
         await Assert.That(settings.Current.ThrottleAllHosts).IsEqualTo(new NetworkLimits(560, 1_600, 750));
     }
 
@@ -484,7 +487,7 @@ public sealed class AgentServiceTests
         await Assert.That(reply.Capture.ResponseRule).IsNull();
     }
 
-    private static (AgentService Service, CaptureViewModel Captures, SettingsStore Settings) Create(
+    private (AgentService Service, CaptureStore Captures, SettingsStore Settings) Create(
         AgentAccess access,
         AgentDetail detail = AgentDetail.Summary,
         bool control = false,
@@ -495,7 +498,7 @@ public sealed class AgentServiceTests
         return (service, captures, settings);
     }
 
-    private static (AgentService Service, CaptureViewModel Captures, SettingsStore Settings, RulesViewModel Rules) CreateWithRules(
+    private (AgentService Service, CaptureStore Captures, SettingsStore Settings, RulesViewModel Rules) CreateWithRules(
         AgentAccess access,
         AgentDetail detail = AgentDetail.Summary,
         bool control = false,
@@ -510,17 +513,22 @@ public sealed class AgentServiceTests
         {
             AgentAccess = access, AgentDetail = detail, AgentControl = control, AgentRules = rulesAccess
         });
-        var captures = new CaptureViewModel(new InspectionViewModel(settings, new FakeCertificateTrust(), logger))
-        {
-            Throttling = new ThrottlingViewModel(settings, () => { }, logger)
-        };
+        _throttling = new ThrottlingViewModel(settings, () => { }, logger);
         var sharing = new SharingSettingsViewModel(settings);
         actions ??= new AgentActions((_, _) => Task.FromResult(false), _ => { });
         var rules = new RulesViewModel(
             settings, new RulesStore(logger, Path.Combine(Path.GetDirectoryName(file)!, "rules.csx")), logger);
         var service = new AgentService(
-            captures, settings, sharing.CreateRedactor, actions, activity ?? new AgentActivityLog(), rules);
-        return (service, captures, settings, rules);
+            _captures,
+            _proxy,
+            new InspectionViewModel(settings, new FakeCertificateTrust(), logger),
+            _throttling,
+            rules,
+            settings,
+            sharing.CreateRedactor,
+            actions,
+            activity ?? new AgentActivityLog());
+        return (service, _captures, settings, rules);
     }
 
     private static CapturedExchange Capture(long id)

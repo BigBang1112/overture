@@ -1,10 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:capture="using:Overture.Desktop.Capture"
+        xmlns:views="using:Overture.Desktop.Views"
         xmlns:rules="using:Overture.Desktop.Rules"
         xmlns:settings="using:Overture.Desktop.Settings"
         x:Class="Overture.Desktop.Views.MainWindow"
-        x:DataType="capture:CaptureViewModel"
+        x:DataType="views:MainViewModel"
         Title="Overture"
         Icon="/Assets/Overture.ico"
         Width="1200" Height="760"
@@ -18,7 +19,7 @@
         <capture:CaptureWorkspaceView x:Name="CaptureWorkspace" />
       </TabItem>
       <TabItem x:Name="RulesTab" Header="Rules">
-        <rules:RulesWorkspaceView x:Name="RulesWorkspace" />
+        <rules:RulesWorkspaceView x:Name="RulesWorkspace" DataContext="{Binding Rules}" />
       </TabItem>
       <TabItem x:Name="SettingsTab" Header="Settings">
         <settings:ProxySettingsView x:Name="SettingsView" />
@@ -27,7 +28,7 @@
 
     <Border Grid.Row="1" x:Name="UpdateBanner" Padding="12,7" Background="{DynamicResource CaptureSurface}"
             BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0"
-            IsVisible="{Binding Updates.IsBannerVisible, FallbackValue=False}">
+            IsVisible="{Binding Updates.IsBannerVisible}">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
         <TextBlock Text="{Binding Updates.BannerText}" TextWrapping="Wrap" VerticalAlignment="Center"
                    AutomationProperties.LiveSetting="Polite" />
@@ -42,8 +43,8 @@
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
         <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center"
                    AutomationProperties.LiveSetting="Polite" />
-        <TextBlock Grid.Column="1" x:Name="RequestSummary" Classes="muted" Text="{Binding SummaryText}"
-                   ToolTip.Tip="{Binding SummaryTip}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" x:Name="RequestSummary" Classes="muted" Text="{Binding Captures.SummaryText}"
+                   ToolTip.Tip="{Binding Captures.SummaryTip}" VerticalAlignment="Center" />
       </Grid>
     </Border>
   </Grid>

@@ -137,8 +137,9 @@ public sealed class AgentMcpTests
         var window = new MainWindow(new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
-        var captures = (CaptureViewModel)window.DataContext!;
-        var rules = window.Rules;
+        var model = window.Model;
+        var captures = model.Captures;
+        var rules = window.Model.Rules;
         window.Show();
         try
         {
@@ -163,10 +164,10 @@ public sealed class AgentMcpTests
                 ["summary"] = "Sets X-Name on requests to /header."
             }, cancellationToken);
             await Assert.That(proposed.IsError).IsNotEqualTo(true);
-            await Assert.That(captures.Notice).Contains("Rules tab");
+            await Assert.That(model.Notice).Contains("Rules tab");
 
             // Until the user applies it, the saved script keeps running.
-            await Assert.That(await EchoedNameAsync(captures, origin, cancellationToken)).IsEqualTo("original");
+            await Assert.That(await EchoedNameAsync(model, origin, cancellationToken)).IsEqualTo("original");
 
             DesktopTests.Find<TabControl>(window, "WorkspaceTabs").SelectedItem = DesktopTests.Find<TabItem>(window, "RulesTab");
             window.UpdateLayout();
@@ -180,7 +181,7 @@ public sealed class AgentMcpTests
 
             await WaitUntilAsync(() => rules.StatusText == "Running version 2", cancellationToken);
             await Assert.That(DesktopTests.Find<TextEditor>(window, "ScriptEditor").Text).IsEqualTo(script);
-            await Assert.That(await EchoedNameAsync(captures, origin, cancellationToken)).IsEqualTo("from the agent");
+            await Assert.That(await EchoedNameAsync(model, origin, cancellationToken)).IsEqualTo("from the agent");
 
             var after = await CallAsync(client, "get_rules", [], cancellationToken);
             await Assert.That(Text(after)).Contains("Your last proposal: applied by the user");
@@ -199,10 +200,11 @@ public sealed class AgentMcpTests
 
     /// <summary>Sends a request with X-Name through the proxy and returns the value the origin received.</summary>
     private static async Task<string> EchoedNameAsync(
-        CaptureViewModel captures, LoopbackOrigin origin, CancellationToken cancellationToken)
+        MainViewModel model, LoopbackOrigin origin, CancellationToken cancellationToken)
     {
+        var captures = model.Captures;
         var before = captures.Requests.Count;
-        using var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) };
+        using var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(model.Proxy.ProxyAddress!), BypassOnLocal: false) };
         using var http = new HttpClient(handler, disposeHandler: false);
         using var request = new HttpRequestMessage(HttpMethod.Get, origin.Http("/header"));
         request.Headers.Add(LoopbackOrigin.EchoedHeader, "original");
@@ -217,12 +219,13 @@ public sealed class AgentMcpTests
         var window = new MainWindow(new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
-        var captures = (CaptureViewModel)window.DataContext!;
+        var model = window.Model;
+        var captures = model.Captures;
         window.Show();
         try
         {
-            await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
-            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) })
+            await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null, cancellationToken);
+            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(model.Proxy.ProxyAddress!), BypassOnLocal: false) })
             using (var http = new HttpClient(handler, disposeHandler: false))
             {
                 (await http.GetAsync(origin.Http("/sample"), cancellationToken)).Dispose();
@@ -264,10 +267,10 @@ public sealed class AgentMcpTests
             await Assert.That(captures.SelectedRequest).IsEqualTo(shared);
             var paused = await CallAsync(client, "set_recording", new Dictionary<string, object?> { ["recording"] = false }, cancellationToken);
             await Assert.That(Text(paused)).StartsWith("Recording is paused.");
-            await Assert.That(captures.IsRecording).IsFalse();
+            await Assert.That(model.Proxy.IsRecording).IsFalse();
             await CallAsync(client, "set_recording", new Dictionary<string, object?> { ["recording"] = true }, cancellationToken);
-            await Assert.That(captures.IsRecording).IsTrue();
-            await Assert.That(captures.Agents!.Activity[0].Text).IsEqualTo("Resumed recording");
+            await Assert.That(model.Proxy.IsRecording).IsTrue();
+            await Assert.That(model.Agents.Activity[0].Text).IsEqualTo("Resumed recording");
 
             // The agent slows the network down for all hosts but one, and the toolbar shows it.
             var slow = await CallAsync(client, "set_slow_network", new Dictionary<string, object?>
@@ -281,7 +284,7 @@ public sealed class AgentMcpTests
             await Assert.That(DesktopTests.Find<Button>(window, "ThrottlingIndicator").IsEffectivelyVisible).IsTrue();
             var slowStatus = await CallAsync(client, "get_capture_status", [], cancellationToken);
             await Assert.That(Text(slowStatus)).Contains("Slow network: on; all hosts 600 ms latency; localhost full speed");
-            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) })
+            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(model.Proxy.ProxyAddress!), BypassOnLocal: false) })
             using (var http = new HttpClient(handler, disposeHandler: false))
             {
                 var watch = Stopwatch.StartNew();
@@ -299,8 +302,8 @@ public sealed class AgentMcpTests
             await Assert.That(throttled.Capture.Throttle?.Limits.LatencyMilliseconds).IsEqualTo(600);
             var off = await CallAsync(client, "set_slow_network", new Dictionary<string, object?> { ["on"] = false }, cancellationToken);
             await Assert.That(Text(off)).StartsWith("The slow network is off");
-            await Assert.That(captures.Throttling!.IsEnabled).IsFalse();
-            await Assert.That(captures.Agents.Activity[0].Text).IsEqualTo("Turned the slow network off");
+            await Assert.That(model.Throttling.IsEnabled).IsFalse();
+            await Assert.That(model.Agents.Activity[0].Text).IsEqualTo("Turned the slow network off");
 
             // Stopping sharing hides the request again.
             captures.Commands!.StopSharing.Execute(null);
@@ -340,12 +343,13 @@ public sealed class AgentMcpTests
         var window = new MainWindow(new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
-        var captures = (CaptureViewModel)window.DataContext!;
+        var model = window.Model;
+        var captures = model.Captures;
         window.Show();
         try
         {
-            await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
-            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) })
+            await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null, cancellationToken);
+            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(model.Proxy.ProxyAddress!), BypassOnLocal: false) })
             using (var http = new HttpClient(handler, disposeHandler: false))
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, origin.Http("/echo?access_token=qu3ry"));
@@ -381,7 +385,7 @@ public sealed class AgentMcpTests
             // An agent that notes the newest ID can wait for the request it causes next.
             var waiting = CallAsync(
                 client, "wait_for_capture", new Dictionary<string, object?> { ["after"] = id, ["method"] = "GET" }, cancellationToken);
-            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) })
+            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(model.Proxy.ProxyAddress!), BypassOnLocal: false) })
             using (var http = new HttpClient(handler, disposeHandler: false))
             {
                 using var response = await http.GetAsync(origin.Http("/sample"), cancellationToken);

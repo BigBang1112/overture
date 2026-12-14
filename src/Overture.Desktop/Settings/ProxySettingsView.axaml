@@ -1,14 +1,14 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:agents="using:Overture.Desktop.Agents"
-             xmlns:capture="using:Overture.Desktop.Capture"
              xmlns:inspection="using:Overture.Desktop.Inspection"
              xmlns:settings="using:Overture.Desktop.Settings"
              xmlns:sharing="using:Overture.Desktop.Sharing"
              xmlns:throttling="using:Overture.Desktop.Throttling"
              xmlns:updates="using:Overture.Desktop.Updates"
+             xmlns:views="using:Overture.Desktop.Views"
              x:Class="Overture.Desktop.Settings.ProxySettingsView"
-             x:DataType="capture:CaptureViewModel">
+             x:DataType="views:MainViewModel">
   <ScrollViewer x:Name="SettingsScrollViewer" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="12,10,12,12" Spacing="12" MaxWidth="900">
       <Border Classes="workspace-panel" Padding="16">
@@ -18,17 +18,17 @@
                      TextWrapping="Wrap" />
           <TextBlock Text="Proxy port" />
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBox x:Name="PortBox" Text="{Binding PortText}" MaxLength="5" Width="130"
+            <TextBox x:Name="PortBox" Text="{Binding Proxy.PortText}" MaxLength="5" Width="130"
                      FontFamily="{StaticResource CaptureEditorMonospace}" AutomationProperties.Name="Proxy port" />
-            <Button x:Name="ApplyProxyPortButton" Content="Apply port" Command="{Binding Commands.ApplyPort}"
+            <Button x:Name="ApplyProxyPortButton" Content="Apply port" Command="{Binding Proxy.Commands.ApplyPort}"
                     VerticalAlignment="Stretch" VerticalContentAlignment="Center" />
           </StackPanel>
-          <TextBlock Text="{Binding PortError}" TextWrapping="Wrap" FontWeight="SemiBold"
-                     IsVisible="{Binding PortError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <TextBlock Text="{Binding Proxy.PortError}" TextWrapping="Wrap" FontWeight="SemiBold"
+                     IsVisible="{Binding Proxy.PortError, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </StackPanel>
       </Border>
 
-      <settings:LegacyWindowsProxyView x:Name="LegacyWindowsProxySettings" />
+      <settings:LegacyWindowsProxyView x:Name="LegacyWindowsProxySettings" DataContext="{Binding Proxy}" />
 
       <inspection:InspectionSettingsView x:Name="InspectionSection" DataContext="{Binding Inspection}" />
 
@@ -44,10 +44,10 @@
         <StackPanel Spacing="8">
           <TextBlock Classes="pane-title" Text="Diagnostics" />
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button x:Name="TestCaptureButton" Content="Test capture" Command="{Binding Commands.TestCapture}"
-                    IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}"
+            <Button x:Name="TestCaptureButton" Content="Test capture" Command="{Binding Proxy.Commands.TestCapture}"
+                    IsEnabled="{Binding Proxy.ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}"
                     ToolTip.Tip="Send a sample request through the proxy." />
-            <Button Content="Open log folder" Command="{Binding Commands.OpenLogFolder}" />
+            <Button Content="Open log folder" Command="{Binding OpenLogFolder}" />
           </StackPanel>
         </StackPanel>
       </Border>

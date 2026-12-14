@@ -62,9 +62,6 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
         _ => null
     };
 
-    /// <summary>The body bytes this request holds on disk.</summary>
-    public long BodyBytes => (Capture.RequestBody?.Length ?? 0) + (Capture.ResponseBody?.Length ?? 0);
-
     public void Update(CapturedExchange snapshot)
     {
         Capture = snapshot;

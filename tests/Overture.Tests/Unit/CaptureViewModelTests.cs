@@ -1,11 +1,9 @@
 using System.Collections.Specialized;
 using System.IO.Compression;
 using System.Text;
-using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
-using Overture.Desktop.Inspection;
-using Overture.Desktop.Settings;
+using Overture.Desktop.Proxy;
 using Overture.Tests.Support;
 
 namespace Overture.Tests.Unit;
@@ -13,13 +11,15 @@ namespace Overture.Tests.Unit;
 [UnitTest]
 public sealed class CaptureViewModelTests
 {
+    private readonly CaptureStore _store = new();
+
     [Test]
     public async Task Apply_SelectedCaptureCompletes_UpdatesSameRowAndInspector()
     {
         // Arrange
         var view = CreateView();
         var initial = CreateCapture();
-        view.Apply(initial);
+        _store.Apply(initial);
         var row = view.Requests.Single();
         view.SelectedRequest = row;
         var response = "completed capture payload"u8.ToArray();
@@ -32,7 +32,7 @@ public sealed class CaptureViewModelTests
         };
 
         // Act
-        view.Apply(completed);
+        _store.Apply(completed);
         await view.InspectorReady;
 
         // Assert
@@ -48,7 +48,7 @@ public sealed class CaptureViewModelTests
     {
         // Arrange
         var view = CreateView();
-        view.Apply(CreateCapture());
+        _store.Apply(CreateCapture());
         view.SelectedRequest = view.Requests.Single();
 
         // Act
@@ -71,9 +71,9 @@ public sealed class CaptureViewModelTests
     {
         // Arrange
         var view = CreateView();
-        view.Apply(CreateCapture(1) with { ClientProcess = new CapturedClientProcess(1234, "Firefox"), StatusCode = 200 });
-        view.Apply(CreateCapture(2) with { ClientProcess = new CapturedClientProcess(200, null) });
-        view.Apply(CreateCapture(3) with { Url = "http://example.test/unknown" });
+        _store.Apply(CreateCapture(1) with { ClientProcess = new CapturedClientProcess(1234, "Firefox"), StatusCode = 200 });
+        _store.Apply(CreateCapture(2) with { ClientProcess = new CapturedClientProcess(200, null) });
+        _store.Apply(CreateCapture(3) with { Url = "http://example.test/unknown" });
 
         // Act
         view.FilterText = filter;
@@ -89,9 +89,9 @@ public sealed class CaptureViewModelTests
         var view = CreateView();
 
         // Act
-        view.Apply(CreateCapture(1));
-        view.Apply(CreateCapture(2));
-        view.Apply(CreateCapture(3));
+        _store.Apply(CreateCapture(1));
+        _store.Apply(CreateCapture(2));
+        _store.Apply(CreateCapture(3));
 
         // Assert
         await Assert.That(Ids(view)).IsEqualTo("1,2,3");
@@ -102,17 +102,17 @@ public sealed class CaptureViewModelTests
     {
         // Arrange
         var view = CreateView();
-        view.Apply(CreateCapture(1));
+        _store.Apply(CreateCapture(1));
         view.SelectedRequest = view.Requests[0];
         view.SelectWhenResent(5);
 
         // Act
-        view.Apply(CreateCapture(2) with { ResendId = 4 });
+        _store.Apply(CreateCapture(2) with { ResendId = 4 });
         var beforeArrival = view.SelectedRequest?.Capture.Id;
-        view.Apply(CreateCapture(3) with { ResendId = 5 });
+        _store.Apply(CreateCapture(3) with { ResendId = 5 });
         var onArrival = view.SelectedRequest?.Capture.Id;
         view.SelectedRequest = view.Requests[0];
-        view.Apply(CreateCapture(3) with { ResendId = 5, State = CaptureState.Completed });
+        _store.Apply(CreateCapture(3) with { ResendId = 5, State = CaptureState.Completed });
 
         // Assert
         await Assert.That(beforeArrival).IsEqualTo(1);
@@ -125,15 +125,15 @@ public sealed class CaptureViewModelTests
     {
         // Arrange
         var view = CreateView();
-        view.Apply(CreateCapture(1));
-        view.Apply(CreateCapture(2));
-        view.Apply(CreateCapture(3));
+        _store.Apply(CreateCapture(1));
+        _store.Apply(CreateCapture(2));
+        _store.Apply(CreateCapture(3));
         view.FilterText = "…";
         var changes = new List<NotifyCollectionChangedAction>();
         ((INotifyCollectionChanged)view.Requests).CollectionChanged += (_, e) => changes.Add(e.Action);
 
         // Act
-        view.Apply(CreateCapture(2) with { State = CaptureState.Completed, StatusCode = 200 });
+        _store.Apply(CreateCapture(2) with { State = CaptureState.Completed, StatusCode = 200 });
 
         // Assert
         await Assert.That(changes).IsEquivalentTo(new[] { NotifyCollectionChangedAction.Remove });
@@ -145,14 +145,14 @@ public sealed class CaptureViewModelTests
     {
         // Arrange
         var view = CreateView();
-        view.Apply(CreateCapture(1));
+        _store.Apply(CreateCapture(1));
         var selected = view.Requests.Single();
         view.SelectedRequest = selected;
 
         // Act
         for (var id = 2; id <= 2_000; id++)
         {
-            view.Apply(CreateCapture(id));
+            _store.Apply(CreateCapture(id));
         }
 
         // Assert
@@ -167,7 +167,7 @@ public sealed class CaptureViewModelTests
         // Arrange
         var view = CreateView();
         var body = CapturedBodies.Write("to be cleared"u8.ToArray(), "cleared-body");
-        view.Apply(CreateCapture() with { State = CaptureState.Completed, StatusCode = 200, ResponseBody = body });
+        _store.Apply(CreateCapture() with { State = CaptureState.Completed, StatusCode = 200, ResponseBody = body });
 
         // Act
         view.Clear();
@@ -188,13 +188,13 @@ public sealed class CaptureViewModelTests
     {
         // Arrange
         var view = CreateView();
-        view.Apply(CreateCapture(1));
+        _store.Apply(CreateCapture(1));
         view.SelectedRequest = view.Requests.Single();
 
         // Act
         view.Clear();
-        view.Apply(CreateCapture(1) with { State = CaptureState.Completed, StatusCode = 200 });
-        view.Apply(CreateCapture(2));
+        _store.Apply(CreateCapture(1) with { State = CaptureState.Completed, StatusCode = 200 });
+        _store.Apply(CreateCapture(2));
 
         // Assert
         await Assert.That(Ids(view)).IsEqualTo("2");
@@ -207,8 +207,8 @@ public sealed class CaptureViewModelTests
     {
         // Arrange
         var view = CreateView();
-        view.Apply(CreateCapture(1));
-        view.Apply(CreateCapture(2) with { Url = "http://other.test/" });
+        _store.Apply(CreateCapture(1));
+        _store.Apply(CreateCapture(2) with { Url = "http://other.test/" });
 
         // Act
         view.FilterText = "other";
@@ -238,14 +238,14 @@ public sealed class CaptureViewModelTests
     {
         // Arrange
         var view = CreateView();
-        view.Apply(Completed(1) with { ResponseBody = CapturedBodies.Write("unrelated"u8.ToArray(), "search") });
-        view.Apply(Completed(2) with { ResponseHeaders = [new("Set-Cookie", "session=tok-123")] });
-        view.Apply(Completed(3) with
+        _store.Apply(Completed(1) with { ResponseBody = CapturedBodies.Write("unrelated"u8.ToArray(), "search") });
+        _store.Apply(Completed(2) with { ResponseHeaders = [new("Set-Cookie", "session=tok-123")] });
+        _store.Apply(Completed(3) with
         {
             ResponseHeaders = [new("Content-Type", "application/json"), new("Content-Encoding", "gzip")],
             ResponseBody = CapturedBodies.Write(Gzip("{\"access_token\":\"TOK-123\"}"), "search")
         });
-        view.Apply(Completed(4) with { RequestBody = CapturedBodies.Write("token=tok-123"u8.ToArray(), "search") });
+        _store.Apply(Completed(4) with { RequestBody = CapturedBodies.Write("token=tok-123"u8.ToArray(), "search") });
         view.SearchesHeadersAndBodies = true;
 
         // Act
@@ -264,8 +264,8 @@ public sealed class CaptureViewModelTests
     {
         // Arrange
         var view = CreateView();
-        view.Apply(Completed(1) with { RequestHeaders = [new("Authorization", "Bearer tok-123")] });
-        view.Apply(Completed(2) with { ResponseBody = CapturedBodies.Write("tok-123"u8.ToArray(), "search") });
+        _store.Apply(Completed(1) with { RequestHeaders = [new("Authorization", "Bearer tok-123")] });
+        _store.Apply(Completed(2) with { ResponseBody = CapturedBodies.Write("tok-123"u8.ToArray(), "search") });
 
         // Act
         view.FilterText = "tok-123";
@@ -282,10 +282,10 @@ public sealed class CaptureViewModelTests
         var view = CreateView();
         view.SearchesHeadersAndBodies = true;
         view.FilterText = "needle";
-        view.Apply(CreateCapture(1));
+        _store.Apply(CreateCapture(1));
 
         // Act
-        view.Apply(Completed(1) with { ResponseBody = CapturedBodies.Write("a needle in here"u8.ToArray(), "search") });
+        _store.Apply(Completed(1) with { ResponseBody = CapturedBodies.Write("a needle in here"u8.ToArray(), "search") });
         await WaitUntilAsync(() => Ids(view) == "1");
 
         // Assert
@@ -298,7 +298,7 @@ public sealed class CaptureViewModelTests
         // Arrange
         var view = CreateView();
         view.SearchesHeadersAndBodies = true;
-        view.Apply(Completed(1) with { ResponseBody = CapturedBodies.Write("first"u8.ToArray(), "search") });
+        _store.Apply(Completed(1) with { ResponseBody = CapturedBodies.Write("first"u8.ToArray(), "search") });
         view.FilterText = "first";
         await view.BodySearch;
 
@@ -341,12 +341,9 @@ public sealed class CaptureViewModelTests
         return string.Join(',', view.Requests.Select(request => request.Capture.Id));
     }
 
-    private static CaptureViewModel CreateView()
+    private CaptureViewModel CreateView()
     {
-        var logger = NullLogger.Instance;
-        var file = Path.Combine(TestEnvironment.Root, "capture-view-model", "settings.json");
-        var inspection = new InspectionViewModel(new SettingsStore(logger, file), new FakeCertificateTrust(), logger);
-        return new CaptureViewModel(inspection);
+        return new CaptureViewModel(_store, new ProxyStatusViewModel());
     }
 
     private static CapturedExchange CreateCapture(long id = 1)

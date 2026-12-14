@@ -1,8 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:capture="using:Overture.Desktop.Capture"
+             xmlns:proxy="using:Overture.Desktop.Proxy"
              x:Class="Overture.Desktop.Settings.LegacyWindowsProxyView"
-             x:DataType="capture:CaptureViewModel">
+             x:DataType="proxy:ProxyStatusViewModel">
   <Border Classes="workspace-panel" Padding="16">
     <StackPanel Spacing="8">
       <TextBlock Classes="pane-title" Text="Windows proxy setup" />

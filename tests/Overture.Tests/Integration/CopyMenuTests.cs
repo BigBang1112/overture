@@ -45,12 +45,13 @@ public sealed class CopyMenuTests
         var window = new MainWindow(new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
-        var captures = (CaptureViewModel)window.DataContext!;
+        var model = window.Model;
+        var captures = model.Captures;
         window.Show();
         try
         {
-            await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
-            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) })
+            await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null, cancellationToken);
+            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(model.Proxy.ProxyAddress!), BypassOnLocal: false) })
             using (var client = new HttpClient(handler, disposeHandler: false))
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, origin.Http($"/echo?access_token={QueryToken}&page=2"));
@@ -72,7 +73,7 @@ public sealed class CopyMenuTests
             items["Copy as cURL"].Command!.Execute(null);
             menu.Hide();
             var clipboard = window.Clipboard!;
-            await WaitUntilAsync(() => captures.Notice?.StartsWith("Copied the request as a curl command", StringComparison.Ordinal) == true, cancellationToken);
+            await WaitUntilAsync(() => model.Notice?.StartsWith("Copied the request as a curl command", StringComparison.Ordinal) == true, cancellationToken);
             var curl = await clipboard.TryGetTextAsync();
             await Assert.That(curl).StartsWith($"curl '{origin.Http("/echo")}?access_token={QueryToken}&page=2'");
             await Assert.That(curl).Contains($"-H 'Authorization: Bearer {BearerToken}'");
@@ -90,7 +91,7 @@ public sealed class CopyMenuTests
             await Assert.That(DesktopTests.Find<SelectableTextBlock>(dialog, "ReportText").Text)
                 .IsEqualTo("URL: access_token\nRequest headers: Authorization\nRequest body: password\nResponse body: password");
             DesktopTests.Click(dialog, "CopySummaryButton");
-            await WaitUntilAsync(() => captures.Notice == "Copied the redacted summary.", cancellationToken);
+            await WaitUntilAsync(() => model.Notice == "Copied the redacted summary.", cancellationToken);
             await Assert.That(await clipboard.TryGetTextAsync()).IsEqualTo(summary);
 
             // The request list's context menu offers the same commands.

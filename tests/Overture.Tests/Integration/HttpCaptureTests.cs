@@ -55,7 +55,8 @@ public sealed class HttpCaptureTests
     private static async Task<bool> VerifyDesktopCaptureAsync(LoopbackOrigin origin, CancellationToken cancellationToken)
     {
         var window = new MainWindow(new FakeCertificateTrust());
-        var captures = (CaptureViewModel)window.DataContext!;
+        var model = window.Model;
+        var captures = model.Captures;
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         window.Closed += (_, _) => closed.TrySetResult();
         window.Show();
@@ -70,15 +71,15 @@ public sealed class HttpCaptureTests
             var recordingPositionBeforeListening = recordingButton.TranslatePoint(default, window);
             var inspectionPositionBeforeListening = inspectionButton.TranslatePoint(default, window);
 
-            await WaitUntilAsync(() => captures.ProxyAddress is not null || captures.ListeningText.StartsWith("Stopped", StringComparison.Ordinal), cancellationToken);
-            var proxyAddress = new Uri(captures.ProxyAddress ?? throw new InvalidOperationException(captures.ListeningText));
-            await WaitUntilAsync(() => captures.Inspection.ShowSetupOffer, cancellationToken);
+            await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null || model.Proxy.ListeningText.StartsWith("Stopped", StringComparison.Ordinal), cancellationToken);
+            var proxyAddress = new Uri(model.Proxy.ProxyAddress ?? throw new InvalidOperationException(model.Proxy.ListeningText));
+            await WaitUntilAsync(() => model.Inspection.ShowSetupOffer, cancellationToken);
             window.UpdateLayout();
             await Assert.That(toolbar.Bounds.Height).IsEqualTo(toolbarHeightBeforeListening);
             await Assert.That(recordingButton.TranslatePoint(default, window)).IsEqualTo(recordingPositionBeforeListening);
             await Assert.That(inspectionButton.TranslatePoint(default, window)).IsEqualTo(inspectionPositionBeforeListening);
-            await Assert.That(captures.IsRecording).IsTrue();
-            await Assert.That(captures.Inspection.StatusText).StartsWith("Off");
+            await Assert.That(model.Proxy.IsRecording).IsTrue();
+            await Assert.That(model.Inspection.StatusText).StartsWith("Off");
             var summary = DesktopTests.Find<TextBlock>(window, "RequestSummary");
             await Assert.That(summary.IsEffectivelyVisible).IsTrue();
             await Assert.That(summary.Text).IsEqualTo("0 requests");
@@ -89,7 +90,7 @@ public sealed class HttpCaptureTests
             await Assert.That(DesktopTests.Find<SelectableTextBlock>(window, "ProxyEndpointLabel").Text).IsEqualTo(endpoint);
             DesktopTests.Click(window, "CopyProxyAddressButton");
             var proxyUrl = $"http://{endpoint}";
-            await WaitUntilAsync(() => captures.Notice == $"Copied {proxyUrl}.", cancellationToken);
+            await WaitUntilAsync(() => model.Notice == $"Copied {proxyUrl}.", cancellationToken);
             await Assert.That(await window.Clipboard!.TryGetTextAsync()).IsEqualTo(proxyUrl);
 
             using var handler = new SocketsHttpHandler { Proxy = new WebProxy(proxyAddress, BypassOnLocal: false) };
@@ -197,7 +198,7 @@ public sealed class HttpCaptureTests
                 window.UpdateLayout();
             }
 
-            var sampleUrl = TestCapture.SampleUrl(captures.SamplePort!.Value).AbsoluteUri;
+            var sampleUrl = TestCapture.SampleUrl(model.Proxy.SamplePort!.Value).AbsoluteUri;
             RunTestCapture();
             await WaitUntilAsync(
                 () => captures.Requests.Any(item => item.Url == sampleUrl && item.Capture.State == CaptureState.Completed),
@@ -278,12 +279,12 @@ public sealed class HttpCaptureTests
 
             var idsBeforePause = captures.Requests.Select(item => item.Capture.Id).ToHashSet();
             DesktopTests.Click(window, "RecordingButton");
-            await WaitUntilAsync(() => !captures.IsRecording, cancellationToken);
+            await WaitUntilAsync(() => !model.Proxy.IsRecording, cancellationToken);
             var pausedTarget = origin.Http("/while-paused");
             await Assert.That(await client.GetStringAsync(pausedTarget, cancellationToken)).IsEqualTo("ok");
 
             DesktopTests.Click(window, "RecordingButton");
-            await WaitUntilAsync(() => captures.IsRecording, cancellationToken);
+            await WaitUntilAsync(() => model.Proxy.IsRecording, cancellationToken);
             RunTestCapture();
             await WaitUntilAsync(
                 () => captures.Requests.Any(item => item.Url == sampleUrl &&

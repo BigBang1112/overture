@@ -59,8 +59,9 @@ public sealed class InspectionSetupTests
     {
         var trust = new FakeCertificateTrust(declineFirstTrustRequest);
         var window = new MainWindow(trust);
-        var captures = (CaptureViewModel)window.DataContext!;
-        var inspection = captures.Inspection;
+        var model = window.Model;
+        var captures = model.Captures;
+        var inspection = model.Inspection;
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         window.Closed += (_, _) => closed.TrySetResult();
         window.Show();
@@ -68,7 +69,7 @@ public sealed class InspectionSetupTests
         try
         {
             await WaitUntilAsync(() => inspection.CanAct, cancellationToken);
-            var proxyAddress = new Uri(captures.ProxyAddress!);
+            var proxyAddress = new Uri(model.Proxy.ProxyAddress!);
 
             // First run offers setup next to the capture list.
             await Assert.That(inspection.ShowSetupOffer).IsTrue();

@@ -39,12 +39,13 @@ public sealed class ResendDialogTests
         var window = new MainWindow(new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
-        var captures = (CaptureViewModel)window.DataContext!;
+        var model = window.Model;
+        var captures = model.Captures;
         window.Show();
         try
         {
-            await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
-            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) })
+            await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null, cancellationToken);
+            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(model.Proxy.ProxyAddress!), BypassOnLocal: false) })
             using (var client = new HttpClient(handler, disposeHandler: false))
             using (var content = new StringContent("{\"name\":\"original\"}", Encoding.UTF8, "application/json"))
             using (var response = await client.PostAsync(origin.Http("/echo"), content, cancellationToken))
@@ -53,8 +54,8 @@ public sealed class ResendDialogTests
             }
 
             await WaitUntilAsync(() => captures.Requests.Any(item => item.Capture.State == CaptureState.Completed), cancellationToken);
-            await window.SetRecordingAsync(false);
-            await WaitUntilAsync(() => !captures.IsRecording, cancellationToken);
+            await window.Session.SetRecordingAsync(false, CancellationToken.None);
+            await WaitUntilAsync(() => !model.Proxy.IsRecording, cancellationToken);
             DesktopTests.Find<ListBox>(window, "RequestList").SelectedItem = captures.Requests.Single();
             window.UpdateLayout();
 

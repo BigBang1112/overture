@@ -2,8 +2,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:capture="using:Overture.Desktop.Capture"
              xmlns:inspector="using:Overture.Desktop.Inspector"
+             xmlns:views="using:Overture.Desktop.Views"
              x:Class="Overture.Desktop.Capture.CaptureWorkspaceView"
-             x:DataType="capture:CaptureViewModel">
+             x:DataType="views:MainViewModel">
   <UserControl.Styles>
     <Style Selector="TabStrip.compact-panes">
       <Setter Property="IsVisible" Value="False" />
@@ -73,11 +74,11 @@
         <ColumnDefinition Width="12" />
         <ColumnDefinition Width="2*" MinWidth="380" />
       </Grid.ColumnDefinitions>
-      <capture:RequestListView x:Name="RequestListPane" OpenRequested="OnListOpenRequested" />
+      <capture:RequestListView x:Name="RequestListPane" DataContext="{Binding Captures}" OpenRequested="OnListOpenRequested" />
       <GridSplitter Grid.Column="1" Classes="workspace-splitter" ResizeDirection="Columns"
                     ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch"
                     KeyboardIncrement="16" AutomationProperties.Name="Resize requests and inspector" />
-      <inspector:CaptureInspectorView x:Name="CaptureInspectorPane" />
+      <inspector:CaptureInspectorView x:Name="CaptureInspectorPane" DataContext="{Binding Captures}" />
     </Grid>
   </Grid>
 </UserControl>

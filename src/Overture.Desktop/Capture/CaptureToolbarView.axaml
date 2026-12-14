@@ -1,8 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:capture="using:Overture.Desktop.Capture"
+             xmlns:views="using:Overture.Desktop.Views"
              x:Class="Overture.Desktop.Capture.CaptureToolbarView"
-             x:DataType="capture:CaptureViewModel">
+             x:DataType="views:MainViewModel">
   <UserControl.Styles>
     <Style Selector="Ellipse.connection-indicator">
       <Setter Property="Width" Value="7" />
@@ -24,32 +24,32 @@
     <Grid x:Name="ToolbarLayout" ColumnDefinitions="*,Auto" ColumnSpacing="16">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" HorizontalAlignment="Left" VerticalAlignment="Center">
         <Ellipse Classes="connection-indicator" Margin="4,5,0,0" VerticalAlignment="Top"
-                 Classes.listening="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                 Classes.listening="{Binding Proxy.ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <StackPanel Grid.Column="1" Spacing="2" MinWidth="124" MaxWidth="235">
-          <TextBlock Text="{Binding ListeningText}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
-          <SelectableTextBlock x:Name="ProxyEndpointLabel" Text="{Binding ProxyEndpoint}" MinHeight="18"
+          <TextBlock Text="{Binding Proxy.ListeningText}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+          <SelectableTextBlock x:Name="ProxyEndpointLabel" Text="{Binding Proxy.ProxyEndpoint}" MinHeight="18"
                                FontFamily="{StaticResource CaptureMonospace}" FontSize="13" />
         </StackPanel>
         <Button Grid.Column="2" x:Name="CopyProxyAddressButton" Content="Copy"
-                VerticalAlignment="Center" Margin="4,0,0,0" Command="{Binding Commands.CopyAddress}"
-                IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}"
+                VerticalAlignment="Center" Margin="4,0,0,0" Command="{Binding Proxy.Commands.CopyAddress}"
+                IsEnabled="{Binding Proxy.ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}"
                 AutomationProperties.Name="Copy proxy URL" ToolTip.Tip="Copy proxy URL" />
       </Grid>
 
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <Button x:Name="ThrottlingIndicator" Content="Slow network" VerticalAlignment="Center"
-                IsVisible="{Binding Throttling.IsEnabled, FallbackValue=False}"
+                IsVisible="{Binding Throttling.IsEnabled}"
                 Command="{Binding Throttling.ShowSettingsCommand}" ToolTip.Tip="{Binding Throttling.StatusText}"
                 AutomationProperties.HelpText="Open the slow network settings" />
 
         <Button x:Name="RecordingButton" Width="156" VerticalAlignment="Center"
-                Command="{Binding Commands.ToggleRecording}"
-                IsEnabled="{Binding ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}"
-                AutomationProperties.Name="{Binding RecordingActionText}" ToolTip.Tip="{Binding RecordingText}">
+                Command="{Binding Proxy.Commands.ToggleRecording}"
+                IsEnabled="{Binding Proxy.ProxyAddress, Converter={x:Static ObjectConverters.IsNotNull}}"
+                AutomationProperties.Name="{Binding Proxy.RecordingActionText}" ToolTip.Tip="{Binding Proxy.RecordingText}">
           <StackPanel Orientation="Horizontal" Spacing="7">
-            <PathIcon Classes="recording-action" Classes.paused="{Binding !IsRecording}"
+            <PathIcon Classes="recording-action" Classes.paused="{Binding !Proxy.IsRecording}"
                       Width="10" Height="10" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding RecordingActionText}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Proxy.RecordingActionText}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
 
@@ -59,7 +59,7 @@
                quiet, so it doesn't read as closing anything else. -->
           <Button x:Name="InspectionSettingsButton" Content="{Binding Inspection.ToolbarText}" HorizontalAlignment="Stretch"
                   Classes.accent="{Binding Inspection.ShowSetupOffer}"
-                  Command="{Binding Commands.OpenInspectionSettings}" ToolTip.Tip="{Binding Inspection.StatusText}"
+                  Command="{Binding ShowInspectionSettings}" ToolTip.Tip="{Binding Inspection.StatusText}"
                   AutomationProperties.HelpText="Open HTTPS inspection settings" />
           <Button Grid.Column="1" x:Name="DismissInspectionButton" Classes="quiet" Content="×" Width="28" FontSize="16"
                   Padding="0,2,0,0" Margin="4,0,0,0" VerticalAlignment="Stretch"

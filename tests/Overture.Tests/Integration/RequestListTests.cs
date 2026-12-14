@@ -3,11 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
-using Overture.Desktop.Inspection;
-using Overture.Desktop.Settings;
+using Overture.Desktop.Proxy;
 using Overture.Desktop.Views;
 using Overture.Tests.Support;
 
@@ -17,6 +15,7 @@ namespace Overture.Tests.Integration;
 [NotInParallel(DesktopTests.Key)]
 public sealed class RequestListTests
 {
+    private readonly CaptureStore _store = new();
     private long _nextId;
 
     [Test]
@@ -68,13 +67,13 @@ public sealed class RequestListTests
         var box = DesktopTests.Find<CheckBox>(first, "SearchContentBox");
         await Assert.That(box.IsChecked).IsFalse();
         box.IsChecked = true;
-        await Assert.That(((CaptureViewModel)first.DataContext!).SearchesHeadersAndBodies).IsTrue();
+        await Assert.That(first.Model.Captures.SearchesHeadersAndBodies).IsTrue();
         first.Close();
         await firstClosed.WaitAsync(cancellationToken);
 
         var (second, secondClosed) = Open();
         await Assert.That(DesktopTests.Find<CheckBox>(second, "SearchContentBox").IsChecked).IsTrue();
-        await Assert.That(((CaptureViewModel)second.DataContext!).SearchesHeadersAndBodies).IsTrue();
+        await Assert.That(second.Model.Captures.SearchesHeadersAndBodies).IsTrue();
         second.Close();
         await secondClosed.WaitAsync(cancellationToken);
         return true;
@@ -114,7 +113,7 @@ public sealed class RequestListTests
         {
             var listBox = DesktopTests.Find<ListBox>(list, "RequestList");
             var jump = DesktopTests.Find<Button>(list, "JumpToLatestButton");
-            Add(captures, 60);
+            Add(60);
             Settle(window);
             var viewer = listBox.GetVisualDescendants().OfType<ScrollViewer>().First();
             await Assert.That(viewer.Extent.Height).IsGreaterThan(viewer.Viewport.Height);
@@ -125,7 +124,7 @@ public sealed class RequestListTests
             viewer.Offset = new Vector(0, 0);
             Settle(window);
             await Assert.That(list.IsFollowing).IsFalse();
-            Add(captures, 3);
+            Add(3);
             Settle(window);
             await Assert.That(viewer.Offset.Y).IsEqualTo(0);
             await Assert.That(jump.IsVisible).IsTrue();
@@ -137,7 +136,7 @@ public sealed class RequestListTests
             await Assert.That(IsAtNewest(viewer)).IsTrue();
             await Assert.That(list.IsFollowing).IsTrue();
             await Assert.That(jump.IsVisible).IsFalse();
-            Add(captures, 2);
+            Add(2);
             Settle(window);
             await Assert.That(IsAtNewest(viewer)).IsTrue();
 
@@ -145,7 +144,7 @@ public sealed class RequestListTests
             var rows = listBox.TranslatePoint(new Point(100, 100), window)!.Value;
             window.MouseMove(rows);
             var aimedOffset = viewer.Offset.Y;
-            Add(captures, 2);
+            Add(2);
             Settle(window);
             await Assert.That(viewer.Offset.Y).IsEqualTo(aimedOffset);
             await Assert.That(list.IsFollowing).IsTrue();
@@ -157,7 +156,7 @@ public sealed class RequestListTests
             listBox.SelectedItem = captures.Requests[^3];
             Settle(window);
             var offset = viewer.Offset.Y;
-            Add(captures, 1);
+            Add(1);
             Settle(window);
             await Assert.That(list.IsFollowing).IsFalse();
             await Assert.That(viewer.Offset.Y).IsEqualTo(offset);
@@ -183,7 +182,8 @@ public sealed class RequestListTests
     {
         string[] standard = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"];
         string[] longer = ["PROPFIND", "VERYLONGCUSTOMMETHOD"];
-        var captures = CreateCaptures();
+        var store = new CaptureStore();
+        var captures = new CaptureViewModel(store, new ProxyStatusViewModel());
         var list = new RequestListView { DataContext = captures };
         var window = new Window { Width = 700, Height = 900, Content = list };
         window.Show();
@@ -193,7 +193,7 @@ public sealed class RequestListTests
             foreach (var method in standard.Concat(longer))
             {
                 id++;
-                captures.Apply(new CapturedExchange
+                store.Apply(new CapturedExchange
                 {
                     Id = id,
                     Kind = CaptureKind.Http,
@@ -227,19 +227,17 @@ public sealed class RequestListTests
         return true;
     }
 
-    private static CaptureViewModel CreateCaptures()
+    private CaptureViewModel CreateCaptures()
     {
-        var logger = NullLogger.Instance;
-        var settings = new SettingsStore(logger, Path.Combine(TestEnvironment.Root, "request-list", "settings.json"));
-        return new CaptureViewModel(new InspectionViewModel(settings, new FakeCertificateTrust(), logger));
+        return new CaptureViewModel(_store, new ProxyStatusViewModel());
     }
 
-    private void Add(CaptureViewModel captures, int count)
+    private void Add(int count)
     {
         for (var index = 0; index < count; index++)
         {
             _nextId++;
-            captures.Apply(new CapturedExchange
+            _store.Apply(new CapturedExchange
             {
                 Id = _nextId,
                 Kind = CaptureKind.Http,

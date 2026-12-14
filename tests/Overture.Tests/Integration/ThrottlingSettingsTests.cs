@@ -57,7 +57,7 @@ public sealed class ThrottlingSettingsTests
 
         // The limits are remembered, but the next run starts at full speed.
         var (second, secondClosed) = Open();
-        var throttling = ((CaptureViewModel)second.DataContext!).Throttling!;
+        var throttling = second.Model.Throttling;
         await Assert.That(throttling.IsEnabled).IsFalse();
         await Assert.That(throttling.LatencyText).IsEqualTo("2000");
         await Assert.That(DesktopTests.Find<Button>(second, "ThrottlingIndicator").IsEffectivelyVisible).IsFalse();

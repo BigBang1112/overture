@@ -96,12 +96,13 @@ public sealed class RulesWorkspaceTests
         var window = new MainWindow(new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
-        var captures = (Desktop.Capture.CaptureViewModel)window.DataContext!;
+        var model = window.Model;
+        var captures = model.Captures;
         window.Show();
-        await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
+        await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null, cancellationToken);
         DesktopTests.Find<TabControl>(window, "WorkspaceTabs").SelectedItem = DesktopTests.Find<TabItem>(window, "RulesTab");
         window.UpdateLayout();
-        return (window, window.Rules, closed.Task);
+        return (window, window.Model.Rules, closed.Task);
     }
 
     private static async Task AnswerCloseAsync(Window window, string button, CancellationToken cancellationToken)
@@ -129,12 +130,13 @@ public sealed class RulesWorkspaceTests
         var window = new MainWindow(new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
-        var captures = (Desktop.Capture.CaptureViewModel)window.DataContext!;
-        var rules = window.Rules;
+        var model = window.Model;
+        var captures = model.Captures;
+        var rules = window.Model.Rules;
         window.Show();
         try
         {
-            await WaitUntilAsync(() => captures.ProxyAddress is not null, cancellationToken);
+            await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null, cancellationToken);
             await Assert.That(rules.StatusText).StartsWith("Off");
 
             var workspace = DesktopTests.Find<TabControl>(window, "WorkspaceTabs");
@@ -151,7 +153,7 @@ public sealed class RulesWorkspaceTests
             await Assert.That(rules.IsDirty).IsFalse();
             await Assert.That(await File.ReadAllTextAsync(rules.FilePath, cancellationToken)).IsEqualTo(Script);
 
-            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) })
+            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(model.Proxy.ProxyAddress!), BypassOnLocal: false) })
             using (var client = new HttpClient(handler, disposeHandler: false))
             {
                 // The saved template may load first; wait until the edited script is the one running.

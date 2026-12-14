@@ -2,12 +2,15 @@ using System.Diagnostics;
 using System.Text;
 using Overture.Contracts.Agents;
 using Overture.Contracts.Captures;
-using Overture.Desktop.Capture;
 using Overture.Contracts.Rules;
+using Overture.Desktop.Capture;
+using Overture.Desktop.Inspection;
 using Overture.Desktop.Inspector;
+using Overture.Desktop.Proxy;
 using Overture.Desktop.Rules;
 using Overture.Desktop.Settings;
 using Overture.Desktop.Sharing;
+using Overture.Desktop.Throttling;
 
 namespace Overture.Desktop.Agents;
 
@@ -16,12 +19,15 @@ namespace Overture.Desktop.Agents;
 /// so a change applies to the next call, and sends only redacted captures. Call it on the UI thread.
 /// </summary>
 internal sealed class AgentService(
-    CaptureViewModel captures,
+    CaptureStore captures,
+    ProxyStatusViewModel proxy,
+    InspectionViewModel inspection,
+    ThrottlingViewModel throttling,
+    RulesViewModel rules,
     SettingsStore settings,
     Func<Redactor> createRedactor,
     AgentActions actions,
-    AgentActivityLog activity,
-    RulesViewModel rules)
+    AgentActivityLog activity)
 {
     private const string AccessOffMessage =
         "Overture doesn't let agents see captures. The user can choose which captures agents see in Overture, under Settings → Agents.";
@@ -105,7 +111,7 @@ internal sealed class AgentService(
             return new AgentError(AgentErrorCode.ControlOff, ControlOffMessage);
         }
 
-        if (captures.IsRecording != isRecording)
+        if (proxy.IsRecording != isRecording)
         {
             if (!await actions.SetRecordingAsync(isRecording, cancellationToken))
             {
@@ -115,13 +121,13 @@ internal sealed class AgentService(
 
             // The proxy confirms the change, which then shows in the app.
             var waited = Stopwatch.StartNew();
-            while (captures.IsRecording != isRecording && waited.Elapsed < RecordingTimeout)
+            while (proxy.IsRecording != isRecording && waited.Elapsed < RecordingTimeout)
             {
                 await Task.Delay(20, cancellationToken);
             }
         }
 
-        return captures.IsRecording == isRecording
+        return proxy.IsRecording == isRecording
             ? new AgentDone(isRecording
                 ? "Recording is on."
                 : "Recording is paused. Traffic still goes through the proxy but isn't captured.")
@@ -133,11 +139,6 @@ internal sealed class AgentService(
         if (!settings.Current.AgentControl)
         {
             return new AgentError(AgentErrorCode.ControlOff, ControlOffMessage);
-        }
-
-        if (captures.Throttling is not { } throttling)
-        {
-            return new AgentError(AgentErrorCode.InvalidRequest, "This Overture can't simulate a slow network.");
         }
 
         if (request.Hosts?.Count > SetSlowNetworkRequest.MaxHosts)
@@ -213,15 +214,15 @@ internal sealed class AgentService(
         var current = settings.Current;
         return new AgentStatus
         {
-            ProxyAddress = captures.ProxyAddress,
-            Listening = captures.ListeningText,
-            IsRecording = captures.IsRecording,
-            HttpsInspection = captures.Inspection.IsEnabled,
+            ProxyAddress = proxy.ProxyAddress,
+            Listening = proxy.ListeningText,
+            IsRecording = proxy.IsRecording,
+            HttpsInspection = inspection.IsEnabled,
             Access = current.AgentAccess,
             DetailForAll = current.AgentAccess == AgentAccess.All ? current.AgentDetail : null,
             AgentControl = current.AgentControl,
             AgentRules = current.AgentRules,
-            SlowNetwork = captures.Throttling?.Snapshot()
+            SlowNetwork = throttling.Snapshot()
         };
     }
 
@@ -406,7 +407,7 @@ internal sealed class AgentService(
             text.Append($" Request {inProgress[0].Id} matches but is still in progress.");
         }
 
-        if (!captures.IsRecording)
+        if (!proxy.IsRecording)
         {
             text.Append(" Recording is paused, so Overture isn't capturing new requests.");
         }
