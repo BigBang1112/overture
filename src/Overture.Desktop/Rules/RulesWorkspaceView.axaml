@@ -54,7 +54,7 @@
       </DockPanel>
     </Border>
 
-    <Border Grid.Row="3" Classes="workspace-panel rules-problems" Margin="0,12,0,0">
+    <Border Grid.Row="3" Classes="workspace-panel rules-problems" Classes.empty="{Binding !HasProblems}" Margin="0,12,0,0">
       <DockPanel>
         <Border DockPanel.Dock="Top" Classes="rules-problems-header">
           <TextBlock x:Name="ProblemsTitle" Classes="section-title" Classes.muted="{Binding !HasProblems}"

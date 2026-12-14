@@ -15,7 +15,7 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="8,4" />
     <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontSize" Value="12" />
     <Setter Property="ColumnPadding" Value="12" />
   </Style>
   <Style Selector=":is(rendering|OffsetColumn)">

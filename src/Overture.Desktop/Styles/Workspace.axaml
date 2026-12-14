@@ -112,6 +112,13 @@
   <Style Selector="Border.rules-problems">
     <Setter Property="Height" Value="144" />
   </Style>
+  <Style Selector="Border.rules-problems.empty">
+    <Setter Property="Height" Value="NaN" />
+  </Style>
+  <Style Selector="Border.rules-problems.empty Border.rules-problems-header">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
   <Style Selector="Border.rules-problems-header">
     <Setter Property="Padding" Value="12,7" />
     <Setter Property="Background" Value="{DynamicResource CaptureRaised}" />
@@ -162,10 +169,11 @@
   <Style Selector="Grid.request-row.secondary TextBlock:not(.shared-marker)">
     <Setter Property="Foreground" Value="{DynamicResource CaptureMuted}" />
   </Style>
-  <!-- PayloadEditor keeps TextEditor's style key, so it is styled through this class. -->
+  <!-- PayloadEditor keeps TextEditor's style key, so it is styled through this class. Bodies use the inspector's
+       monospace font and size, like the header values beside them. -->
   <Style Selector="edit|TextEditor.payload">
-    <Setter Property="FontFamily" Value="{StaticResource CaptureEditorMonospace}" />
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontFamily" Value="{StaticResource CaptureMonospace}" />
+    <Setter Property="FontSize" Value="12" />
     <Setter Property="Background" Value="{DynamicResource TextControlBackground}" />
     <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -177,6 +185,20 @@
     <Setter Property="CornerRadius" Value="16" />
     <Setter Property="BoxShadow" Value="0 2 8 0 #40000000" />
   </Style>
+  <Style Selector="Button.quiet">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource CaptureMuted}" />
+  </Style>
+  <Style Selector="Button.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CaptureHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
+  </Style>
+  <Style Selector="Button.quiet:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CaptureSelection}" />
+    <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
+  </Style>
+
   <Style Selector="Button.jump-latest">
     <Setter Property="CornerRadius" Value="16" />
     <Setter Property="Padding" Value="16,7" />

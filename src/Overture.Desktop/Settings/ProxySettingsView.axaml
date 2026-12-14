@@ -20,7 +20,8 @@
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBox x:Name="PortBox" Text="{Binding PortText}" MaxLength="5" Width="130"
                      FontFamily="{StaticResource CaptureEditorMonospace}" AutomationProperties.Name="Proxy port" />
-            <Button x:Name="ApplyProxyPortButton" Content="Apply port" Command="{Binding Commands.ApplyPort}" />
+            <Button x:Name="ApplyProxyPortButton" Content="Apply port" Command="{Binding Commands.ApplyPort}"
+                    VerticalAlignment="Stretch" VerticalContentAlignment="Center" />
           </StackPanel>
           <TextBlock Text="{Binding PortError}" TextWrapping="Wrap" FontWeight="SemiBold"
                      IsVisible="{Binding PortError, Converter={x:Static ObjectConverters.IsNotNull}}" />

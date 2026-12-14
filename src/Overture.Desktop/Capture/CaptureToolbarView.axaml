@@ -55,11 +55,14 @@
 
         <!-- Keep the group width stable when the optional dismiss action appears. -->
         <Grid Width="164" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+          <!-- While Overture suggests setting up HTTPS, the button stands out and the dismiss action beside it stays
+               quiet, so it doesn't read as closing anything else. -->
           <Button x:Name="InspectionSettingsButton" Content="{Binding Inspection.ToolbarText}" HorizontalAlignment="Stretch"
+                  Classes.accent="{Binding Inspection.ShowSetupOffer}"
                   Command="{Binding Commands.OpenInspectionSettings}" ToolTip.Tip="{Binding Inspection.StatusText}"
                   AutomationProperties.HelpText="Open HTTPS inspection settings" />
-          <Button Grid.Column="1" x:Name="DismissInspectionButton" Content="×" Width="28" FontSize="16"
-                  Padding="0,2,0,0" Margin="6,0,0,0" VerticalAlignment="Stretch"
+          <Button Grid.Column="1" x:Name="DismissInspectionButton" Classes="quiet" Content="×" Width="28" FontSize="16"
+                  Padding="0,2,0,0" Margin="4,0,0,0" VerticalAlignment="Stretch"
                   AutomationProperties.Name="Dismiss HTTPS setup suggestion" ToolTip.Tip="Not now"
                   IsVisible="{Binding Inspection.ShowSetupOffer}" Command="{Binding Inspection.DismissSetupCommand}" />
         </Grid>
