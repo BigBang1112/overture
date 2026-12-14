@@ -185,16 +185,24 @@
 
   <Style Selector="GridSplitter.workspace-splitter">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CaptureControlBorder}" />
-    <Setter Property="BorderThickness" Value="1,0,0,0" />
-    <Setter Property="Margin" Value="5,8,0,8" />
+    <Setter Property="Foreground" Value="{DynamicResource CaptureDivider}" />
+    <Setter Property="Margin" Value="2,0" />
     <Setter Property="Cursor" Value="SizeWestEast" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" CornerRadius="4">
+          <Border Width="2" Height="36" CornerRadius="1" Background="{TemplateBinding Foreground}"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
   </Style>
-  <Style Selector="GridSplitter.workspace-splitter:pointerover">
+  <Style Selector="GridSplitter.workspace-splitter:pointerover, GridSplitter.workspace-splitter:pressed">
     <Setter Property="Background" Value="{DynamicResource CaptureHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource CaptureControlBorder}" />
   </Style>
-  <Style Selector="GridSplitter.workspace-splitter:focus-visible">
-    <Setter Property="BorderBrush" Value="{DynamicResource CaptureAccent}" />
+  <Style Selector="GridSplitter.workspace-splitter:pressed, GridSplitter.workspace-splitter:focus-visible">
+    <Setter Property="Foreground" Value="{DynamicResource CaptureAccent}" />
   </Style>
 
   <!-- Splits two boxes stacked in a pane; it keeps the usual gap between them and shows on hover. -->
@@ -204,7 +212,7 @@
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="Cursor" Value="SizeNorthSouth" />
   </Style>
-  <Style Selector="GridSplitter.pane-splitter:pointerover">
+  <Style Selector="GridSplitter.pane-splitter:pointerover, GridSplitter.pane-splitter:pressed">
     <Setter Property="Background" Value="{DynamicResource CaptureHover}" />
   </Style>
   <Style Selector="GridSplitter.pane-splitter:focus-visible">
