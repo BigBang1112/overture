@@ -9,6 +9,24 @@ namespace Overture.Tests.Unit;
 public sealed class RuleTraceTests
 {
     [Test]
+    public async Task Create_RuleAnsweredTheRequest_SaysSoInsteadOfCountingChanges()
+    {
+        // Arrange
+        var run = new CapturedRuleRun(2, RuleOutcome.Applied, [], null) { AnsweredWith = 503, BodyOffered = true };
+
+        // Act
+        var trace = RuleTrace.Create(run, "request", "OnRequest", null);
+        var brief = RuleTrace.Brief(run, "OnRequest");
+
+        // Assert
+        await Assert.That(trace.Summary).IsEqualTo("OnRequest · version 2 · answered with 503 Service Unavailable");
+        await Assert.That(trace.IsProblem).IsFalse();
+        await Assert.That(trace.Changes).IsEquivalentTo(
+            ["Answered with 503 Service Unavailable instead of sending the request to the server"]);
+        await Assert.That(brief).IsEqualTo("OnRequest answered with 503 Service Unavailable");
+    }
+
+    [Test]
     public async Task Create_AppliedEditsAndBody_ListsEveryChange()
     {
         // Arrange

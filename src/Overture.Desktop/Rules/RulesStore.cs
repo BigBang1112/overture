@@ -12,6 +12,7 @@ internal sealed class RulesStore(ILogger logger, string? filePath = null)
         //
         // OnRequest runs before a request is forwarded, OnResponse before a response returns to the client.
         // Change header fields with Headers, and bodies with Body or BodyText, up to the body limit set above.
+        // request.Respond(status, headers, body) answers a request without sending it to the server.
         // A rule that throws, takes longer than 2 seconds, or makes a change Overture can't apply leaves the
         // message unchanged; the capture's inspector says why.
 

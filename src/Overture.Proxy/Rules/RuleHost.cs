@@ -192,7 +192,7 @@ internal sealed class RuleHost(Action<RulesChanged> report, string bodyFolder, I
             }
 
             return new RuleResult(new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.Applied, completed.Edits, null),
-                completed.Body, file);
+                completed.Body, file, completed.Answer);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {

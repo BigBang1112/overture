@@ -29,6 +29,9 @@ public abstract class Message
     /// </summary>
     public Headers Headers { get; }
 
+    /// <summary>The largest body the rule can set, in bytes.</summary>
+    private protected int BodyLimit => _bodyLimit;
+
     /// <summary>Whether <see cref="Body"/> is available.</summary>
     public bool HasBody => _body is not null;
 

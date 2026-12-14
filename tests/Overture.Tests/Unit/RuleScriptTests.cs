@@ -352,6 +352,110 @@ public sealed class RuleScriptTests
         await Assert.That(completed.Edits).IsEmpty();
     }
 
+    [Test]
+    public async Task RunRequest_HookRespondsWithText_ReturnsAnswerAsPlainText(CancellationToken cancellationToken)
+    {
+        // Arrange
+        const string source = """
+            void OnRequest(Request request)
+            {
+                request.Respond(500, new Dictionary<string, string> { ["X-Mock"] = "1" }, "first");
+                request.Respond(503, new Dictionary<string, string> { ["Retry-After"] = "5" }, "down for a bit");
+            }
+            """;
+        var (script, _) = await RuleScript.LoadAsync(new LoadScript(1, source), cancellationToken);
+
+        // Act
+        var completed = script!.RunRequest(new RunRequestRule(1, Request));
+
+        // Assert
+        await Assert.That(completed.Error).IsNull();
+        await Assert.That(completed.Answer!.StatusCode).IsEqualTo(503);
+        await Assert.That(completed.Answer.Headers).IsEquivalentTo(
+        [
+            new CapturedHeader("Retry-After", "5"),
+            new CapturedHeader("Content-Type", "text/plain; charset=utf-8")
+        ]);
+        await Assert.That(completed.Body).IsEquivalentTo("down for a bit"u8.ToArray());
+    }
+
+    [Test]
+    public async Task RunRequest_HookRespondsWithBytesAndItsOwnContentType_KeepsBoth(CancellationToken cancellationToken)
+    {
+        // Arrange
+        const string source = """
+            void OnRequest(Request request)
+            {
+                var headers = new[] { KeyValuePair.Create("Content-Type", "application/json"), KeyValuePair.Create("Set-Cookie", "a=1"), KeyValuePair.Create("Set-Cookie", "b=2") };
+                request.Respond(200, headers, Encoding.UTF8.GetBytes("{}"));
+            }
+            """;
+        var (script, _) = await RuleScript.LoadAsync(new LoadScript(1, source), cancellationToken);
+
+        // Act
+        var completed = script!.RunRequest(new RunRequestRule(1, Request));
+
+        // Assert
+        await Assert.That(completed.Answer!.Headers.Select(header => header.Name))
+            .IsEquivalentTo(["Content-Type", "Set-Cookie", "Set-Cookie"]);
+        await Assert.That(completed.Body).IsEquivalentTo("{}"u8.ToArray());
+    }
+
+    [Test]
+    public async Task RunRequest_HookRespondsWithoutBody_ReturnsAnswerWithNoBody(CancellationToken cancellationToken)
+    {
+        // Arrange
+        const string source = "void OnRequest(Request request) => request.Respond(204);";
+        var (script, _) = await RuleScript.LoadAsync(new LoadScript(1, source), cancellationToken);
+
+        // Act
+        var completed = script!.RunRequest(new RunRequestRule(1, Request));
+
+        // Assert
+        await Assert.That(completed.Answer!.StatusCode).IsEqualTo(204);
+        await Assert.That(completed.Answer.Headers).IsEmpty();
+        await Assert.That(completed.Body).IsNull();
+        await Assert.That(completed.FileBodyLength).IsNull();
+    }
+
+    [Test]
+    [Arguments("request.Respond(101);", "final status code")]
+    [Arguments("request.Respond(304, null, \"x\");", "can't have a body")]
+    [Arguments("request.Respond(200, new Dictionary<string, string> { [\"\"] = \"x\" });", "needs a name")]
+    public async Task RunRequest_InvalidAnswer_ReturnsErrorWithoutAnswer(
+        string call, string expected, CancellationToken cancellationToken)
+    {
+        // Arrange
+        var source = $"void OnRequest(Request request) {{ {call} }}";
+        var (script, loaded) = await RuleScript.LoadAsync(new LoadScript(1, source), cancellationToken);
+        await Assert.That(loaded.Succeeded).IsTrue();
+
+        // Act
+        var completed = script!.RunRequest(new RunRequestRule(1, Request));
+
+        // Assert
+        await Assert.That(completed.Answer).IsNull();
+        await Assert.That(completed.Error).Contains(expected);
+    }
+
+    [Test]
+    public async Task RunRequest_LargeAnswerBody_GoesToAFile(CancellationToken cancellationToken)
+    {
+        // Arrange
+        const string source = "void OnRequest(Request request) => request.Respond(200, null, new byte[300 * 1024]);";
+        var (script, _) = await RuleScript.LoadAsync(new LoadScript(1, source), cancellationToken);
+        var folder = TestEnvironment.CreateDataDirectory();
+
+        // Act
+        var completed = script!.RunRequest(new RunRequestRule(5, Request with { BodyLimit = RuleLimits.BytesPerMiB }), folder);
+
+        // Assert
+        await Assert.That(completed.Answer!.StatusCode).IsEqualTo(200);
+        await Assert.That(completed.Body).IsNull();
+        await Assert.That(completed.FileBodyLength).IsEqualTo(300 * 1024);
+        await Assert.That(new FileInfo(ReplacementFiles.PathFor(folder, 5)).Length).IsEqualTo(300 * 1024);
+    }
+
     /// <summary>A file holding an original body, as the proxy creates one for a long body.</summary>
     private static string CreateOriginalFile(byte[] original)
     {

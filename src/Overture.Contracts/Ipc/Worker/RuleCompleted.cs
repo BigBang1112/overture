@@ -13,6 +13,10 @@ namespace Overture.Contracts.Ipc.Worker;
 /// The length of the replacement the worker wrote to <see cref="ReplacementFiles.PathFor"/>, or
 /// <see langword="null"/> when it wrote none.
 /// </param>
+/// <param name="Answer">
+/// The response the rule gave instead of letting the request reach the server, if it did. <paramref name="Body"/> or
+/// the file then holds the answer's body rather than a replacement request body; neither means an empty body.
+/// </param>
 public sealed record RuleCompleted(
     long CallId, int ScriptVersion, IReadOnlyList<HeaderEdit> Edits, byte[]? Body, string? Error,
-    int? FileBodyLength = null) : WorkerReply;
+    int? FileBodyLength = null, RuleAnswer? Answer = null) : WorkerReply;

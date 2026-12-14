@@ -138,7 +138,8 @@ internal sealed class RuleBody : IDisposable
         _fileReplacement?.Dispose();
     }
 
-    private static async Task CopyFromFileAsync(
+    /// <summary>Writes <paramref name="length"/> bytes of a file to <paramref name="output"/>, recording them.</summary>
+    public static async Task CopyFromFileAsync(
         SafeFileHandle file, int length, Stream output, BodyRecorder? recording, CancellationToken cancellationToken)
     {
         var buffer = ArrayPool<byte>.Shared.Rent(Math.Min(CopyBufferSize, Math.Max(length, 1)));

@@ -12,7 +12,9 @@ internal static class RulesApiReference
 
         The namespaces System, System.Collections.Generic, System.Linq and System.Text are imported.
 
-        Request: string Method; Uri Url.
+        Request: string Method; Uri Url;
+            void Respond(int statusCode, IEnumerable<KeyValuePair<string, string>>? headers = null, string? body = null)
+            void Respond(int statusCode, IEnumerable<KeyValuePair<string, string>>? headers, byte[]? body)
         Response: string Method and Uri Url of the request; int StatusCode.
         Both: Headers Headers; bool HasBody; byte[]? Body; string? BodyText (UTF-8).
 
@@ -31,6 +33,17 @@ internal static class RulesApiReference
         is larger than the body limit (16 MB unless the user changed it), has no Content-Length, or the message can't
         have one; those pass through unchanged. Setting Body or BodyText replaces the body. Reading BodyText throws for
         compressed or non-UTF-8 bodies.
+
+        Respond answers the request itself, so it never reaches the server: for fake endpoints, error responses, or an
+        API that is down. Give a final status from 200 to 599, header fields (a Dictionary<string, string> works), and
+        a body; text is sent as UTF-8, as text/plain unless the headers set Content-Type. Overture sets
+        Content-Length, and the same managed fields can't be set. The last call wins, and OnResponse doesn't run for
+        the answer. For example:
+
+            if (request.Url.Host == "api.example.com" && request.Url.AbsolutePath == "/v1/items")
+            {
+                request.Respond(200, new Dictionary<string, string> { ["Content-Type"] = "application/json" }, "[]");
+            }
 
         A hook that throws, runs longer than 2 seconds, or makes a change Overture can't apply leaves the message
         unchanged, and the capture records why. Keep hooks fast and narrow: check the host or path before changing

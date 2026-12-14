@@ -30,6 +30,11 @@ internal sealed record RuleTrace(
             changes.Add($"Replaced the body ({BodyFormatter.FormatSize(length)})");
         }
 
+        if (run.AnsweredWith is { } status)
+        {
+            changes.Add($"Answered with {Status(status)} instead of sending the request to the server");
+        }
+
         var applied = run.Outcome == RuleOutcome.Applied;
         string? bodyNote = null;
         if (!run.BodyOffered && body is not null && (body.Length > 0 || !body.IsComplete))
@@ -56,7 +61,9 @@ internal sealed record RuleTrace(
     public static string Brief(CapturedRuleRun run, string hook)
     {
         var count = run.Edits.Count + (run.ReplacedBodyLength is null ? 0 : 1);
-        return $"{hook} {Outcome(run, count, null)}";
+        return run is { Outcome: RuleOutcome.Applied, AnsweredWith: { } status }
+            ? $"{hook} answered with {Status(status)}"
+            : $"{hook} {Outcome(run, count, null)}";
     }
 
     private static string Outcome(CapturedRuleRun run, int changes, string? side)
@@ -64,6 +71,7 @@ internal sealed record RuleTrace(
         var forwarded = side is null ? string.Empty : $", so the original {side} was forwarded";
         return run.Outcome switch
         {
+            RuleOutcome.Applied when run.AnsweredWith is { } status => $"answered with {Status(status)}",
             RuleOutcome.Applied when changes == 0 => "ran without changes",
             RuleOutcome.Applied => changes == 1 ? "applied 1 change" : $"applied {changes} changes",
             RuleOutcome.Failed => "failed" + forwarded,
@@ -71,6 +79,12 @@ internal sealed record RuleTrace(
             RuleOutcome.InvalidEdit => "asked for a change Overture can't make" + forwarded,
             _ => run.Outcome.ToString()
         };
+    }
+
+    private static string Status(int code)
+    {
+        var phrase = HttpReasonPhrase.For(code);
+        return phrase.Length == 0 ? code.ToString(System.Globalization.CultureInfo.InvariantCulture) : $"{code} {phrase}";
     }
 
     private static string Describe(HeaderEdit edit)

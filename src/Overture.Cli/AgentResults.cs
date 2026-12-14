@@ -186,6 +186,11 @@ internal static class AgentResults
             text.Append(CultureInfo.InvariantCulture, $"; body replaced with {length} bytes");
         }
 
+        if (run.AnsweredWith is { } status)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"; answered with {status} without contacting the server");
+        }
+
         if (run.Error is { } error)
         {
             text.Append("; ").Append(error);

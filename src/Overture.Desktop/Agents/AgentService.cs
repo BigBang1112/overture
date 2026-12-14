@@ -467,7 +467,10 @@ internal sealed class AgentService(
                 run.Outcome,
                 [.. run.Edits.Select(edit => edit.Name).Distinct(StringComparer.OrdinalIgnoreCase)],
                 run.ReplacedBodyLength,
-                run.Error is { } error ? SecretValues.Redact(error, place, report) : null);
+                run.Error is { } error ? SecretValues.Redact(error, place, report) : null)
+            {
+                AnsweredWith = run.AnsweredWith
+            };
     }
 
     private static AgentBody? Body(CapturedBody? body, DecodedBody decoded, RedactedBody redacted)

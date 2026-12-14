@@ -104,8 +104,10 @@ internal sealed class WorkerHost(Stream input, Stream output, string? replacemen
                     Edits = [],
                     Body = null,
                     FileBodyLength = null,
+                    Answer = null,
                     Error = $"The rule's changes are too large to send to Overture: more than " +
-                        $"{ProxyFraming.MaxFrameSize / (1024 * 1024)} MB of header edits and error text."
+                        $"{ProxyFraming.MaxFrameSize / (1024 * 1024)} MB of header edits, answer headers and " +
+                        "error text."
                 }, cancellationToken);
             }
         }

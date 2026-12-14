@@ -172,10 +172,13 @@ internal sealed class RuleScript
             return new RuleCompleted(callId, Version, message.Headers.Edits, null, $"{name} threw {Describe(exception)}");
         }
 
-        var replacement = message.ReplacedBody;
+        // An answer's body travels the way a replacement body does; an empty one, as no body at all.
+        var request = message as Request;
+        var answer = request?.Answer;
+        var replacement = answer is null ? message.ReplacedBody : request!.AnswerBody is { Length: > 0 } body ? body : null;
         if (replacement is null || replacement.Length <= RuleLimits.InlineBodyLength)
         {
-            return new RuleCompleted(callId, Version, message.Headers.Edits, replacement, null);
+            return new RuleCompleted(callId, Version, message.Headers.Edits, replacement, null, Answer: answer);
         }
 
         try
@@ -192,7 +195,7 @@ internal sealed class RuleScript
                 $"The rules worker could not pass on the replacement body ({exception.GetType().Name}).");
         }
 
-        return new RuleCompleted(callId, Version, message.Headers.Edits, null, null, replacement.Length);
+        return new RuleCompleted(callId, Version, message.Headers.Edits, null, null, replacement.Length, answer);
     }
 
     private static byte[] ReadOriginal(string path)

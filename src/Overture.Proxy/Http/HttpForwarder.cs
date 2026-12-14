@@ -20,6 +20,9 @@ internal sealed class HttpForwarder(
     public const string UpgradedNote =
         "The connection switched protocols. Overture relays the upgraded traffic without inspecting it.";
 
+    public const string AnsweredNote =
+        "The request rule answered this request itself, so it was not sent to the server.";
+
     /// <summary>How long a client connection may wait for its next request before the proxy closes it.</summary>
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(45);
 
@@ -100,11 +103,33 @@ internal sealed class HttpForwarder(
                 using var requestBody = offered;
                 if (requestRule)
                 {
+                    // The limit goes even when the body isn't offered, since it also bounds an answer's body.
                     var result = await rules.RunRequestRuleAsync(
                         new RuleRequest(request.Method, address.AbsoluteUri, request.Wire.CaptureHeaders(),
-                            requestBody?.InlineOriginal, requestBody?.OriginalPath, requestBody?.Limit),
+                            requestBody?.InlineOriginal, requestBody?.OriginalPath, requestLimit),
                         cancellationToken);
-                    if (result is not null)
+                    if (result?.Answer is not null)
+                    {
+                        using var answerFile = result.File;
+                        var (edited, run) = PrepareAnswer(request.Wire, requestBody, requestLimit, result);
+                        if (capture is not null)
+                        {
+                            capture.RequestRule = run;
+                            capture.RequestHeaders = (edited ?? request.Wire).CaptureHeaders();
+                        }
+
+                        if (edited is not null)
+                        {
+                            if (!await AnswerAsync(client, request, requestBody, result.Answer, result.Body, answerFile,
+                                capture, throttle, cancellationToken))
+                            {
+                                return;
+                            }
+
+                            continue;
+                        }
+                    }
+                    else if (result is not null)
                     {
                         (var wire, var run) = ApplyRule(request.Wire, requestBody, requestLimit, result, "request");
                         request = request with { Wire = wire };
@@ -280,6 +305,138 @@ internal sealed class HttpForwarder(
         finally
         {
             file?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Checks a rule's answer and its edits to the request, which the capture shows. Returns the edited request, or
+    /// null and a run that says why none of it applies, so the original request is forwarded.
+    /// </summary>
+    private static (HttpWireHead? Request, CapturedRuleRun Run) PrepareAnswer(
+        HttpWireHead request, RuleBody? body, int limit, RuleResult result)
+    {
+        var answer = result.Answer!;
+        var run = result.Run with { BodyOffered = body is not null, BodyLimit = limit };
+        var length = result.ReplacementLength ?? 0;
+        try
+        {
+            if (result.Body is not null && result.File is not null)
+            {
+                throw new HttpWireException("The rules worker returned two answer bodies.");
+            }
+
+            if (answer.StatusCode is < 200 or > 599)
+            {
+                throw new HttpWireException($"{answer.StatusCode} is not a final status code an answer can have.");
+            }
+
+            if (length > 0 && answer.StatusCode is 204 or 304)
+            {
+                throw new HttpWireException($"A {answer.StatusCode} answer can't have a body.");
+            }
+
+            if (length > limit)
+            {
+                throw new HttpWireException($"The answer's body exceeds {RuleLimits.Describe(limit)}.");
+            }
+
+            var edited = request.WithEdits(run.Edits);
+            // Checks the answer's head as the largest it can be; AnswerAsync makes it once it knows the connection.
+            HttpWireHead.CreateResponse(answer.StatusCode, answer.Headers, length, closes: true);
+            return (edited, run with { AnsweredWith = answer.StatusCode });
+        }
+        catch (HttpWireException exception)
+        {
+            return (null, run with
+            {
+                Outcome = RuleOutcome.InvalidEdit,
+                Error = $"{exception.Message} None of the rule's changes were applied, and the original request was " +
+                    "sent to the server."
+            });
+        }
+    }
+
+    /// <summary>
+    /// Sends a rule's answer to the client in place of the server's response. Returns whether the connection can
+    /// carry another request.
+    /// </summary>
+    /// <param name="requestBody">The request body, if rules buffered it; otherwise it may still be on its way.</param>
+    /// <param name="answer">The answer, which <see cref="PrepareAnswer"/> accepted.</param>
+    /// <param name="body">The answer's body when the worker sent it inline.</param>
+    /// <param name="file">The answer's body when the worker wrote it to a file.</param>
+    private static async Task<bool> AnswerAsync(
+        HttpConnection client, HttpRequestHead request, RuleBody? requestBody, RuleAnswer answer, byte[]? body,
+        ReplacementFile? file, ExchangeCapture? capture, NetworkThrottle? throttle, CancellationToken cancellationToken)
+    {
+        long? length = request.Wire.IsChunked ? null : request.Wire.ContentLength ?? 0L;
+        var unread = requestBody is null && length != 0;
+        // A client waiting for 100 Continue sends its body only if told to, so it is answered at once and the
+        // connection closes, as it would if a server refused the body.
+        var closes = (unread && request.Wire.Values("Expect").Any()) || request.Wire.ClosesConnection(request.Version);
+        var bodyLength = body?.Length ?? file?.Length ?? 0;
+        var head = HttpWireHead.CreateResponse(answer.StatusCode, answer.Headers, bodyLength, closes);
+        if (capture is not null)
+        {
+            capture.HasRequestBody = length != 0;
+            capture.Note = AnsweredNote;
+            capture.Publish(CaptureState.InProgress);
+        }
+
+        try
+        {
+            // Read the rest of the request as the server would have, so the connection stays in step and the capture
+            // has the body.
+            if (unread && !closes)
+            {
+                await HttpWireBody.CopyAsync(request.Wire, client.Input, Stream.Null, length, capture?.RequestBody, cancellationToken);
+            }
+            else if (requestBody is not null && capture is not null)
+            {
+                await requestBody.WriteToAsync(Stream.Null, capture.RequestBody, cancellationToken);
+            }
+
+            if (throttle is not null)
+            {
+                await throttle.WaitAsync(cancellationToken);
+            }
+
+            await using var toClient = new ThrottledStream(client.Stream, throttle?.Download);
+            var sendsBody = request.Method != "HEAD" && bodyLength > 0;
+            if (capture is not null)
+            {
+                capture.MarkFirstByte();
+                capture.StatusCode = answer.StatusCode;
+                capture.ResponseHeaders = head.CaptureHeaders();
+                capture.HasResponseBody = sendsBody;
+            }
+
+            await head.WriteAsync(toClient, null, null, request: false, cancellationToken);
+            if (sendsBody && file is not null)
+            {
+                await RuleBody.CopyFromFileAsync(file.File.SafeFileHandle, file.Length, toClient, capture?.ResponseBody, cancellationToken);
+            }
+            else if (sendsBody)
+            {
+                await toClient.WriteAsync(body, cancellationToken);
+                await toClient.FlushAsync(cancellationToken);
+                capture?.ResponseBody.Record(body);
+            }
+
+            if (capture is not null)
+            {
+                capture.ResponseBody.Complete();
+                capture.MarkDownloaded();
+                capture.Publish(CaptureState.Completed);
+            }
+
+            return !closes;
+        }
+        catch (Exception exception) when (exception is IOException or OperationCanceledException)
+        {
+            HttpErrorResponse.Fail(capture, exception is HttpWireException or EndOfStreamException
+                ? "The request body was malformed or ended early, so the rule's answer was not sent."
+                : "The client closed the connection before the answer finished.");
+            return false;
         }
     }
 

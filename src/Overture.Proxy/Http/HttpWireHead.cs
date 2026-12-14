@@ -168,6 +168,47 @@ internal sealed class HttpWireHead
         return new HttpWireHead(_startLine, _blankLine, headers);
     }
 
+    /// <summary>The head of a response a rule made, with Overture's own Content-Length.</summary>
+    /// <param name="closes">Whether to tell the client that the connection closes after this response.</param>
+    /// <exception cref="HttpWireException">A field is not valid or is one Overture manages.</exception>
+    public static HttpWireHead CreateResponse(
+        int statusCode, IReadOnlyList<CapturedHeader> fields, long contentLength, bool closes)
+    {
+        var reason = Microsoft.AspNetCore.WebUtilities.ReasonPhrases.GetReasonPhrase(statusCode);
+        var status = string.Create(CultureInfo.InvariantCulture, $"HTTP/1.1 {statusCode} {reason}").TrimEnd();
+        var startLine = Encoding.ASCII.GetBytes(status + "\r\n");
+        var headers = new List<HttpWireHeader>(fields.Count + 2);
+        foreach (var field in fields)
+        {
+            if (ProtectedFields.Contains(field.Name))
+            {
+                throw new HttpWireException(
+                    $"Rules cannot set the {field.Name} field in an answer; Overture manages it.");
+            }
+
+            headers.Add(CreateField(new HeaderEdit(HeaderEditKind.Add, field.Name, field.Value)));
+        }
+
+        headers.Add(HttpWireHeader.Parse(Encoding.ASCII.GetBytes(
+            string.Create(CultureInfo.InvariantCulture, $"Content-Length: {contentLength}\r\n"))));
+        if (closes)
+        {
+            headers.Add(HttpWireHeader.Parse("Connection: close\r\n"u8.ToArray()));
+        }
+
+        if (headers.Count > MaxHeaders)
+        {
+            throw new HttpWireException($"The answer would have more than {MaxHeaders} header fields.");
+        }
+
+        if (startLine.Length + 2 + headers.Sum(header => header.Raw.Length) > MaxHeadBytes)
+        {
+            throw new HttpWireException($"The answer's header section would exceed {MaxHeadBytes / 1024} KB.");
+        }
+
+        return new HttpWireHead(startLine, "\r\n"u8.ToArray(), headers);
+    }
+
     public IEnumerable<string> Values(string name)
     {
         return _headers.Where(header => string.Equals(header.Name, name, StringComparison.OrdinalIgnoreCase))
