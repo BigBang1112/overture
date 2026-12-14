@@ -1,4 +1,6 @@
 using System.Collections.Specialized;
+using System.IO.Compression;
+using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
@@ -213,6 +215,125 @@ public sealed class CaptureViewModelTests
 
         // Assert
         await Assert.That(view.SummaryText).IsEqualTo("1 of 2 requests");
+    }
+
+    [Test]
+    [Arguments("token", "token")]
+    [Arguments("process:firefox", null)]
+    [Arguments("  ", null)]
+    public async Task SearchHighlight_FilterText_MarksOnlyTextThatContentCanMatch(string filter, string? expected)
+    {
+        // Arrange
+        var view = CreateView();
+
+        // Act
+        view.FilterText = filter;
+
+        // Assert
+        await Assert.That(view.SearchHighlight).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task FilterText_SearchingHeadersAndBodies_ListsHeaderMatchesAtOnceAndBodyMatchesOnceFound()
+    {
+        // Arrange
+        var view = CreateView();
+        view.Apply(Completed(1) with { ResponseBody = CapturedBodies.Write("unrelated"u8.ToArray(), "search") });
+        view.Apply(Completed(2) with { ResponseHeaders = [new("Set-Cookie", "session=tok-123")] });
+        view.Apply(Completed(3) with
+        {
+            ResponseHeaders = [new("Content-Type", "application/json"), new("Content-Encoding", "gzip")],
+            ResponseBody = CapturedBodies.Write(Gzip("{\"access_token\":\"TOK-123\"}"), "search")
+        });
+        view.Apply(Completed(4) with { RequestBody = CapturedBodies.Write("token=tok-123"u8.ToArray(), "search") });
+        view.SearchesHeadersAndBodies = true;
+
+        // Act
+        view.FilterText = "tok-123";
+        var atOnce = Ids(view);
+        await view.BodySearch;
+
+        // Assert
+        await Assert.That(atOnce).IsEqualTo("2");
+        await Assert.That(Ids(view)).IsEqualTo("2,3,4");
+        await Assert.That(view.IsSearchingBodies).IsFalse();
+    }
+
+    [Test]
+    public async Task FilterText_HeadersAndBodiesOff_IgnoresThem()
+    {
+        // Arrange
+        var view = CreateView();
+        view.Apply(Completed(1) with { RequestHeaders = [new("Authorization", "Bearer tok-123")] });
+        view.Apply(Completed(2) with { ResponseBody = CapturedBodies.Write("tok-123"u8.ToArray(), "search") });
+
+        // Act
+        view.FilterText = "tok-123";
+        await view.BodySearch;
+
+        // Assert
+        await Assert.That(Ids(view)).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task Apply_RequestFinishesDuringABodySearch_SearchesItToo()
+    {
+        // Arrange
+        var view = CreateView();
+        view.SearchesHeadersAndBodies = true;
+        view.FilterText = "needle";
+        view.Apply(CreateCapture(1));
+
+        // Act
+        view.Apply(Completed(1) with { ResponseBody = CapturedBodies.Write("a needle in here"u8.ToArray(), "search") });
+        await WaitUntilAsync(() => Ids(view) == "1");
+
+        // Assert
+        await Assert.That(view.Requests.Single().Capture.Id).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task FilterText_ChangedDuringABodySearch_DropsTheEarlierMatches()
+    {
+        // Arrange
+        var view = CreateView();
+        view.SearchesHeadersAndBodies = true;
+        view.Apply(Completed(1) with { ResponseBody = CapturedBodies.Write("first"u8.ToArray(), "search") });
+        view.FilterText = "first";
+        await view.BodySearch;
+
+        // Act
+        view.FilterText = "second";
+        await view.BodySearch;
+
+        // Assert
+        await Assert.That(Ids(view)).IsEqualTo(string.Empty);
+        await Assert.That(view.EmptyText).IsEqualTo("No requests match the filter.");
+    }
+
+    private static CapturedExchange Completed(long id)
+    {
+        return CreateCapture(id) with { State = CaptureState.Completed, StatusCode = 200 };
+    }
+
+    private static byte[] Gzip(string text)
+    {
+        using var output = new MemoryStream();
+        using (var gzip = new GZipStream(output, CompressionLevel.Fastest))
+        {
+            gzip.Write(Encoding.UTF8.GetBytes(text));
+        }
+
+        return output.ToArray();
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!condition())
+        {
+            await Task.Delay(20, timeout.Token);
+        }
     }
 
     private static string Ids(CaptureViewModel view)

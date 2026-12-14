@@ -17,9 +17,12 @@
           Grid.IsSharedSizeScope="True">
     <Grid RowDefinitions="Auto,Auto,*">
       <StackPanel Margin="12,11,12,10" Spacing="8">
-        <Grid ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
           <TextBlock Classes="pane-title" Text="Requests" VerticalAlignment="Center" />
-          <Button Grid.Column="1" x:Name="ClearRequestsButton" Content="Clear" IsEnabled="{Binding HasRequests}"
+          <CheckBox Grid.Column="1" x:Name="SearchContentBox" Content="Search headers and bodies"
+                    IsChecked="{Binding SearchesHeadersAndBodies}" VerticalAlignment="Center"
+                    ToolTip.Tip="Also match header fields, and text bodies up to 16 MB as the inspector shows them, decompressed. Bodies are searched in the background, and matches join the list as they are found." />
+          <Button Grid.Column="2" x:Name="ClearRequestsButton" Content="Clear" IsEnabled="{Binding HasRequests}"
                   AutomationProperties.HelpText="Removes all requests from the list. Recording continues." />
         </Grid>
         <TextBox x:Name="FilterBox" Classes="clearButton" Text="{Binding FilterText}"

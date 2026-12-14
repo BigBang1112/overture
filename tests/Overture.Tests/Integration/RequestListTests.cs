@@ -8,6 +8,7 @@ using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
 using Overture.Desktop.Settings;
+using Overture.Desktop.Views;
 using Overture.Tests.Support;
 
 namespace Overture.Tests.Integration;
@@ -43,6 +44,49 @@ public sealed class RequestListTests
         finally
         {
             await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    [Test]
+    public async Task SearchingHeadersAndBodiesIsRememberedForTheNextWindow(CancellationToken cancellationToken)
+    {
+        DesktopTests.UseFreshSettings();
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        try
+        {
+            await session.Dispatch(() => VerifySearchRememberedAsync(cancellationToken), cancellationToken);
+        }
+        finally
+        {
+            await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<bool> VerifySearchRememberedAsync(CancellationToken cancellationToken)
+    {
+        var (first, firstClosed) = Open();
+        var box = DesktopTests.Find<CheckBox>(first, "SearchContentBox");
+        await Assert.That(box.IsChecked).IsFalse();
+        box.IsChecked = true;
+        await Assert.That(((CaptureViewModel)first.DataContext!).SearchesHeadersAndBodies).IsTrue();
+        first.Close();
+        await firstClosed.WaitAsync(cancellationToken);
+
+        var (second, secondClosed) = Open();
+        await Assert.That(DesktopTests.Find<CheckBox>(second, "SearchContentBox").IsChecked).IsTrue();
+        await Assert.That(((CaptureViewModel)second.DataContext!).SearchesHeadersAndBodies).IsTrue();
+        second.Close();
+        await secondClosed.WaitAsync(cancellationToken);
+        return true;
+
+        static (MainWindow Window, Task Closed) Open()
+        {
+            var window = new MainWindow(new FakeCertificateTrust());
+            var closed = new TaskCompletionSource();
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Show();
+            Settle(window);
+            return (window, closed.Task);
         }
     }
 

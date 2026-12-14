@@ -85,13 +85,21 @@ public sealed class RequestResendTests
         await proxy.SendAsync(new ResendRequest(1, "CONNECT", origin.Http("/").AbsoluteUri, [], null), timeout.Token);
         await proxy.SendAsync(new ResendRequest(2, "POST", origin.Http("/echo").AbsoluteUri, [], outside), timeout.Token);
 
-        var connect = await proxy.WaitForCaptureAsync(item => item.ResendId == 1, timeout.Token);
+        // The proxy sends both at once, so either can be captured first.
+        var connect = await CapturedAsync(proxy, 1, timeout.Token);
         await Assert.That(connect.State).IsEqualTo(CaptureState.Failed);
         await Assert.That(connect.Failure).Contains("CONNECT");
-        var outsideBody = await proxy.WaitForCaptureAsync(item => item.ResendId == 2, timeout.Token);
+        var outsideBody = await CapturedAsync(proxy, 2, timeout.Token);
         await Assert.That(outsideBody.State).IsEqualTo(CaptureState.Failed);
         await Assert.That(outsideBody.Failure).Contains("could not read the body");
         await Assert.That(File.Exists(outside)).IsTrue();
+    }
+
+    /// <summary>The capture of a resend, among the events already read or the next ones.</summary>
+    private static async Task<CapturedExchange> CapturedAsync(ProxyHarness proxy, long resendId, CancellationToken cancellationToken)
+    {
+        return proxy.Seen.OfType<CapturedExchange>().FirstOrDefault(item => item.ResendId == resendId)
+            ?? await proxy.WaitForCaptureAsync(item => item.ResendId == resendId, cancellationToken);
     }
 
     private static async Task<string> WriteBodyAsync(ProxyHarness proxy, string text, CancellationToken cancellationToken)

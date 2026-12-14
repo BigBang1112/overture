@@ -20,6 +20,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     private readonly List<RequestViewModel> _all = [];
     private readonly Dictionary<long, RequestViewModel> _byId = [];
     private readonly RequestCollection _visible = [];
+    private readonly HashSet<long> _bodyMatches = [];
     private readonly ILogger _logger;
     private long _bodyBytes;
     private long _dropped;
@@ -28,6 +29,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     private long _clearedThrough;
     private long? _awaitedResend;
     private CancellationTokenSource? _inspectorLoading;
+    private CancellationTokenSource? _bodySearch;
     private string? _listenFailure;
 
     public CaptureViewModel(InspectionViewModel inspection, CaptureCommands? commands = null, ILogger? logger = null)
@@ -130,6 +132,9 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         set => SetField(ref field, value);
     }
 
+    /// <summary>How long typing pauses before a body search starts reading files.</summary>
+    public static readonly TimeSpan BodySearchDelay = TimeSpan.FromMilliseconds(250);
+
     public string FilterText
     {
         get;
@@ -137,10 +142,47 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         {
             if (SetField(ref field, value ?? string.Empty))
             {
+                Notify(nameof(SearchHighlight));
                 Refilter();
             }
         }
     } = string.Empty;
+
+    /// <summary>The filter text the inspector marks, or null for a filter that only looks at processes.</summary>
+    public string? SearchHighlight =>
+        RequestViewModel.SearchesContent(FilterText) && !string.IsNullOrWhiteSpace(FilterText) ? FilterText : null;
+
+    /// <summary>
+    /// Whether the filter also matches header fields, at once, and bodies, which a background search reads from disk
+    /// and adds to the list as it finds them.
+    /// </summary>
+    public bool SearchesHeadersAndBodies
+    {
+        get;
+        set
+        {
+            if (SetField(ref field, value))
+            {
+                Refilter();
+            }
+        }
+    }
+
+    /// <summary>Whether a body search is reading files for the current filter.</summary>
+    public bool IsSearchingBodies
+    {
+        get;
+        private set
+        {
+            if (SetField(ref field, value))
+            {
+                Notify(nameof(SummaryText), nameof(EmptyText));
+            }
+        }
+    }
+
+    /// <summary>The body search for the current filter; completes when it has looked at every finished request.</summary>
+    public Task BodySearch { get; private set; } = Task.CompletedTask;
 
     public RequestViewModel? SelectedRequest
     {
@@ -180,6 +222,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     {
         (0, null) => "Captured requests will appear here.",
         (0, _) => "Set your client's HTTP proxy to the address above to start capturing.",
+        _ when IsSearchingBodies => "Searching bodies…",
         _ => "No requests match the filter."
     };
 
@@ -196,6 +239,11 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             if (_bodyBytes > 0)
             {
                 count += $" · {BodyFormatter.FormatSize(_bodyBytes)} of bodies";
+            }
+
+            if (IsSearchingBodies)
+            {
+                count += " · searching bodies…";
             }
 
             return _dropped == 0
@@ -270,7 +318,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             return false;
         }
 
-        if (!request.Matches(FilterText))
+        if (!IsVisible(request))
         {
             FilterText = string.Empty;
         }
@@ -293,6 +341,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         var cleared = _all.Select(request => request.Capture).ToArray();
         _all.Clear();
         _byId.Clear();
+        StopBodySearch();
         _visible.ReplaceAll([]);
         _bodyBytes = 0;
         _dropped = 0;
@@ -370,13 +419,14 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     {
         if (_byId.TryGetValue(capture.Id, out var existing))
         {
-            var wasVisible = existing.Matches(FilterText);
+            var wasVisible = IsVisible(existing);
+            var wasFinished = existing.Capture.State != CaptureState.InProgress;
             _bodyBytes -= existing.BodyBytes;
             existing.Update(capture);
             _bodyBytes += existing.BodyBytes;
 
             // Only this row joins or leaves the list, so the rest keep their place on screen.
-            var isVisible = existing.Matches(FilterText);
+            var isVisible = IsVisible(existing);
             if (isVisible && !wasVisible)
             {
                 _visible.Insert(PositionOf(_visible, existing), existing);
@@ -394,6 +444,11 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             {
                 ShowInspector(capture);
             }
+
+            if (!wasFinished)
+            {
+                SearchFinished(existing);
+            }
         }
         else
         {
@@ -401,10 +456,14 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             _all.Insert(PositionOf(_all, request), request);
             _byId.Add(capture.Id, request);
             _bodyBytes += request.BodyBytes;
-            if (request.Matches(FilterText))
+            if (IsVisible(request))
             {
                 _visible.Insert(PositionOf(_visible, request), request);
                 RequestAdded?.Invoke(this, request);
+            }
+            else
+            {
+                SearchFinished(request);
             }
         }
 
@@ -423,13 +482,107 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         return index;
     }
 
+    private bool IsVisible(RequestViewModel request)
+    {
+        return request.Matches(FilterText, SearchesHeadersAndBodies) || _bodyMatches.Contains(request.Capture.Id);
+    }
+
     private void Refilter()
     {
         var selected = SelectedRequest;
-        var filter = FilterText;
-        _visible.ReplaceAll(_all.Where(request => request.Matches(filter)));
-        SelectedRequest = selected is not null && selected.Matches(filter) ? selected : null;
+        StopBodySearch();
+        _visible.ReplaceAll(_all.Where(IsVisible));
+        SelectedRequest = selected is not null && IsVisible(selected) ? selected : null;
         NotifyCounts();
+        if (SearchesHeadersAndBodies && RequestViewModel.SearchesContent(FilterText))
+        {
+            _bodySearch = new CancellationTokenSource();
+            // Newest first: what the user is looking for is most often recent.
+            var candidates = _all
+                .Where(request => !IsVisible(request) && request.Capture.State != CaptureState.InProgress)
+                .Reverse()
+                .ToArray();
+            BodySearch = SearchBodiesAsync(candidates, FilterText, _bodySearch.Token);
+            BodySearch.Forget(_logger);
+        }
+    }
+
+    private void StopBodySearch()
+    {
+        _bodySearch?.Cancel();
+        _bodySearch?.Dispose();
+        _bodySearch = null;
+        _bodyMatches.Clear();
+        IsSearchingBodies = false;
+        BodySearch = Task.CompletedTask;
+    }
+
+    /// <summary>Searches the bodies of requests the filter doesn't match otherwise, and lists those that match.</summary>
+    private async Task SearchBodiesAsync(RequestViewModel[] candidates, string filter, CancellationToken cancellationToken)
+    {
+        if (candidates.Length == 0)
+        {
+            return;
+        }
+
+        IsSearchingBodies = true;
+        try
+        {
+            await Task.Delay(BodySearchDelay, cancellationToken);
+            foreach (var request in candidates)
+            {
+                await SearchAsync(request, filter, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            // A canceled search was replaced, and the next one says whether it is searching.
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                IsSearchingBodies = false;
+            }
+        }
+    }
+
+    /// <summary>Searches a request that just finished, while the filter searches bodies and doesn't match it otherwise.</summary>
+    private void SearchFinished(RequestViewModel request)
+    {
+        if (_bodySearch is { } search && request.Capture.State != CaptureState.InProgress && !IsVisible(request))
+        {
+            SearchOneAsync(request, FilterText, search.Token).Forget(_logger);
+        }
+    }
+
+    private async Task SearchOneAsync(RequestViewModel request, string filter, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SearchAsync(request, filter, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task SearchAsync(RequestViewModel request, string filter, CancellationToken cancellationToken)
+    {
+        var capture = request.Capture;
+        var found = await Task.Run(() => Capture.BodySearch.ContainsAsync(capture, filter, cancellationToken), cancellationToken);
+        if (!found || cancellationToken.IsCancellationRequested ||
+            !_byId.TryGetValue(capture.Id, out var listed) || !ReferenceEquals(listed, request))
+        {
+            return;
+        }
+
+        _bodyMatches.Add(capture.Id);
+        if (!_visible.Contains(request))
+        {
+            _visible.Insert(PositionOf(_visible, request), request);
+            NotifyCounts();
+        }
     }
 
     /// <summary>Shows a snapshot in the inspector and loads its bodies from disk in the background.</summary>

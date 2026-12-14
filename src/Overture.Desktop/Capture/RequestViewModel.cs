@@ -77,7 +77,14 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 
-    public bool Matches(string filter)
+    /// <summary>Whether a filter can match text in headers and bodies: any but an empty one or a process filter.</summary>
+    public static bool SearchesContent(string filter)
+    {
+        return filter.Length > 0 && !filter.StartsWith(ProcessFilterPrefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <param name="withHeaders">Whether header fields count too, as "Name: value".</param>
+    public bool Matches(string filter, bool withHeaders = false)
     {
         if (filter.StartsWith(ProcessFilterPrefix, StringComparison.OrdinalIgnoreCase))
         {
@@ -90,7 +97,22 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
             Url.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
             StatusText.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
             MatchesProcess(filter.AsSpan()) ||
-            Capture.Failure?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true;
+            Capture.Failure?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true ||
+            (withHeaders && (MatchesHeaders(Capture.RequestHeaders, filter) || MatchesHeaders(Capture.ResponseHeaders, filter)));
+    }
+
+    private static bool MatchesHeaders(IReadOnlyList<CapturedHeader> headers, string filter)
+    {
+        foreach (var header in headers)
+        {
+            if (header.Value.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                $"{header.Name}: {header.Value}".Contains(filter, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool MatchesProcess(ReadOnlySpan<char> filter)

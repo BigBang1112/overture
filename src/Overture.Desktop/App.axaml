@@ -55,6 +55,7 @@
           <!-- Script problems: 4.5:1 or more on surfaces, the editor and selected rows. -->
           <SolidColorBrush x:Key="RulesError" Color="#A8201A" />
           <SolidColorBrush x:Key="CaptureError" Color="#A8201A" />
+          <SolidColorBrush x:Key="SearchMatch" Color="#FFE27A" />
           <SolidColorBrush x:Key="RulesWarning" Color="#8A5300" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
@@ -115,6 +116,7 @@
           <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="#333333" />
           <SolidColorBrush x:Key="RulesError" Color="#FFA39C" />
           <SolidColorBrush x:Key="CaptureError" Color="#FFA39C" />
+          <SolidColorBrush x:Key="SearchMatch" Color="#7A5F00" />
           <SolidColorBrush x:Key="RulesWarning" Color="#FFC94D" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>

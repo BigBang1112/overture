@@ -7,6 +7,7 @@ using Avalonia.Styling;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
+using AvaloniaEdit.Rendering;
 using AvaloniaEdit.Search;
 using AvaloniaEdit.TextMate;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -37,8 +38,11 @@ internal sealed class PayloadEditor : TextEditor
     private static IRawTheme? s_darkTheme;
     private static IRawTheme? s_lightTheme;
 
+    private readonly SearchMatchRenderer _matches;
     private DisplayText _display = DisplayText.Create(string.Empty);
     private TextMate.Installation? _highlighting;
+    private int _matchColumn;
+    private bool _scrollPending;
 
     static PayloadEditor()
     {
@@ -56,6 +60,8 @@ internal sealed class PayloadEditor : TextEditor
         Options.EnableEmailHyperlinks = false;
         Options.HighlightCurrentLine = false;
         SearchPanel.Install(this);
+        _matches = new SearchMatchRenderer(() => SearchHighlight.MatchBrush(this));
+        TextArea.TextView.BackgroundRenderers.Add(_matches);
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
         SizeChanged += (_, _) => TokenizeVisibleLines();
     }
@@ -92,6 +98,17 @@ internal sealed class PayloadEditor : TextEditor
         }
     }
 
+    /// <summary>The line the first match of the search term is on, or 0 when there is none; for tests.</summary>
+    internal int FirstMatchLine { get; private set; }
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == SearchHighlight.TermProperty)
+        {
+            MarkMatches();
+        }
+    }
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
@@ -112,6 +129,46 @@ internal sealed class PayloadEditor : TextEditor
         ScrollToHome();
         Highlight();
         TokenizeOnceLaidOut();
+        MarkMatches();
+    }
+
+    /// <summary>Marks the search term and scrolls to its first occurrence, which may be far down a long body.</summary>
+    private void MarkMatches()
+    {
+        var term = SearchHighlight.GetTerm(this);
+        _matches.Term = term;
+        TextArea.TextView.InvalidateLayer(KnownLayer.Background);
+        var index = string.IsNullOrEmpty(term) ? -1 : _display.Text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+        {
+            FirstMatchLine = 0;
+            return;
+        }
+
+        var line = Document.GetLineByOffset(index);
+        FirstMatchLine = line.LineNumber;
+        _matchColumn = index - line.Offset + 1;
+        var textView = TextArea.TextView;
+        if (textView.VisualLinesValid)
+        {
+            ScrollTo(FirstMatchLine, _matchColumn);
+        }
+        else if (!_scrollPending)
+        {
+            // A new document has no layout yet to scroll within.
+            _scrollPending = true;
+            textView.VisualLinesChanged += ScrollToMatchOnceLaidOut;
+        }
+    }
+
+    private void ScrollToMatchOnceLaidOut(object? sender, EventArgs e)
+    {
+        TextArea.TextView.VisualLinesChanged -= ScrollToMatchOnceLaidOut;
+        _scrollPending = false;
+        if (FirstMatchLine > 0)
+        {
+            ScrollTo(FirstMatchLine, _matchColumn);
+        }
     }
 
     /// <summary>

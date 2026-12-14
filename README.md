@@ -6,7 +6,7 @@ Overture is an HTTP debugging proxy for Windows, macOS, and Linux, built with .N
 
 1. Open Overture. To try it without configuring a client, click **Test capture** under **Settings → Diagnostics**, then return to **Capture**.
 2. Set your client’s HTTP proxy to `127.0.0.1:8866`. If you change the port in **Settings**, use that port in your client too.
-3. Select a request in **Capture** to inspect it. Use **Copy** to get the raw request or response, a cURL command, or a redacted summary. Use **Resend** to edit the request and send it again through the proxy.
+3. Select a request in **Capture** to inspect it. Check **Search headers and bodies** to find text such as a token anywhere in the captured traffic. The inspector marks the filter text where it appears. Use **Copy** to get the raw request or response, a cURL command, or a redacted summary. Use **Resend** to edit the request and send it again through the proxy.
 
 HTTPS traffic is tunneled by default. To see the requests inside, open **Settings**, go to **HTTPS inspection**, and follow the certificate trust instructions for your client. You can exclude hosts to keep their traffic tunneled.
 

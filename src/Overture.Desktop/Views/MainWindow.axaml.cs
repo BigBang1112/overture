@@ -95,6 +95,15 @@ public sealed partial class MainWindow : Window
             Updates = _updates = new UpdatesViewModel(_settings, updates, RestartToUpdate, _logger)
         };
         _rules = new RulesViewModel(_settings, new RulesStore(_logger), _logger);
+        _captures.SearchesHeadersAndBodies = _settings.Current.SearchHeadersAndBodies;
+        _captures.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CaptureViewModel.SearchesHeadersAndBodies))
+            {
+                var search = _captures.SearchesHeadersAndBodies;
+                _settings.Update(settings => settings with { SearchHeadersAndBodies = search });
+            }
+        };
         var agents = new AgentService(
             _captures,
             _settings,

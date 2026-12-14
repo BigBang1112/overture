@@ -19,14 +19,14 @@
             <ColumnDefinition Width="Auto" MaxWidth="180" SharedSizeGroup="HeaderName" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
-          <SelectableTextBlock Classes="header-name" Text="{Binding Name}" />
-          <SelectableTextBlock Classes="header-value" Text="{Binding Value}" />
+          <SelectableTextBlock Classes="header-name" inspector:SearchHighlight.Text="{Binding Name}" />
+          <SelectableTextBlock Classes="header-value" inspector:SearchHighlight.Text="{Binding Value}" />
         </Grid>
       </Border>
     </DataTemplate>
   </UserControl.Resources>
 
-  <Border Classes="workspace-panel" ClipToBounds="True">
+  <Border Classes="workspace-panel" ClipToBounds="True" inspector:SearchHighlight.Term="{Binding SearchHighlight}">
     <Grid RowDefinitions="Auto,*">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="12,11,12,8">
         <TextBlock Classes="pane-title" Text="Inspector" VerticalAlignment="Center" />
@@ -89,7 +89,8 @@
                           <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Classes="muted" Text="{Binding Label}" TextWrapping="Wrap" />
-                        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                        <SelectableTextBlock Grid.Column="1" inspector:SearchHighlight.Text="{Binding Value}"
+                                             TextWrapping="Wrap" />
                       </Grid>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>

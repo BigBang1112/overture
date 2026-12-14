@@ -37,6 +37,9 @@ internal sealed record DesktopSettings
     /// <summary>Whether agents may read the rules script and propose changes, which the user reviews before they run.</summary>
     public bool AgentRules { get; init; }
 
+    /// <summary>Whether the request filter also searches headers and bodies.</summary>
+    public bool SearchHeadersAndBodies { get; init; }
+
     /// <summary>Whether an installed copy looks for new releases by itself.</summary>
     public bool CheckForUpdates { get; init; } = true;
 }
