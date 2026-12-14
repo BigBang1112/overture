@@ -116,8 +116,17 @@ public sealed class HttpCaptureTests
             await WaitUntilAsync(() => inspector.Loading.IsCompleted, cancellationToken);
             await Assert.That(inspector.ResponseHeaders.Any(header => header is { Name: "X-Origin", Value: "loopback" })).IsTrue();
 
-            // Right-clicking a header copies it, or just its value.
+            // The Query tab lists the URL's parameters, decoded.
             var tabs = DesktopTests.Find<TabControl>(window, "Inspector");
+            var queryTab = DesktopTests.Find<TabItem>(window, "InspectorQueryTab");
+            await Assert.That(queryTab.IsVisible).IsTrue();
+            tabs.SelectedItem = queryTab;
+            window.UpdateLayout();
+            var queryList = DesktopTests.Find<ItemsControl>(window, "QueryParameterList");
+            await Assert.That(queryList.ItemCount).IsEqualTo(1);
+            await Assert.That(inspector.QueryParameters.Single()).IsEqualTo(new QueryParameter("source", "test/client"));
+
+            // Right-clicking a header copies it, or just its value.
             tabs.SelectedItem = DesktopTests.Find<TabItem>(window, "InspectorHeadersTab");
             window.UpdateLayout();
             var headerList = DesktopTests.Find<ItemsControl>(window, "ResponseHeaderList");
@@ -197,6 +206,9 @@ public sealed class HttpCaptureTests
             list.SelectedItem = selected;
             await WaitUntilAsync(() => captures.InspectorReady.IsCompleted, cancellationToken);
             var inspectorTabs = DesktopTests.Find<TabControl>(window, "Inspector");
+
+            // A URL without a query string has no Query tab.
+            await Assert.That(DesktopTests.Find<TabItem>(inspectorTabs, "InspectorQueryTab").IsVisible).IsFalse();
             var bodyTab = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorBodyTab");
             inspectorTabs.SelectedItem = bodyTab;
             window.UpdateLayout();

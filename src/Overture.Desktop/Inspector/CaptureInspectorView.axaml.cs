@@ -41,13 +41,38 @@ public sealed partial class CaptureInspectorView : UserControl
         CopyHeader(sender, header => header.Value);
     }
 
+    private void OnCopyQueryParameter(object? sender, RoutedEventArgs e)
+    {
+        CopyQueryParameter(sender, parameter => $"{parameter.Name}={parameter.Value}");
+    }
+
+    private void OnCopyQueryValue(object? sender, RoutedEventArgs e)
+    {
+        CopyQueryParameter(sender, parameter => parameter.Value);
+    }
+
     private void CopyHeader(object? sender, Func<CapturedHeader, string> text)
     {
-        if ((sender as MenuItem)?.DataContext is CapturedHeader header &&
-            TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        if ((sender as MenuItem)?.DataContext is CapturedHeader header)
+        {
+            Copy(text(header));
+        }
+    }
+
+    private void CopyQueryParameter(object? sender, Func<QueryParameter, string> text)
+    {
+        if ((sender as MenuItem)?.DataContext is QueryParameter parameter)
+        {
+            Copy(text(parameter));
+        }
+    }
+
+    private void Copy(string text)
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
         {
             var logger = (Application.Current as App)?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
-            clipboard.SetTextAsync(text(header)).Forget(logger);
+            clipboard.SetTextAsync(text).Forget(logger);
         }
     }
 
@@ -98,6 +123,7 @@ public sealed partial class CaptureInspectorView : UserControl
         var tab = _chosenTab ?? InspectorOverviewTab;
         InspectorBodyTab.IsVisible = inspector.HasBodyTabs;
         InspectorHexTab.IsVisible = inspector.HasBodyTabs;
+        InspectorQueryTab.IsVisible = inspector.HasQueryParameters;
         InspectorRawTab.IsVisible = !inspector.IsTunnel;
         InspectorRulesTab.IsVisible = !inspector.IsTunnel;
         if (!tab.IsVisible)

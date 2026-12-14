@@ -154,7 +154,7 @@ internal sealed class HarFile(
             {
                 foreach (var cookie in header.Value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 {
-                    WritePair(writer, cookie, unescape: false);
+                    WriteCookie(writer, cookie);
                 }
             }
         }
@@ -162,9 +162,12 @@ internal sealed class HarFile(
         writer.WriteEndArray();
         WriteHeaders(writer, redacted.RequestHeaders);
         writer.WriteStartArray("queryString");
-        foreach (var pair in Query(redacted.Url))
+        foreach (var parameter in QueryParameter.Parse(redacted.Url))
         {
-            WritePair(writer, pair, unescape: true);
+            writer.WriteStartObject();
+            writer.WriteString("name", parameter.Name);
+            writer.WriteString("value", parameter.Value);
+            writer.WriteEndObject();
         }
 
         writer.WriteEndArray();
@@ -239,15 +242,12 @@ internal sealed class HarFile(
         writer.WriteEndArray();
     }
 
-    /// <summary>Writes a <c>name=value</c> pair, from a cookie or a query string, as a HAR name and value.</summary>
-    private static void WritePair(Utf8JsonWriter writer, string pair, bool unescape)
+    private static void WriteCookie(Utf8JsonWriter writer, string cookie)
     {
-        var equals = pair.IndexOf('=', StringComparison.Ordinal);
-        var name = equals < 0 ? pair : pair[..equals];
-        var value = equals < 0 ? string.Empty : pair[(equals + 1)..];
+        var equals = cookie.IndexOf('=', StringComparison.Ordinal);
         writer.WriteStartObject();
-        writer.WriteString("name", unescape ? Unescape(name) : name.Trim());
-        writer.WriteString("value", unescape ? Unescape(value) : value.Trim());
+        writer.WriteString("name", equals < 0 ? cookie : cookie[..equals].Trim());
+        writer.WriteString("value", equals < 0 ? string.Empty : cookie[(equals + 1)..].Trim());
         writer.WriteEndObject();
     }
 
@@ -282,24 +282,6 @@ internal sealed class HarFile(
         }
 
         writer.WriteEndObject();
-    }
-
-    private static string[] Query(string url)
-    {
-        var start = url.IndexOf('?', StringComparison.Ordinal);
-        if (start < 0)
-        {
-            return [];
-        }
-
-        var end = url.IndexOf('#', start);
-        var query = end < 0 ? url[(start + 1)..] : url[(start + 1)..end];
-        return query.Split('&', StringSplitOptions.RemoveEmptyEntries);
-    }
-
-    private static string Unescape(string text)
-    {
-        return Uri.UnescapeDataString(text.Replace('+', ' '));
     }
 
     private static string? BodyComment(RedactedBody body)

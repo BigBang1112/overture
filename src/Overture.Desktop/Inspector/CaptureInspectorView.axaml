@@ -24,6 +24,24 @@
         </Grid>
       </Border>
     </DataTemplate>
+    <DataTemplate x:Key="QueryParameterTemplate" x:DataType="inspector:QueryParameter">
+      <Border Classes="header-row">
+        <Border.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Copy parameter" Click="OnCopyQueryParameter" />
+            <MenuItem Header="Copy value" Click="OnCopyQueryValue" />
+          </ContextMenu>
+        </Border.ContextMenu>
+        <Grid ColumnSpacing="16" RowDefinitions="Auto,Auto">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" MaxWidth="180" SharedSizeGroup="QueryName" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <SelectableTextBlock Classes="header-name" inspector:SearchHighlight.Text="{Binding Name}" />
+          <SelectableTextBlock Classes="header-value" inspector:SearchHighlight.Text="{Binding Value}" />
+        </Grid>
+      </Border>
+    </DataTemplate>
   </UserControl.Resources>
 
   <Border Classes="workspace-panel" ClipToBounds="True" inspector:SearchHighlight.Term="{Binding SearchHighlight}">
@@ -115,6 +133,20 @@
                   <TextBlock Classes="muted" Text="No response headers." IsVisible="{Binding !HasResponseHeaders}" />
                   <ItemsControl x:Name="ResponseHeaderList" Classes="header-table" ItemsSource="{Binding ResponseHeaders}"
                                 ItemTemplate="{StaticResource HeaderTemplate}" />
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="InspectorQueryTab" Header="Query"
+                     ToolTip.Tip="The URL's query parameters, decoded.">
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Grid.IsSharedSizeScope="True" Margin="0,0,14,0"
+                            Container.Name="HeaderTable" Container.Sizing="Width">
+                  <StackPanel Classes="header-section" Orientation="Horizontal" Spacing="8">
+                    <TextBlock Classes="section-title" Text="Query parameters" />
+                    <TextBlock Classes="muted" Text="{Binding QueryParameters.Count}" />
+                  </StackPanel>
+                  <ItemsControl x:Name="QueryParameterList" Classes="header-table" ItemsSource="{Binding QueryParameters}"
+                                ItemTemplate="{StaticResource QueryParameterTemplate}" />
                 </StackPanel>
               </ScrollViewer>
             </TabItem>

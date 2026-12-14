@@ -34,6 +34,7 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         Title = $"{capture.Method} {capture.Url}";
         RequestHeaders = capture.RequestHeaders;
         ResponseHeaders = capture.ResponseHeaders;
+        QueryParameters = capture.Kind == CaptureKind.Http ? QueryParameter.Parse(capture.Url) : [];
         RequestHex = new HexBodyPreview(capture.RequestBody);
         ResponseHex = new HexBodyPreview(capture.ResponseBody);
         RuleTraces = BuildRuleTraces(capture);
@@ -79,6 +80,11 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     public bool HasRequestHeaders => RequestHeaders.Count > 0;
 
     public bool HasResponseHeaders => ResponseHeaders.Count > 0;
+
+    /// <summary>The URL's query parameters, decoded; the Query tab shows only when there are some.</summary>
+    public IReadOnlyList<QueryParameter> QueryParameters { get; }
+
+    public bool HasQueryParameters => QueryParameters.Count > 0;
 
     public string RequestRaw { get; private set; } = string.Empty;
 
