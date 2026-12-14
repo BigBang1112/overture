@@ -3,7 +3,9 @@ using System.Text;
 using Overture.Contracts.Agents;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Capture;
+using Overture.Contracts.Rules;
 using Overture.Desktop.Inspector;
+using Overture.Desktop.Rules;
 using Overture.Desktop.Settings;
 using Overture.Desktop.Sharing;
 
@@ -18,13 +20,20 @@ internal sealed class AgentService(
     SettingsStore settings,
     Func<Redactor> createRedactor,
     AgentActions actions,
-    AgentActivityLog activity)
+    AgentActivityLog activity,
+    RulesViewModel rules)
 {
     private const string AccessOffMessage =
         "Overture doesn't let agents see captures. The user can choose which captures agents see in Overture, under Settings → Agents.";
 
     private const string ControlOffMessage =
         "Overture doesn't let agents control it. The user can allow it in Overture, under Settings → Agents.";
+
+    private const string RulesOffMessage =
+        "Overture doesn't let agents work with rules. The user can allow it in Overture, under Settings → Agents.";
+
+    /// <summary>The most compiler messages a rejected proposal lists.</summary>
+    private const int MaxListedProblems = 20;
 
     /// <summary>How long a recording change may take to reach the proxy and come back.</summary>
     private static readonly TimeSpan RecordingTimeout = TimeSpan.FromSeconds(5);
@@ -42,6 +51,8 @@ internal sealed class AgentService(
             WaitForCaptureRequest wait => await WaitAsync(wait, cancellationToken),
             SetRecordingRequest recording => await SetRecordingAsync(recording.IsRecording, cancellationToken),
             ShowCaptureRequest show => Show(show.Id),
+            GetRulesRequest => GetRules(),
+            ProposeRulesRequest propose => await ProposeRulesAsync(propose, cancellationToken),
             _ => new AgentError(AgentErrorCode.InvalidRequest, "Overture doesn't know this request.")
         };
         activity.Add(Describe(request, reply));
@@ -59,6 +70,8 @@ internal sealed class AgentService(
             SetRecordingRequest { IsRecording: true } => "Resumed recording",
             SetRecordingRequest => "Paused recording",
             ShowCaptureRequest show => $"Selected request {show.Id}",
+            GetRulesRequest => "Read the rules",
+            ProposeRulesRequest => "Proposed a rules change",
             _ => "Sent an unknown request"
         };
         return reply switch
@@ -74,6 +87,8 @@ internal sealed class AgentService(
                 AgentErrorCode.Cleared => "cleared",
                 AgentErrorCode.NotFound => "no such request",
                 AgentErrorCode.ProxyNotRunning => "the proxy isn't running",
+                AgentErrorCode.RulesOff => "rules access is off",
+                AgentErrorCode.InvalidScript => "the script doesn't compile",
                 _ => "invalid request"
             }}",
             _ => action
@@ -158,8 +173,81 @@ internal sealed class AgentService(
             HttpsInspection = captures.Inspection.IsEnabled,
             Access = current.AgentAccess,
             DetailForAll = current.AgentAccess == AgentAccess.All ? current.AgentDetail : null,
-            AgentControl = current.AgentControl
+            AgentControl = current.AgentControl,
+            AgentRules = current.AgentRules
         };
+    }
+
+    private AgentReply GetRules()
+    {
+        if (!settings.Current.AgentRules)
+        {
+            return new AgentError(AgentErrorCode.RulesOff, RulesOffMessage);
+        }
+
+        return new AgentRules
+        {
+            Script = rules.SavedText,
+            RunRules = rules.IsEnabled,
+            Status = rules.StatusText,
+            Problems = rules.IsEnabled ? rules.ProxyDiagnostics : [],
+            HasUnsavedEdits = rules.IsDirty,
+            LastProposal = rules.LastProposalState,
+            ApiReference = RulesApiReference.Text
+        };
+    }
+
+    /// <summary>
+    /// Checks that a proposed script compiles and offers it to the user in the Rules tab. Nothing runs until the user
+    /// applies it.
+    /// </summary>
+    private async Task<AgentReply> ProposeRulesAsync(ProposeRulesRequest request, CancellationToken cancellationToken)
+    {
+        if (!settings.Current.AgentRules)
+        {
+            return new AgentError(AgentErrorCode.RulesOff, RulesOffMessage);
+        }
+
+        var summary = request.Summary.Trim();
+        if (request.Script.Length > ProposeRulesRequest.MaxScriptLength)
+        {
+            return new AgentError(AgentErrorCode.InvalidRequest,
+                $"The script is longer than {ProposeRulesRequest.MaxScriptLength / 1024} KB.");
+        }
+
+        if (summary.Length is 0 or > ProposeRulesRequest.MaxSummaryLength)
+        {
+            return new AgentError(AgentErrorCode.InvalidRequest,
+                $"Describe the change for the user in 1 to {ProposeRulesRequest.MaxSummaryLength} characters.");
+        }
+
+        if (string.Equals(request.Script, rules.SavedText, StringComparison.Ordinal))
+        {
+            return new AgentError(AgentErrorCode.InvalidRequest, "The script is the same as the saved one.");
+        }
+
+        var script = request.Script;
+        var problems = await Task.Run(() => ScriptAnalyzer.Diagnose(script, cancellationToken), cancellationToken);
+        var errors = problems.Where(problem => problem.IsError).ToList();
+        if (errors.Count > 0)
+        {
+            return new AgentError(AgentErrorCode.InvalidScript,
+                "The script doesn't compile, so it wasn't offered to the user:\n" + Describe(errors));
+        }
+
+        rules.Propose(new RulesProposal(script, summary));
+        actions.ProposalReceived?.Invoke();
+        var warnings = problems.Count == 0 ? string.Empty : "\nCompiler warnings:\n" + Describe(problems);
+        return new AgentDone(
+            "The script compiles, and Overture shows it to the user in the Rules tab with a diff. It runs only once " +
+            "the user applies it, and Run rules is on. Call get_rules later to see whether the user applied it." + warnings);
+    }
+
+    private static string Describe(IReadOnlyList<ScriptProblem> problems)
+    {
+        var lines = problems.Take(MaxListedProblems).Select(problem => $"{problem.Location}: {problem.Id} {problem.Message}");
+        var more = problems.Count > MaxListedProblems ? $"\n…and {problems.Count - MaxListedProblems} more." : string.Empty;
+        return string.Join('\n', lines) + more;
     }
 
     private AgentReply List(ListCapturesRequest request)
@@ -314,9 +402,24 @@ internal sealed class AgentService(
             ResponseHeaders = withHeaders ? redacted.ResponseHeaders : null,
             RequestBody = withBodies ? Body(capture.RequestBody, requestBody, redacted.RequestBody) : null,
             ResponseBody = withBodies ? Body(capture.ResponseBody, responseBody, redacted.ResponseBody) : null,
+            RequestRule = withHeaders ? RuleRun(capture.RequestRule, "Request rule", redacted.Report) : null,
+            ResponseRule = withHeaders ? RuleRun(capture.ResponseRule, "Response rule", redacted.Report) : null,
             Redacted = redacted.Report.Lines()
         };
         return new CaptureDetails(details, CaptureText.Summary(shared, redacted));
+    }
+
+    /// <summary>What a rule did, with the names of the headers it changed but not their values.</summary>
+    private static AgentRuleRun? RuleRun(CapturedRuleRun? run, string place, RedactionReport report)
+    {
+        return run is null
+            ? null
+            : new AgentRuleRun(
+                run.ScriptVersion,
+                run.Outcome,
+                [.. run.Edits.Select(edit => edit.Name).Distinct(StringComparer.OrdinalIgnoreCase)],
+                run.ReplacedBodyLength,
+                run.Error is { } error ? SecretValues.Redact(error, place, report) : null);
     }
 
     private static AgentBody? Body(CapturedBody? body, DecodedBody decoded, RedactedBody redacted)

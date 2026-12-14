@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Overture.Contracts.Agents;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
 using Overture.Contracts.Rules;
@@ -168,6 +169,50 @@ public sealed class RulesViewModelTests
         }
 
         await Assert.That(rules.ProblemsTitle).IsEqualTo("1 error");
+    }
+
+    [Test]
+    public async Task ApplyProposalAsync_PendingProposal_ShowsSavesAndLoadsIt()
+    {
+        // Arrange
+        var (rules, _, store) = Create("// saved", enabled: true);
+        rules.Connect(SendAsync, CancellationToken.None);
+        rules.EditedText = "// unsaved";
+        var replaced = 0;
+        rules.TextReplaced += (_, _) => replaced++;
+        rules.Propose(new RulesProposal("// proposed", "Proposes."));
+
+        // Act
+        var applied = await rules.ApplyProposalAsync();
+
+        // Assert
+        await Assert.That(applied).IsTrue();
+        await Assert.That(replaced).IsEqualTo(1);
+        await Assert.That(rules.EditedText).IsEqualTo("// proposed");
+        await Assert.That(store.Load()).IsEqualTo("// proposed");
+        await Assert.That(_sent[^1]).IsEqualTo(new ConfigureRules("// proposed"));
+        await Assert.That(rules.HasProposal).IsFalse();
+        await Assert.That(rules.LastProposalState).IsEqualTo(RulesProposalState.Applied);
+    }
+
+    [Test]
+    public async Task DiscardProposal_PendingProposal_LeavesTheScriptAlone()
+    {
+        // Arrange
+        var (rules, _, store) = Create("// saved", enabled: true);
+        rules.Connect(SendAsync, CancellationToken.None);
+        var sent = _sent.Count;
+        rules.Propose(new RulesProposal("// proposed", "Proposes."));
+
+        // Act
+        rules.DiscardProposal();
+
+        // Assert
+        await Assert.That(rules.HasProposal).IsFalse();
+        await Assert.That(rules.LastProposalState).IsEqualTo(RulesProposalState.Discarded);
+        await Assert.That(rules.EditedText).IsEqualTo("// saved");
+        await Assert.That(store.Load()).IsEqualTo("// saved");
+        await Assert.That(_sent.Count).IsEqualTo(sent);
     }
 
     private (RulesViewModel Rules, SettingsStore Settings, RulesStore Store) Create(string saved, bool enabled)

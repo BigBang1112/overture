@@ -11,7 +11,9 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Overture.Contracts;
 using Overture.Contracts.Captures;
+using AvaloniaEdit;
 using Overture.Desktop.Capture;
+using Overture.Desktop.Rules;
 using Overture.Desktop.Sharing;
 using Overture.Desktop.Views;
 using Overture.Tests.Support;
@@ -39,12 +41,14 @@ public sealed class AgentMcpTests
 
         await using var client = await StartHelperAsync(timeout.Token);
 
-        // Four tools only read, and without the app the helper says so instead of failing.
+        // Five tools only read, and without the app the helper says so instead of failing.
         var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
-        await Assert.That(tools.Select(tool => tool.Name))
-            .IsEquivalentTo(["get_capture_status", "list_captures", "get_capture", "wait_for_capture", "set_recording", "show_capture"]);
+        await Assert.That(tools.Select(tool => tool.Name)).IsEquivalentTo([
+            "get_capture_status", "list_captures", "get_capture", "wait_for_capture", "set_recording", "show_capture",
+            "get_rules", "propose_rules"
+        ]);
         await Assert.That(tools.Where(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint == true).Select(tool => tool.Name))
-            .IsEquivalentTo(["get_capture_status", "list_captures", "get_capture", "wait_for_capture"]);
+            .IsEquivalentTo(["get_capture_status", "list_captures", "get_capture", "wait_for_capture", "get_rules"]);
         var offline = await client.CallToolAsync("get_capture_status", cancellationToken: timeout.Token);
         await Assert.That(offline.IsError).IsTrue();
         await Assert.That(Text(offline)).Contains("isn't running");
@@ -82,6 +86,126 @@ public sealed class AgentMcpTests
         {
             await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
         }
+    }
+
+    [Test]
+    public async Task AgentProposesRulesThatRunOnlyOnceTheUserAppliesThem(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(120));
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        DesktopTests.UseFreshSettings();
+        await File.WriteAllTextAsync(
+            Path.Combine(OvertureDirectories.Data, "settings.json"),
+            JsonSerializer.Serialize(new
+            {
+                proxyPort = DesktopTests.FreePort(),
+                agentAccess = "All",
+                agentDetail = "Headers",
+                agentRules = true,
+                rulesEnabled = true
+            }),
+            timeout.Token);
+        await using var client = await StartHelperAsync(timeout.Token);
+
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        try
+        {
+            await session.Dispatch(() => VerifyRulesAsync(client, origin, timeout.Token), timeout.Token);
+        }
+        finally
+        {
+            await Task.Run(session.Dispose, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<bool> VerifyRulesAsync(McpClient client, LoopbackOrigin origin, CancellationToken cancellationToken)
+    {
+        const string script = """
+            void OnRequest(Request request)
+            {
+                if (request.Url.AbsolutePath == "/header")
+                {
+                    request.Headers["X-Name"] = "from the agent";
+                }
+            }
+            """;
+        var window = new MainWindow(new FakeCertificateTrust());
+        var closed = new TaskCompletionSource();
+        window.Closed += (_, _) => closed.TrySetResult();
+        var captures = (CaptureViewModel)window.DataContext!;
+        var rules = window.Rules;
+        window.Show();
+        try
+        {
+            await WaitUntilAsync(() => rules.StatusText == "Running version 1", cancellationToken);
+            var read = await CallAsync(client, "get_rules", [], cancellationToken);
+            await Assert.That(Text(read)).Contains("Run rules: on").And.Contains("void OnResponse(Response response)");
+            await Assert.That(read.StructuredContent!.Value.GetProperty("apiReference").GetString()).Contains("Headers");
+
+            // A script that doesn't compile goes back to the agent, not to the user.
+            var broken = await CallAsync(client, "propose_rules", new Dictionary<string, object?>
+            {
+                ["script"] = "void OnRequest(Request request) { request.Nope(); }",
+                ["summary"] = "Broken."
+            }, cancellationToken);
+            await Assert.That(broken.IsError).IsTrue();
+            await Assert.That(Text(broken)).Contains("doesn't compile");
+            await Assert.That(rules.HasProposal).IsFalse();
+
+            var proposed = await CallAsync(client, "propose_rules", new Dictionary<string, object?>
+            {
+                ["script"] = script,
+                ["summary"] = "Sets X-Name on requests to /header."
+            }, cancellationToken);
+            await Assert.That(proposed.IsError).IsNotEqualTo(true);
+            await Assert.That(captures.Notice).Contains("Rules tab");
+
+            // Until the user applies it, the saved script keeps running.
+            await Assert.That(await EchoedNameAsync(captures, origin, cancellationToken)).IsEqualTo("original");
+
+            DesktopTests.Find<TabControl>(window, "WorkspaceTabs").SelectedItem = DesktopTests.Find<TabItem>(window, "RulesTab");
+            window.UpdateLayout();
+            await Assert.That(DesktopTests.Find<TextBlock>(window, "ProposalText").Text).Contains("Sets X-Name");
+            DesktopTests.Click(window, "ReviewProposalButton");
+            await WaitUntilAsync(() => window.OwnedWindows.OfType<RulesProposalDialog>().Any(), cancellationToken);
+            var dialog = window.OwnedWindows.OfType<RulesProposalDialog>().Single();
+            var diff = (IEnumerable<DiffLine>)DesktopTests.Find<ItemsControl>(dialog, "DiffList").ItemsSource!;
+            await Assert.That(diff.Any(line => line.Display == "+         request.Headers[\"X-Name\"] = \"from the agent\";")).IsTrue();
+            DesktopTests.Click(dialog, "ApplyProposalButton");
+
+            await WaitUntilAsync(() => rules.StatusText == "Running version 2", cancellationToken);
+            await Assert.That(DesktopTests.Find<TextEditor>(window, "ScriptEditor").Text).IsEqualTo(script);
+            await Assert.That(await EchoedNameAsync(captures, origin, cancellationToken)).IsEqualTo("from the agent");
+
+            var after = await CallAsync(client, "get_rules", [], cancellationToken);
+            await Assert.That(Text(after)).Contains("Your last proposal: applied by the user");
+            var traced = await CallAsync(client, "get_capture",
+                new Dictionary<string, object?> { ["id"] = captures.Requests[^1].Capture.Id }, cancellationToken);
+            await Assert.That(Text(traced)).Contains("Request rule: script version 2, Applied; headers changed: X-Name");
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        await closed.Task.WaitAsync(cancellationToken);
+        return true;
+    }
+
+    /// <summary>Sends a request with X-Name through the proxy and returns the value the origin received.</summary>
+    private static async Task<string> EchoedNameAsync(
+        CaptureViewModel captures, LoopbackOrigin origin, CancellationToken cancellationToken)
+    {
+        var before = captures.Requests.Count;
+        using var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) };
+        using var http = new HttpClient(handler, disposeHandler: false);
+        using var request = new HttpRequestMessage(HttpMethod.Get, origin.Http("/header"));
+        request.Headers.Add(LoopbackOrigin.EchoedHeader, "original");
+        using var response = await http.SendAsync(request, cancellationToken);
+        var echoed = await response.Content.ReadAsStringAsync(cancellationToken);
+        await WaitUntilAsync(() => captures.Requests.Count > before && captures.Requests[^1].Capture.State == CaptureState.Completed, cancellationToken);
+        return echoed;
     }
 
     private static async Task<bool> VerifySharingAsync(McpClient client, LoopbackOrigin origin, CancellationToken cancellationToken)

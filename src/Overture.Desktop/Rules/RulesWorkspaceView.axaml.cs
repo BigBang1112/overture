@@ -47,6 +47,8 @@ public sealed partial class RulesWorkspaceView : UserControl
         ScriptEditor.TextArea.TextEntered += OnTextEntered;
         ScriptEditor.TextArea.AddHandler(KeyDownEvent, OnEditorKeyDown, RoutingStrategies.Tunnel);
         ProblemList.SelectionChanged += (_, _) => GoToSelectedProblem();
+        ReviewProposalButton.Click += (_, _) => ReviewProposalAsync().Forget(_logger);
+        DiscardBannerProposalButton.Click += (_, _) => _rules?.DiscardProposal();
 
         // Save uses the platform's command key: Ctrl on Windows and Linux, Cmd on macOS.
         var commandKey = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
@@ -65,6 +67,7 @@ public sealed partial class RulesWorkspaceView : UserControl
         if (_rules is not null)
         {
             _rules.ProblemsChanged -= OnProblemsChanged;
+            _rules.TextReplaced -= OnTextReplaced;
         }
 
         _rules = DataContext as RulesViewModel;
@@ -81,6 +84,7 @@ public sealed partial class RulesWorkspaceView : UserControl
             }
 
             _rules.ProblemsChanged += OnProblemsChanged;
+            _rules.TextReplaced += OnTextReplaced;
             OnProblemsChanged(this, EventArgs.Empty);
             if (TopLevel.GetTopLevel(this) is not null)
             {
@@ -143,6 +147,51 @@ public sealed partial class RulesWorkspaceView : UserControl
         if (!_loadingText && _rules is not null)
         {
             _rules.EditedText = ScriptEditor.Text;
+        }
+    }
+
+    /// <summary>Shows text the app put in the script, as one edit the user can undo.</summary>
+    private void OnTextReplaced(object? sender, EventArgs e)
+    {
+        if (_rules is null || ScriptEditor.Text == _rules.EditedText)
+        {
+            return;
+        }
+
+        _loadingText = true;
+        try
+        {
+            ScriptEditor.Document.Replace(0, ScriptEditor.Document.TextLength, _rules.EditedText);
+        }
+        finally
+        {
+            _loadingText = false;
+        }
+    }
+
+    /// <summary>Shows an agent's proposed script as a diff and applies or discards it as the user chooses.</summary>
+    internal async Task ReviewProposalAsync()
+    {
+        if (_rules?.Proposal is not { } proposal || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return;
+        }
+
+        var dialog = new RulesProposalDialog(proposal, _rules.SavedText, _rules.IsDirty, _rules.IsEnabled);
+        var choice = await dialog.ShowDialog<bool?>(owner);
+        if (!ReferenceEquals(_rules.Proposal, proposal))
+        {
+            // A newer proposal arrived while the dialog was open; it gets its own review.
+            return;
+        }
+
+        if (choice == true)
+        {
+            await _rules.ApplyProposalAsync();
+        }
+        else if (choice == false)
+        {
+            _rules.DiscardProposal();
         }
     }
 

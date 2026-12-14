@@ -20,4 +20,7 @@ public sealed record AgentStatus : AgentReply
 
     /// <summary>Whether agents may pause and resume recording.</summary>
     public bool AgentControl { get; init; }
+
+    /// <summary>Whether agents may read the rules script and propose changes for the user to review.</summary>
+    public bool AgentRules { get; init; }
 }

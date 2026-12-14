@@ -1,0 +1,63 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:rules="using:Overture.Desktop.Rules"
+        x:Class="Overture.Desktop.Rules.RulesProposalDialog"
+        Title="Review rules change"
+        Icon="/Assets/Overture.ico"
+        Width="860" Height="680" MinWidth="480" MinHeight="360"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource CaptureSurface}"
+        Foreground="{DynamicResource CaptureText}">
+  <Window.Styles>
+    <Style Selector="TextBlock.diff-line">
+      <Setter Property="FontFamily" Value="{StaticResource CaptureEditorMonospace}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="6,1" />
+    </Style>
+    <Style Selector="TextBlock.diff-line.added">
+      <Setter Property="Background" Value="#3326A641" />
+    </Style>
+    <Style Selector="TextBlock.diff-line.removed">
+      <Setter Property="Background" Value="#33E5484D" />
+    </Style>
+    <Style Selector="TextBlock.diff-line.skipped">
+      <Setter Property="Foreground" Value="{DynamicResource CaptureMuted}" />
+    </Style>
+  </Window.Styles>
+  <Grid Margin="20,16,20,18" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" RowSpacing="8">
+    <TextBlock Classes="section-title" Text="An agent proposed a new rules script" TextWrapping="Wrap" />
+    <StackPanel Grid.Row="1" Spacing="2">
+      <TextBlock FontWeight="SemiBold" Text="The agent says" />
+      <SelectableTextBlock x:Name="SummaryText" TextWrapping="Wrap" />
+    </StackPanel>
+    <TextBlock Grid.Row="2" FontWeight="SemiBold" Text="Changes to the saved script" Margin="0,6,0,0" />
+    <Border Grid.Row="3" BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="1">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+        <ItemsControl x:Name="DiffList" AutomationProperties.Name="Changes to the rules script">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="rules:DiffLine">
+              <TextBlock Classes="diff-line" Text="{Binding Display}" Classes.added="{Binding IsAdded}"
+                         Classes.removed="{Binding IsRemoved}" Classes.skipped="{Binding IsSkipped}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Border>
+    <StackPanel Grid.Row="4" Spacing="4">
+      <TextBlock x:Name="UnsavedEditsNote" TextWrapping="Wrap" IsVisible="False"
+                 Foreground="{DynamicResource CaptureError}"
+                 Text="Applying replaces the edits in the Rules tab that you haven't saved." />
+      <TextBlock x:Name="RulesOffNote" Classes="muted" TextWrapping="Wrap" IsVisible="False"
+                 Text="Run rules is off, so applying saves the script without running it." />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Rules run with your permissions, and captured traffic can contain text written to mislead agents. Apply only a change you understand." />
+    </StackPanel>
+    <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+      <Button x:Name="ApplyProposalButton" Content="Apply" MinWidth="80" HorizontalContentAlignment="Center" />
+      <Button x:Name="DiscardProposalButton" Content="Discard" MinWidth="80" HorizontalContentAlignment="Center" />
+      <Button x:Name="DecideLaterButton" Content="Decide later" IsCancel="True" MinWidth="80"
+              HorizontalContentAlignment="Center" />
+    </StackPanel>
+  </Grid>
+</Window>

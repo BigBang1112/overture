@@ -36,6 +36,20 @@ internal sealed class AgentSettingsViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Whether agents may read the rules script and propose changes for the user to review.</summary>
+    public bool AgentRules
+    {
+        get => _store.Current.AgentRules;
+        set
+        {
+            if (value != AgentRules)
+            {
+                _store.Update(settings => settings with { AgentRules = value });
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AgentRules)));
+            }
+        }
+    }
+
     /// <summary>The latest agent requests, newest first.</summary>
     public ReadOnlyObservableCollection<AgentActivity> Activity { get; }
 

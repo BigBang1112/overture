@@ -29,6 +29,8 @@
                  Text="Agents always get the redacted version. Redaction covers known secret names and formats, not every secret." />
       <CheckBox x:Name="AgentControlBox" IsChecked="{Binding AgentControl}"
                 Content="Allow agents to pause and resume recording and to select requests they can see" />
+      <CheckBox x:Name="AgentRulesBox" IsChecked="{Binding AgentRules}"
+                Content="Allow agents to read the rules script and propose changes, which you review before they run" />
 
       <Border BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,4,0,0">
         <StackPanel Spacing="7">

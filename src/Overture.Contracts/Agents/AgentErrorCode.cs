@@ -30,5 +30,11 @@ public enum AgentErrorCode
     ProxyNotRunning,
 
     /// <summary>The request was malformed or out of range.</summary>
-    InvalidRequest
+    InvalidRequest,
+
+    /// <summary>The user hasn't let agents read or propose rules.</summary>
+    RulesOff,
+
+    /// <summary>A proposed rules script doesn't compile.</summary>
+    InvalidScript
 }

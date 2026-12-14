@@ -12,7 +12,7 @@ HTTPS traffic is tunneled by default. To see the requests inside, open **Setting
 
 The **Rules** tab lets you edit requests and responses with a C# `.csx` script. Only run scripts you trust. They run with your user permissions.
 
-To connect an MCP client, keep Overture running and copy the setup from **Settings** under **Agents**. Agents can see captures once you grant access. Overture redacts known secret fields. Review the preview before sharing a request.
+To connect an MCP client, keep Overture running and copy the setup from **Settings** under **Agents**. Agents can see captures once you grant access. Overture redacts known secret fields. Review the preview before sharing a request. If you allow it under **Agents**, agents can also read the rules script and propose changes. A proposal waits in the **Rules** tab until you review the diff and apply it.
 
 ## Build from source
 

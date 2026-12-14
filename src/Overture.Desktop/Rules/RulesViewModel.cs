@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Overture.Contracts.Agents;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
 using Overture.Contracts.Rules;
@@ -140,6 +141,72 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
 
     /// <summary>Raised after <see cref="Problems"/> changes, so the editor can redraw its underlines.</summary>
     public event EventHandler? ProblemsChanged;
+
+    /// <summary>Raised after the app, not the editor, replaces <see cref="EditedText"/>, so the editor shows it.</summary>
+    public event EventHandler? TextReplaced;
+
+    /// <summary>The script an agent proposed, until the user applies or discards it.</summary>
+    public RulesProposal? Proposal
+    {
+        get;
+        private set
+        {
+            if (SetField(ref field, value))
+            {
+                Changed(nameof(HasProposal));
+                Changed(nameof(ProposalText));
+            }
+        }
+    }
+
+    public bool HasProposal => Proposal is not null;
+
+    public string ProposalText => Proposal is { } proposal ? $"An agent proposed a change: {proposal.Summary}" : string.Empty;
+
+    /// <summary>What the user did with the latest proposal, or null when there was none.</summary>
+    public RulesProposalState? LastProposalState { get; private set; }
+
+    /// <summary>Compiler and load messages the proxy reported for the script it was last given.</summary>
+    public IReadOnlyList<ScriptDiagnostic> ProxyDiagnostics => _proxyState?.Diagnostics ?? [];
+
+    /// <summary>Shows an agent's script for the user to review, in place of any earlier proposal.</summary>
+    public void Propose(RulesProposal proposal)
+    {
+        Proposal = proposal;
+        LastProposalState = RulesProposalState.Pending;
+    }
+
+    /// <summary>Puts the proposed script in the editor and saves it, which loads it when rules are on.</summary>
+    /// <returns>Whether the script was saved.</returns>
+    public async Task<bool> ApplyProposalAsync()
+    {
+        if (Proposal is not { } proposal)
+        {
+            return false;
+        }
+
+        EditedText = proposal.Script;
+        TextReplaced?.Invoke(this, EventArgs.Empty);
+        await SaveAsync();
+        if (IsDirty)
+        {
+            // Saving failed, and the status says so; the proposal stays for another try.
+            return false;
+        }
+
+        Proposal = null;
+        LastProposalState = RulesProposalState.Applied;
+        return true;
+    }
+
+    public void DiscardProposal()
+    {
+        if (Proposal is not null)
+        {
+            Proposal = null;
+            LastProposalState = RulesProposalState.Discarded;
+        }
+    }
 
     /// <summary>Sends the body limit and, when rules are on, the saved script to a newly started proxy.</summary>
     public void Connect(Func<ProxyCommand, CancellationToken, Task> send, CancellationToken cancellationToken)

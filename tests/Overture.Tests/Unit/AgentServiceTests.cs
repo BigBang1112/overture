@@ -3,9 +3,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Agents;
 using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Events;
+using Overture.Contracts.Rules;
 using Overture.Desktop.Agents;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
+using Overture.Desktop.Rules;
 using Overture.Desktop.Settings;
 using Overture.Desktop.Sharing;
 using Overture.Tests.Support;
@@ -303,6 +305,101 @@ public sealed class AgentServiceTests
             TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
+    [Test]
+    public async Task HandleAsync_RulesAccessOff_RefusesToReadOrProposeRules()
+    {
+        // Arrange
+        var (service, _, _, rules) = CreateWithRules(AgentAccess.All);
+
+        // Act
+        var get = await service.HandleAsync(new GetRulesRequest(), CancellationToken.None);
+        var propose = await service.HandleAsync(
+            new ProposeRulesRequest("void OnRequest(Request request) { }", "Does nothing."), CancellationToken.None);
+
+        // Assert
+        await Assert.That(((AgentError)get).Code).IsEqualTo(AgentErrorCode.RulesOff);
+        await Assert.That(((AgentError)propose).Code).IsEqualTo(AgentErrorCode.RulesOff);
+        await Assert.That(rules.HasProposal).IsFalse();
+    }
+
+    [Test]
+    public async Task HandleAsync_GetRulesAllowed_ReturnsTheSavedScriptAndTheApi()
+    {
+        // Arrange
+        var (service, _, _, rules) = CreateWithRules(AgentAccess.None, rulesAccess: true);
+        rules.EditedText = "// unsaved";
+
+        // Act
+        var reply = (AgentRules)await service.HandleAsync(new GetRulesRequest(), CancellationToken.None);
+
+        // Assert
+        await Assert.That(reply.Script).IsEqualTo(RulesStore.Template);
+        await Assert.That(reply.HasUnsavedEdits).IsTrue();
+        await Assert.That(reply.RunRules).IsFalse();
+        await Assert.That(reply.LastProposal).IsNull();
+        await Assert.That(reply.ApiReference).Contains("void OnRequest(Request request)");
+    }
+
+    [Test]
+    public async Task HandleAsync_ProposedScriptDoesNotCompile_ListsTheErrorsAndOffersNothing()
+    {
+        // Arrange
+        var (service, _, _, rules) = CreateWithRules(AgentAccess.None, rulesAccess: true);
+
+        // Act
+        var reply = await service.HandleAsync(
+            new ProposeRulesRequest("void OnRequest(Request request) { request.Missing = 1; }", "Breaks."),
+            CancellationToken.None);
+
+        // Assert
+        await Assert.That(((AgentError)reply).Code).IsEqualTo(AgentErrorCode.InvalidScript);
+        await Assert.That(((AgentError)reply).Message).Contains("Line 1");
+        await Assert.That(rules.HasProposal).IsFalse();
+    }
+
+    [Test]
+    public async Task HandleAsync_ProposedScriptCompiles_WaitsForTheUserWithoutSaving()
+    {
+        // Arrange
+        var notified = 0;
+        var actions = new AgentActions((_, _) => Task.FromResult(false), _ => { }, () => notified++);
+        var (service, _, _, rules) = CreateWithRules(AgentAccess.None, actions: actions, rulesAccess: true);
+        const string script = "void OnRequest(Request request) { request.Headers[\"X-Debug\"] = \"1\"; }";
+
+        // Act
+        var reply = await service.HandleAsync(new ProposeRulesRequest(script, "  Adds X-Debug.  "), CancellationToken.None);
+        var state = (AgentRules)await service.HandleAsync(new GetRulesRequest(), CancellationToken.None);
+
+        // Assert
+        await Assert.That(reply).IsTypeOf<AgentDone>();
+        await Assert.That(rules.Proposal).IsEqualTo(new RulesProposal(script, "Adds X-Debug."));
+        await Assert.That(rules.SavedText).IsEqualTo(RulesStore.Template);
+        await Assert.That(notified).IsEqualTo(1);
+        await Assert.That(state.LastProposal).IsEqualTo(RulesProposalState.Pending);
+    }
+
+    [Test]
+    public async Task HandleAsync_CaptureWithRuleRun_ReportsChangedHeaderNamesButNotValues()
+    {
+        // Arrange
+        var (service, captures, _) = Create(AgentAccess.All, AgentDetail.Headers);
+        captures.Apply(Capture(1) with
+        {
+            RequestRule = new CapturedRuleRun(3, RuleOutcome.Applied,
+                [new HeaderEdit(HeaderEditKind.Set, "Authorization", "Bearer hidden-token"), new HeaderEdit(HeaderEditKind.Remove, "authorization", null)],
+                null)
+        });
+
+        // Act
+        var reply = (CaptureDetails)await service.HandleAsync(new GetCaptureRequest(1), CancellationToken.None);
+
+        // Assert
+        await Assert.That(reply.Capture.RequestRule).IsNotNull();
+        await Assert.That(reply.Capture.RequestRule!.ChangedHeaders).IsEquivalentTo(["Authorization"]);
+        await Assert.That(reply.Capture.RequestRule.ScriptVersion).IsEqualTo(3);
+        await Assert.That(reply.Capture.ResponseRule).IsNull();
+    }
+
     private static (AgentService Service, CaptureViewModel Captures, SettingsStore Settings) Create(
         AgentAccess access,
         AgentDetail detail = AgentDetail.Summary,
@@ -310,15 +407,33 @@ public sealed class AgentServiceTests
         AgentActions? actions = null,
         AgentActivityLog? activity = null)
     {
+        var (service, captures, settings, _) = CreateWithRules(access, detail, control, actions, activity);
+        return (service, captures, settings);
+    }
+
+    private static (AgentService Service, CaptureViewModel Captures, SettingsStore Settings, RulesViewModel Rules) CreateWithRules(
+        AgentAccess access,
+        AgentDetail detail = AgentDetail.Summary,
+        bool control = false,
+        AgentActions? actions = null,
+        AgentActivityLog? activity = null,
+        bool rulesAccess = false)
+    {
         var logger = NullLogger.Instance;
         var file = Path.Combine(TestEnvironment.Root, "agent-service", Guid.NewGuid().ToString("N"), "settings.json");
         var settings = new SettingsStore(logger, file);
-        settings.Update(current => current with { AgentAccess = access, AgentDetail = detail, AgentControl = control });
+        settings.Update(current => current with
+        {
+            AgentAccess = access, AgentDetail = detail, AgentControl = control, AgentRules = rulesAccess
+        });
         var captures = new CaptureViewModel(new InspectionViewModel(settings, new FakeCertificateTrust(), logger));
         var sharing = new SharingSettingsViewModel(settings);
         actions ??= new AgentActions((_, _) => Task.FromResult(false), _ => { });
-        var service = new AgentService(captures, settings, sharing.CreateRedactor, actions, activity ?? new AgentActivityLog());
-        return (service, captures, settings);
+        var rules = new RulesViewModel(
+            settings, new RulesStore(logger, Path.Combine(Path.GetDirectoryName(file)!, "rules.csx")), logger);
+        var service = new AgentService(
+            captures, settings, sharing.CreateRedactor, actions, activity ?? new AgentActivityLog(), rules);
+        return (service, captures, settings, rules);
     }
 
     private static CapturedExchange Capture(long id)

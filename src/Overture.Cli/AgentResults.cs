@@ -56,7 +56,45 @@ internal static class AgentResults
             .Append("Recording: ").Append(status.IsRecording ? "on" : "paused").Append('\n')
             .Append("HTTPS inspection: ").Append(status.HttpsInspection ? "on" : "off").Append('\n')
             .Append("Agents can see: ").Append(access).Append('\n')
-            .Append("Agents can control recording and selection: ").Append(status.AgentControl ? "yes" : "no")
+            .Append("Agents can control recording and selection: ").Append(status.AgentControl ? "yes" : "no").Append('\n')
+            .Append("Agents can read and propose rules: ").Append(status.AgentRules ? "yes" : "no")
+            .ToString();
+    }
+
+    public static JsonElement RulesJson(AgentRules rules)
+    {
+        return ProxyFraming.ToJsonElement<AgentReply>(rules);
+    }
+
+    public static string Rules(AgentRules rules)
+    {
+        var text = new StringBuilder()
+            .Append("Run rules: ").Append(rules.RunRules ? "on" : "off").Append('\n')
+            .Append("Status: ").Append(rules.Status).Append('\n');
+        if (rules.HasUnsavedEdits)
+        {
+            text.Append("The user has unsaved edits in the Rules tab; below is the saved script.\n");
+        }
+
+        if (rules.LastProposal is { } proposal)
+        {
+            text.Append("Your last proposal: ").Append(proposal switch
+            {
+                RulesProposalState.Applied => "applied by the user",
+                RulesProposalState.Discarded => "discarded by the user",
+                _ => "waiting for the user to review it"
+            }).Append('\n');
+        }
+
+        foreach (var problem in rules.Problems)
+        {
+            text.Append(CultureInfo.InvariantCulture,
+                $"{problem.Severity} {problem.Id} at line {problem.Line}, column {problem.Column}: {problem.Message}\n");
+        }
+
+        return text
+            .Append("\nSaved script:\n```csharp\n").Append(rules.Script).Append(rules.Script.EndsWith('\n') ? "" : "\n").Append("```\n\n")
+            .Append("Script API:\n").Append(rules.ApiReference)
             .ToString();
     }
 
@@ -92,10 +130,38 @@ internal static class AgentResults
         var text = new StringBuilder(Untrusted).Append("\n\n")
             .Append(CultureInfo.InvariantCulture, $"Request {capture.Summary.Id}, shared with {Describe(capture.Summary.Detail)}.\n\n")
             .Append(details.Text);
+        AppendRule(text, "Request rule", capture.RequestRule);
+        AppendRule(text, "Response rule", capture.ResponseRule);
         text.Append(capture.Redacted.Count == 0
             ? "\nNothing matched a known secret name or format."
             : "\nRedacted values:\n" + string.Join('\n', capture.Redacted));
         return text.ToString();
+    }
+
+    private static void AppendRule(StringBuilder text, string name, AgentRuleRun? run)
+    {
+        if (run is null)
+        {
+            return;
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"\n{name}: script version {run.ScriptVersion}, {run.Outcome}");
+        if (run.ChangedHeaders.Count > 0)
+        {
+            text.Append("; headers changed: ").Append(string.Join(", ", run.ChangedHeaders));
+        }
+
+        if (run.ReplacedBodyLength is { } length)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"; body replaced with {length} bytes");
+        }
+
+        if (run.Error is { } error)
+        {
+            text.Append("; ").Append(error);
+        }
+
+        text.Append('\n');
     }
 
     private static string Describe(AgentDetail detail)

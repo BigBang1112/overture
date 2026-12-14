@@ -10,4 +10,5 @@ namespace Overture.Contracts.Agents;
 [JsonDerivedType(typeof(CaptureList), "capture-list")]
 [JsonDerivedType(typeof(CaptureDetails), "capture-details")]
 [JsonDerivedType(typeof(AgentDone), "done")]
+[JsonDerivedType(typeof(AgentRules), "rules")]
 public abstract record AgentReply;

@@ -27,7 +27,9 @@ internal static class OvertureTools
         Create(GetCaptureAsync, "get_capture", "Get a captured request", readOnly: true),
         Create(WaitForCaptureAsync, "wait_for_capture", "Wait for a captured request", readOnly: true),
         Create(SetRecordingAsync, "set_recording", "Pause or resume recording", readOnly: false),
-        Create(ShowCaptureAsync, "show_capture", "Show a request in Overture", readOnly: false)
+        Create(ShowCaptureAsync, "show_capture", "Show a request in Overture", readOnly: false),
+        Create(GetRulesAsync, "get_rules", "Get the rules script", readOnly: true),
+        Create(ProposeRulesAsync, "propose_rules", "Propose a rules script", readOnly: false)
     ];
 
     [Description(
@@ -134,6 +136,33 @@ internal static class OvertureTools
         [Description("The request's ID from list_captures.")] long id, CancellationToken cancellationToken = default)
     {
         return Done(await AgentClient.SendAsync(new ShowCaptureRequest(id), cancellationToken));
+    }
+
+    [Description(
+        "Gets Overture's rules script: C# that the proxy runs for every request and response to change headers and " +
+        "bodies while the user has Run rules on. Returns the saved script, whether it runs, its status and problems, " +
+        "what the user did with your last proposal, and the script API. Works only when the user allows agents to " +
+        "work with rules.")]
+    private static async Task<CallToolResult> GetRulesAsync(CancellationToken cancellationToken = default)
+    {
+        return await AgentClient.SendAsync(new GetRulesRequest(), cancellationToken) switch
+        {
+            AgentRules rules => Result(AgentResults.Rules(rules), AgentResults.RulesJson(rules)),
+            var other => Failure(other)
+        };
+    }
+
+    [Description(
+        "Proposes a new rules script to replace the saved one. Read the current script and the API with get_rules " +
+        "first. Overture checks that the script compiles, then shows the user the changes in its Rules tab with your " +
+        "summary; nothing runs until the user applies it. Call get_rules later to see whether the user applied it. " +
+        "Works only when the user allows agents to work with rules.")]
+    private static async Task<CallToolResult> ProposeRulesAsync(
+        [Description("The whole new script, not a fragment or a diff; at most 256 KB.")] string script,
+        [Description("What the change does and why, in a sentence or two, for the user deciding whether to apply it; at most 1000 characters.")] string summary,
+        CancellationToken cancellationToken = default)
+    {
+        return Done(await AgentClient.SendAsync(new ProposeRulesRequest(script, summary), cancellationToken));
     }
 
     private static McpServerTool Create(Delegate method, string name, string title, bool readOnly)

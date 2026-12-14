@@ -94,15 +94,20 @@ public sealed partial class MainWindow : Window
             Agents = _agentSettings = new AgentSettingsViewModel(_settings, activity),
             Updates = _updates = new UpdatesViewModel(_settings, updates, RestartToUpdate, _logger)
         };
+        _rules = new RulesViewModel(_settings, new RulesStore(_logger), _logger);
         var agents = new AgentService(
-            _captures, _settings, _sharing.CreateRedactor, new AgentActions(SetRecordingForAgentAsync, ShowCapture), activity);
+            _captures,
+            _settings,
+            _sharing.CreateRedactor,
+            new AgentActions(SetRecordingForAgentAsync, ShowCapture, ShowRulesProposal),
+            activity,
+            _rules);
         _agentEndpoint = new AgentEndpoint(
             (request, cancellationToken) => Dispatcher.UIThread.InvokeAsync(() => request is ActivateRequest
                 ? Task.FromResult<AgentReply>(BringToFront())
                 : agents.HandleAsync(request, cancellationToken)),
             _logger);
         DataContext = _captures;
-        _rules = new RulesViewModel(_settings, new RulesStore(_logger), _logger);
         RulesWorkspace.DataContext = _rules;
         KeyDown += OnWindowKeyDown;
     }
@@ -446,6 +451,15 @@ public sealed partial class MainWindow : Window
 
         Activate();
         return new AgentDone("Overture is in front.");
+    }
+
+    /// <summary>Points the user to a rules change an agent proposed, which waits in the Rules workspace.</summary>
+    private void ShowRulesProposal()
+    {
+        if (!ReferenceEquals(WorkspaceTabs.SelectedItem, RulesTab))
+        {
+            _captures.Notice = "An agent proposed a rules change. Review it in the Rules tab.";
+        }
     }
 
     /// <summary>Selects a request for an agent, in the Capture workspace.</summary>
