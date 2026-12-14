@@ -14,7 +14,7 @@
             <MenuItem Header="Copy value" Click="OnCopyHeaderValue" />
           </ContextMenu>
         </Border.ContextMenu>
-        <Grid ColumnSpacing="16" RowDefinitions="Auto,Auto">
+        <Grid RowDefinitions="Auto,Auto">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" MaxWidth="180" SharedSizeGroup="HeaderName" />
             <ColumnDefinition Width="*" />
@@ -32,7 +32,7 @@
             <MenuItem Header="Copy value" Click="OnCopyQueryValue" />
           </ContextMenu>
         </Border.ContextMenu>
-        <Grid ColumnSpacing="16" RowDefinitions="Auto,Auto">
+        <Grid RowDefinitions="Auto,Auto">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" MaxWidth="180" SharedSizeGroup="QueryName" />
             <ColumnDefinition Width="*" />

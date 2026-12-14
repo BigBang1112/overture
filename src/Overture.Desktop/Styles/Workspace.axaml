@@ -53,6 +53,9 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Margin" Value="0,0,0,8" />
   </Style>
+  <Style Selector="Border.header-row > Grid">
+    <Setter Property="ColumnSpacing" Value="16" />
+  </Style>
   <Style Selector="SelectableTextBlock.header-name">
     <Setter Property="Foreground" Value="{DynamicResource CaptureMuted}" />
     <Setter Property="TextWrapping" Value="Wrap" />
@@ -64,10 +67,14 @@
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
   <ContainerQuery Name="HeaderTable" Query="max-width:380">
+    <Style Selector="Border.header-row > Grid">
+      <Setter Property="ColumnSpacing" Value="0" />
+    </Style>
+    <Style Selector="SelectableTextBlock.header-name">
+      <Setter Property="Grid.Column" Value="1" />
+    </Style>
     <Style Selector="SelectableTextBlock.header-value">
       <Setter Property="Grid.Row" Value="1" />
-      <Setter Property="Grid.Column" Value="0" />
-      <Setter Property="Grid.ColumnSpan" Value="2" />
       <Setter Property="Margin" Value="0,2,0,0" />
     </Style>
   </ContainerQuery>
@@ -89,8 +96,8 @@
   <Style Selector="StackPanel.inspector-tab-strip">
     <Setter Property="Margin" Value="4,0,0,0" />
   </Style>
-  <!-- Keeps the six inspector tabs on one line down to the inspector's minimum width. -->
-  <ContainerQuery Name="InspectorTabs" Query="max-width:360">
+  <!-- Keeps the seven inspector tabs on one line down to the inspector's minimum width. -->
+  <ContainerQuery Name="InspectorTabs" Query="max-width:420">
     <Style Selector="TabControl.inspector-tabs > TabItem">
       <Setter Property="Padding" Value="4,0" />
     </Style>

@@ -6,9 +6,32 @@ namespace Overture.Desktop.Capture;
 
 public sealed partial class CaptureWorkspaceView : UserControl
 {
+    private readonly double _listMinWidth;
+    private readonly double _inspectorMinWidth;
+
     public CaptureWorkspaceView()
     {
         InitializeComponent();
+        _listMinWidth = CapturePanes.ColumnDefinitions[0].MinWidth;
+        _inspectorMinWidth = CapturePanes.ColumnDefinitions[2].MinWidth;
+        CompactPaneSelector.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty)
+            {
+                FitPanes();
+            }
+        };
+    }
+
+    /// <summary>
+    /// The minimum widths keep both panes usable side by side. In a narrow window one pane spans all the columns, and
+    /// the minimums would add up to more than the window has.
+    /// </summary>
+    private void FitPanes()
+    {
+        var compact = CompactPaneSelector.IsVisible;
+        CapturePanes.ColumnDefinitions[0].MinWidth = compact ? 0 : _listMinWidth;
+        CapturePanes.ColumnDefinitions[2].MinWidth = compact ? 0 : _inspectorMinWidth;
     }
 
     /// <summary>Moves focus to the request filter.</summary>

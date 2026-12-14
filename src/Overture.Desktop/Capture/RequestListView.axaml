@@ -4,25 +4,44 @@
              x:Class="Overture.Desktop.Capture.RequestListView"
              x:DataType="capture:CaptureViewModel">
   <UserControl.Styles>
-    <ContainerQuery Name="requests" Query="max-width:400">
-      <Style Selector="TextBlock.request-time">
-        <Setter Property="IsVisible" Value="False" />
+    <Style Selector="TextBlock.request-process">
+      <Setter Property="Width" Value="96" />
+    </Style>
+    <ContainerQuery Name="requests" Query="min-width:720">
+      <Style Selector="TextBlock.request-process">
+        <Setter Property="Width" Value="132" />
       </Style>
+    </ContainerQuery>
+    <ContainerQuery Name="requests" Query="max-width:420">
+      <Style Selector="Grid.request-actions">
+        <Setter Property="RowSpacing" Value="6" />
+      </Style>
+      <Style Selector="CheckBox#SearchContentBox">
+        <Setter Property="Grid.Row" Value="1" />
+        <Setter Property="Grid.ColumnSpan" Value="2" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+      </Style>
+    </ContainerQuery>
+    <ContainerQuery Name="requests" Query="max-width:520">
       <Style Selector="TextBlock.request-process">
         <Setter Property="IsVisible" Value="False" />
       </Style>
     </ContainerQuery>
+    <ContainerQuery Name="requests" Query="max-width:400">
+      <Style Selector="TextBlock.request-time">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+    </ContainerQuery>
   </UserControl.Styles>
-  <Border Classes="workspace-panel" ClipToBounds="True" Container.Name="requests" Container.Sizing="Width"
-          Grid.IsSharedSizeScope="True">
+  <Border Classes="workspace-panel" ClipToBounds="True" Container.Name="requests" Container.Sizing="Width">
     <Grid RowDefinitions="Auto,Auto,*">
       <StackPanel Margin="12,11,12,10" Spacing="8">
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+        <Grid Classes="request-actions" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12">
           <TextBlock Classes="pane-title" Text="Requests" VerticalAlignment="Center" />
-          <CheckBox Grid.Column="1" x:Name="SearchContentBox" Content="Search headers and bodies"
+          <CheckBox x:Name="SearchContentBox" Content="Search headers and bodies" HorizontalAlignment="Right"
                     IsChecked="{Binding SearchesHeadersAndBodies}" VerticalAlignment="Center"
                     ToolTip.Tip="Also match header fields, and text bodies up to 16 MB as the inspector shows them, decompressed. Bodies are searched in the background, and matches join the list as they are found." />
-          <Button Grid.Column="2" x:Name="ClearRequestsButton" Content="Clear" IsEnabled="{Binding HasRequests}"
+          <Button Grid.Column="1" x:Name="ClearRequestsButton" Content="Clear" IsEnabled="{Binding HasRequests}"
                   AutomationProperties.HelpText="Removes all requests from the list. Recording continues." />
         </Grid>
         <TextBox x:Name="FilterBox" Classes="clearButton" Text="{Binding FilterText}"
@@ -36,20 +55,20 @@
               BorderBrush="{DynamicResource CaptureRowRule}" BorderThickness="0,1">
         <Grid ColumnSpacing="8">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" SharedSizeGroup="Method" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="96" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="60" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <Panel VerticalAlignment="Center">
+          <Panel x:Name="MethodHeader" VerticalAlignment="Center">
             <TextBlock Text="Method" FontWeight="SemiBold" />
             <!-- Sizes the column for the longest standard methods, OPTIONS and CONNECT, in the row font. Longer
                  methods are trimmed so they don't widen the column for every row. -->
-            <TextBlock x:Name="MethodColumnSizer" Text="OPTIONS" FontFamily="{StaticResource CaptureMonospace}"
+            <TextBlock Text="OPTIONS" FontFamily="{StaticResource CaptureMonospace}"
                        FontSize="12" Opacity="0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
           </Panel>
-          <TextBlock Grid.Column="1" Text="URL" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="URL" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,0,0" />
           <TextBlock Grid.Column="2" Classes="request-process" Text="Process" FontWeight="SemiBold"
                      VerticalAlignment="Center" />
           <TextBlock Grid.Column="3" Text="Status" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" />
@@ -87,15 +106,15 @@
               <Grid ColumnSpacing="8" TextElement.FontFamily="{StaticResource CaptureMonospace}"
                     TextElement.FontSize="12" Classes="request-row" Classes.secondary="{Binding IsSecondary}">
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" SharedSizeGroup="Method" />
+                  <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="96" />
+                  <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="60" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding Method}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MethodTip}"
-                           MaxWidth="{Binding $parent[capture:RequestListView].MethodWidth}" />
-                <Grid Grid.Column="1" ColumnDefinitions="Auto,*">
+                           Width="{Binding $parent[capture:RequestListView].MethodWidth}" />
+                <Grid Grid.Column="1" ColumnDefinitions="Auto,*" Margin="4,0,0,0">
                   <TextBlock Classes="shared-marker" Text="◆" IsVisible="{Binding IsShared}" Margin="0,0,6,0"
                              ToolTip.Tip="{Binding SharedTip}" AutomationProperties.Name="{Binding SharedTip}" />
                   <TextBlock Grid.Column="1" Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />

@@ -15,9 +15,12 @@ namespace Overture.Desktop.Capture;
 /// </summary>
 public sealed partial class RequestListView : UserControl
 {
-    /// <summary>The width of the Method column, taken from the header so rows never widen it.</summary>
+    /// <summary>
+    /// The width of the Method column, taken from the header so the URLs of all rows line up and a long method
+    /// doesn't widen its row's column.
+    /// </summary>
     public static readonly StyledProperty<double> MethodWidthProperty =
-        AvaloniaProperty.Register<RequestListView, double>(nameof(MethodWidth), double.PositiveInfinity);
+        AvaloniaProperty.Register<RequestListView, double>(nameof(MethodWidth), double.NaN);
 
     /// <summary>How long after the pointer moves over the list the rows hold still, so a click lands where aimed.</summary>
     private static readonly TimeSpan AimingPause = TimeSpan.FromSeconds(1);
@@ -39,7 +42,7 @@ public sealed partial class RequestListView : UserControl
             ScrollToLatestIfFollowing();
         };
 
-        MethodColumnSizer.SizeChanged += (_, e) => MethodWidth = e.NewSize.Width;
+        MethodHeader.SizeChanged +=(_, e) => MethodWidth = e.NewSize.Width;
         RequestList.TemplateApplied += (_, e) =>
         {
             _viewer = e.NameScope.Find<ScrollViewer>("PART_ScrollViewer");

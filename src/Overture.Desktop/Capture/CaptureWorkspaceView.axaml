@@ -71,7 +71,7 @@
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="3*" MinWidth="246" />
         <ColumnDefinition Width="12" />
-        <ColumnDefinition Width="2*" MinWidth="318" />
+        <ColumnDefinition Width="2*" MinWidth="380" />
       </Grid.ColumnDefinitions>
       <capture:RequestListView x:Name="RequestListPane" OpenRequested="OnListOpenRequested" />
       <GridSplitter Grid.Column="1" Classes="workspace-splitter" ResizeDirection="Columns"
