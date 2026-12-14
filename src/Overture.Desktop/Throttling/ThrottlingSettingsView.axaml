@@ -1,0 +1,96 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:throttling="using:Overture.Desktop.Throttling"
+             x:Class="Overture.Desktop.Throttling.ThrottlingSettingsView"
+             x:DataType="throttling:ThrottlingViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.error">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Classes="workspace-panel" Padding="16">
+    <StackPanel Spacing="13">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="3" VerticalAlignment="Center">
+          <TextBlock Classes="pane-title" Text="Slow network" />
+          <TextBlock x:Name="ThrottlingStatus" Classes="muted" Text="{Binding StatusText}" TextWrapping="Wrap"
+                     AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+        <Button Grid.Column="1" x:Name="ToggleThrottlingButton" Content="{Binding ToggleText}"
+                Command="{Binding ToggleCommand}" VerticalAlignment="Center"
+                AutomationProperties.HelpText="Turn the simulated slow network on or off" />
+      </Grid>
+
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Slows traffic through Overture down, to test loading states and timeouts. Latency is added to each request before it reaches the server. Bandwidth is shared by all connections, as on a real link. Throttling starts off each time Overture starts." />
+
+      <StackPanel Spacing="8">
+        <TextBlock Classes="section-title" Text="Presets" />
+        <ItemsControl x:Name="ThrottlePresets" ItemsSource="{Binding Presets}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel ItemSpacing="8" LineSpacing="6" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="throttling:ThrottlePreset">
+              <Button Content="{Binding Name}" Command="{Binding Use}" ToolTip.Tip="{Binding Description}"
+                      AutomationProperties.HelpText="{Binding Description}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <Border BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+        <StackPanel Spacing="8">
+          <StackPanel Spacing="3">
+            <TextBlock Classes="section-title" Text="All hosts" />
+            <TextBlock Classes="muted" Text="Leave a box empty for no limit." TextWrapping="Wrap" />
+          </StackPanel>
+          <WrapPanel ItemSpacing="16" LineSpacing="8">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Latency (ms)" />
+              <TextBox x:Name="LatencyBox" Text="{Binding LatencyText}" Width="140"
+                       FontFamily="{StaticResource CaptureEditorMonospace}" AutomationProperties.Name="Latency in milliseconds" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Download (kbit/s)" />
+              <TextBox x:Name="DownloadBox" Text="{Binding DownloadText}" Width="140"
+                       FontFamily="{StaticResource CaptureEditorMonospace}"
+                       AutomationProperties.Name="Download limit in kilobits per second" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Upload (kbit/s)" />
+              <TextBox x:Name="UploadBox" Text="{Binding UploadText}" Width="140"
+                       FontFamily="{StaticResource CaptureEditorMonospace}"
+                       AutomationProperties.Name="Upload limit in kilobits per second" />
+            </StackPanel>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <Border BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+        <StackPanel Spacing="8">
+          <StackPanel Spacing="3">
+            <TextBlock Classes="section-title" Text="Host limits" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Listed hosts use their own limits instead, and the first line that matches wins. A host with no limits stays at full speed." />
+          </StackPanel>
+          <TextBox x:Name="ThrottledHostsBox" Text="{Binding HostsText}" AcceptsReturn="True" MinHeight="64"
+                   PlaceholderText="One per line, e.g. api.example.com latency=3000 down=200 up=100, or *.example.com"
+                   FontFamily="{StaticResource CaptureEditorMonospace}"
+                   AutomationProperties.Name="Hosts with their own limits" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <Button x:Name="ApplyThrottlingButton" Content="Apply limits" Command="{Binding ApplyCommand}" />
+        <TextBlock x:Name="ThrottlingMessage" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center"
+                   Classes.error="{Binding HasError}"
+                   AutomationProperties.LiveSetting="Polite"
+                   IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

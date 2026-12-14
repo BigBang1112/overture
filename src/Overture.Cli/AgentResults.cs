@@ -55,8 +55,10 @@ internal static class AgentResults
             .Append(status.ProxyAddress is { } address ? $" at {address}" : string.Empty).Append('\n')
             .Append("Recording: ").Append(status.IsRecording ? "on" : "paused").Append('\n')
             .Append("HTTPS inspection: ").Append(status.HttpsInspection ? "on" : "off").Append('\n')
+            .Append(SlowNetwork(status.SlowNetwork))
             .Append("Agents can see: ").Append(access).Append('\n')
-            .Append("Agents can control recording and selection: ").Append(status.AgentControl ? "yes" : "no").Append('\n')
+            .Append("Agents can control recording, the slow network, and selection: ")
+            .Append(status.AgentControl ? "yes" : "no").Append('\n')
             .Append("Agents can read and propose rules: ").Append(status.AgentRules ? "yes" : "no")
             .ToString();
     }
@@ -130,12 +132,40 @@ internal static class AgentResults
         var text = new StringBuilder(Untrusted).Append("\n\n")
             .Append(CultureInfo.InvariantCulture, $"Request {capture.Summary.Id}, shared with {Describe(capture.Summary.Detail)}.\n\n")
             .Append(details.Text);
+        if (capture.Throttle is { } throttle)
+        {
+            text.Append("\nSlowed down by the simulated slow network: ").Append(throttle.Limits.Describe())
+                .Append(", the limits for ").Append(throttle.Host ?? "all hosts").Append(".\n");
+        }
+
         AppendRule(text, "Request rule", capture.RequestRule);
         AppendRule(text, "Response rule", capture.ResponseRule);
         text.Append(capture.Redacted.Count == 0
             ? "\nNothing matched a known secret name or format."
             : "\nRedacted values:\n" + string.Join('\n', capture.Redacted));
         return text.ToString();
+    }
+
+    private static string SlowNetwork(AgentSlowNetwork? slow)
+    {
+        if (slow is null)
+        {
+            return string.Empty;
+        }
+
+        var text = new StringBuilder("Slow network: ").Append(slow.On ? "on" : "off");
+        if (slow.On || !slow.AllHosts.IsNone || slow.Hosts.Count > 0)
+        {
+            text.Append(slow.On ? "; " : "; saved limits: ")
+                .Append("all hosts ").Append(slow.AllHosts.IsNone ? "full speed" : slow.AllHosts.Describe());
+            foreach (var rule in slow.Hosts)
+            {
+                text.Append("; ").Append(rule.Host).Append(' ')
+                    .Append(rule.Limits.IsNone ? "full speed" : rule.Limits.Describe());
+            }
+        }
+
+        return text.Append('\n').ToString();
     }
 
     private static void AppendRule(StringBuilder text, string name, AgentRuleRun? run)

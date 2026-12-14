@@ -53,6 +53,25 @@ public sealed class InspectorOverviewTests
     }
 
     [Test]
+    public async Task Fields_ThrottledRequest_SaysWhichLimitsSlowedItDown()
+    {
+        // Arrange
+        var capture = Capture(CaptureKind.Http) with
+        {
+            Throttle = new CapturedThrottle("*.example.com", new Contracts.Throttling.NetworkLimits(2_000, 400, 0))
+        };
+        var inspector = InspectorViewModel.Create(capture);
+
+        // Act
+        await inspector.StartLoading(CancellationToken.None);
+
+        // Assert
+        var field = inspector.Fields.Single(item => item.Label == "Slow network");
+        await Assert.That(field.Value)
+            .IsEqualTo("2,000 ms latency · 400 kbit/s down, the limits for *.example.com");
+    }
+
+    [Test]
     public async Task Create_BodyStillToRead_ShowsNothingRatherThanLoading()
     {
         // Arrange

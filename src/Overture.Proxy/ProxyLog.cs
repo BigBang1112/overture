@@ -71,4 +71,7 @@ internal static partial class ProxyLog
 
     [LoggerMessage(22, LogLevel.Warning, "Dropped a {EventType} event too large to send to the desktop")]
     public static partial void EventTooLarge(ILogger logger, string eventType);
+
+    [LoggerMessage(23, LogLevel.Information, "Throttling set to {AllHosts} for all hosts, with {HostRuleCount} host rules")]
+    public static partial void ThrottlingChanged(ILogger logger, string allHosts, int hostRuleCount);
 }

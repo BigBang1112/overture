@@ -5,6 +5,7 @@
              xmlns:inspection="using:Overture.Desktop.Inspection"
              xmlns:settings="using:Overture.Desktop.Settings"
              xmlns:sharing="using:Overture.Desktop.Sharing"
+             xmlns:throttling="using:Overture.Desktop.Throttling"
              xmlns:updates="using:Overture.Desktop.Updates"
              x:Class="Overture.Desktop.Settings.ProxySettingsView"
              x:DataType="capture:CaptureViewModel">
@@ -29,6 +30,8 @@
       <settings:LegacyWindowsProxyView x:Name="LegacyWindowsProxySettings" />
 
       <inspection:InspectionSettingsView x:Name="InspectionSection" DataContext="{Binding Inspection}" />
+
+      <throttling:ThrottlingSettingsView x:Name="ThrottlingSection" DataContext="{Binding Throttling}" />
 
       <sharing:SharingSettingsView DataContext="{Binding Sharing}" />
 

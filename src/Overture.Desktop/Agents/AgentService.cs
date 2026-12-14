@@ -53,6 +53,7 @@ internal sealed class AgentService(
             ShowCaptureRequest show => Show(show.Id),
             GetRulesRequest => GetRules(),
             ProposeRulesRequest propose => await ProposeRulesAsync(propose, cancellationToken),
+            SetSlowNetworkRequest slow => SetSlowNetwork(slow),
             _ => new AgentError(AgentErrorCode.InvalidRequest, "Overture doesn't know this request.")
         };
         activity.Add(Describe(request, reply));
@@ -72,6 +73,8 @@ internal sealed class AgentService(
             ShowCaptureRequest show => $"Selected request {show.Id}",
             GetRulesRequest => "Read the rules",
             ProposeRulesRequest => "Proposed a rules change",
+            SetSlowNetworkRequest { On: true } => "Turned the slow network on",
+            SetSlowNetworkRequest => "Turned the slow network off",
             _ => "Sent an unknown request"
         };
         return reply switch
@@ -125,6 +128,49 @@ internal sealed class AgentService(
             : new AgentError(AgentErrorCode.ProxyNotRunning, "Overture's proxy didn't confirm the change in time.");
     }
 
+    private AgentReply SetSlowNetwork(SetSlowNetworkRequest request)
+    {
+        if (!settings.Current.AgentControl)
+        {
+            return new AgentError(AgentErrorCode.ControlOff, ControlOffMessage);
+        }
+
+        if (captures.Throttling is not { } throttling)
+        {
+            return new AgentError(AgentErrorCode.InvalidRequest, "This Overture can't simulate a slow network.");
+        }
+
+        if (request.Hosts?.Count > SetSlowNetworkRequest.MaxHosts)
+        {
+            return new AgentError(
+                AgentErrorCode.InvalidRequest, $"Give at most {SetSlowNetworkRequest.MaxHosts} hosts.");
+        }
+
+        if (throttling.Configure(request.On, request.AllHosts, request.Hosts) is { } problem)
+        {
+            return new AgentError(AgentErrorCode.InvalidRequest, problem);
+        }
+
+        return new AgentDone(DescribeSlowNetwork(throttling.Snapshot()) +
+            " Changes apply from the next request; requests already under way keep their limits.");
+    }
+
+    /// <summary>The slow network in a sentence or a few lines, for agents.</summary>
+    internal static string DescribeSlowNetwork(AgentSlowNetwork slow)
+    {
+        var text = new StringBuilder(slow.On
+            ? "The slow network is on."
+            : "The slow network is off, so traffic goes through at full speed. Saved limits:");
+        text.Append(" All hosts: ").Append(slow.AllHosts.IsNone ? "full speed" : slow.AllHosts.Describe()).Append('.');
+        foreach (var rule in slow.Hosts)
+        {
+            text.Append(' ').Append(rule.Host).Append(": ")
+                .Append(rule.Limits.IsNone ? "full speed" : rule.Limits.Describe()).Append('.');
+        }
+
+        return text.ToString();
+    }
+
     private AgentReply Show(long id)
     {
         if (!settings.Current.AgentControl)
@@ -174,7 +220,8 @@ internal sealed class AgentService(
             Access = current.AgentAccess,
             DetailForAll = current.AgentAccess == AgentAccess.All ? current.AgentDetail : null,
             AgentControl = current.AgentControl,
-            AgentRules = current.AgentRules
+            AgentRules = current.AgentRules,
+            SlowNetwork = captures.Throttling?.Snapshot()
         };
     }
 
@@ -404,6 +451,7 @@ internal sealed class AgentService(
             ResponseBody = withBodies ? Body(capture.ResponseBody, responseBody, redacted.ResponseBody) : null,
             RequestRule = withHeaders ? RuleRun(capture.RequestRule, "Request rule", redacted.Report) : null,
             ResponseRule = withHeaders ? RuleRun(capture.ResponseRule, "Response rule", redacted.Report) : null,
+            Throttle = capture.Throttle,
             Redacted = redacted.Report.Lines()
         };
         return new CaptureDetails(details, CaptureText.Summary(shared, redacted));

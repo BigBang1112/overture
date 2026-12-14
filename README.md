@@ -10,9 +10,11 @@ Overture is an HTTP debugging proxy for Windows, macOS, and Linux, built with .N
 
 HTTPS traffic is tunneled by default. To see the requests inside, open **Settings**, go to **HTTPS inspection**, and follow the certificate trust instructions for your client. You can exclude hosts to keep their traffic tunneled.
 
+To test loading states and timeouts, simulate a slow network under **Settings → Slow network**. Pick a preset or set latency and bandwidth limits for all hosts or for particular hosts. Throttling starts off each time Overture starts.
+
 The **Rules** tab lets you edit requests and responses with a C# `.csx` script. Only run scripts you trust. They run with your user permissions.
 
-To connect an MCP client, keep Overture running and copy the setup from **Settings** under **Agents**. Agents can see captures once you grant access. Overture redacts known secret fields. Review the preview before sharing a request. If you allow it under **Agents**, agents can also read the rules script and propose changes. A proposal waits in the **Rules** tab until you review the diff and apply it.
+To connect an MCP client, keep Overture running and copy the setup from **Settings** under **Agents**. Agents can see captures once you grant access. Overture redacts known secret fields. Review the preview before sharing a request. If you allow agent control, agents can pause recording and turn the slow network on and off, for example to check how your app handles a slow API. If you allow it under **Agents**, agents can also read the rules script and propose changes. A proposal waits in the **Rules** tab until you review the diff and apply it.
 
 ## Build from source
 

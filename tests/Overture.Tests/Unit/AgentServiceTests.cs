@@ -4,12 +4,14 @@ using Overture.Contracts.Agents;
 using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Events;
 using Overture.Contracts.Rules;
+using Overture.Contracts.Throttling;
 using Overture.Desktop.Agents;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
 using Overture.Desktop.Rules;
 using Overture.Desktop.Settings;
 using Overture.Desktop.Sharing;
+using Overture.Desktop.Throttling;
 using Overture.Tests.Support;
 
 namespace Overture.Tests.Unit;
@@ -306,6 +308,88 @@ public sealed class AgentServiceTests
     }
 
     [Test]
+    public async Task HandleAsync_SetSlowNetworkWithControlOff_LeavesItOff()
+    {
+        // Arrange
+        var (service, captures, _) = Create(AgentAccess.All);
+
+        // Act
+        var reply = await service.HandleAsync(
+            new SetSlowNetworkRequest(true) { AllHosts = new NetworkLimits(2_000, 400, 400) }, CancellationToken.None);
+
+        // Assert
+        await Assert.That(((AgentError)reply).Code).IsEqualTo(AgentErrorCode.ControlOff);
+        await Assert.That(captures.Throttling!.IsEnabled).IsFalse();
+    }
+
+    [Test]
+    public async Task HandleAsync_SetSlowNetworkWithControlOn_TurnsItOnWithTheLimitsAndReportsThem()
+    {
+        // Arrange
+        var (service, captures, settings) = Create(AgentAccess.None, control: true);
+        var request = new SetSlowNetworkRequest(true)
+        {
+            AllHosts = new NetworkLimits(2_000, 400, 0),
+            Hosts = [new HostLimits(" API.Example.com. ", new NetworkLimits(0, 100, 0)), new HostLimits("localhost", NetworkLimits.None)]
+        };
+
+        // Act
+        var reply = await service.HandleAsync(request, CancellationToken.None);
+        var status = (AgentStatus)await service.HandleAsync(new GetStatusRequest(), CancellationToken.None);
+
+        // Assert
+        await Assert.That(((AgentDone)reply).Message).StartsWith(
+            "The slow network is on. All hosts: 2,000 ms latency · 400 kbit/s down. api.example.com: 100 kbit/s down. " +
+            "localhost: full speed.");
+        await Assert.That(captures.Throttling!.IsEnabled).IsTrue();
+        await Assert.That(captures.Throttling.Message).IsEqualTo("An agent turned the slow network on.");
+        await Assert.That(settings.Current.ThrottledHosts[0].Host).IsEqualTo("api.example.com");
+        await Assert.That(status.SlowNetwork!.On).IsTrue();
+        await Assert.That(status.SlowNetwork.AllHosts).IsEqualTo(new NetworkLimits(2_000, 400, 0));
+    }
+
+    [Test]
+    [Arguments("not a host", 0)]
+    [Arguments("api.example.com", -1)]
+    [Arguments(null, 0)]
+    public async Task HandleAsync_SetSlowNetworkWithInvalidHost_ChangesNothing(string? host, int latency)
+    {
+        // Arrange
+        var (service, captures, settings) = Create(AgentAccess.None, control: true);
+        var request = new SetSlowNetworkRequest(true)
+        {
+            AllHosts = new NetworkLimits(2_000, 0, 0),
+            Hosts = [new HostLimits(host!, new NetworkLimits(latency, 0, 0))]
+        };
+
+        // Act
+        var reply = await service.HandleAsync(request, CancellationToken.None);
+
+        // Assert
+        await Assert.That(((AgentError)reply).Code).IsEqualTo(AgentErrorCode.InvalidRequest);
+        await Assert.That(captures.Throttling!.IsEnabled).IsFalse();
+        await Assert.That(settings.Current.ThrottleAllHosts.IsNone).IsTrue();
+    }
+
+    [Test]
+    public async Task HandleAsync_SetSlowNetworkOffWithoutLimits_KeepsTheSavedLimits()
+    {
+        // Arrange
+        var (service, captures, settings) = Create(AgentAccess.None, control: true);
+        await service.HandleAsync(
+            new SetSlowNetworkRequest(true) { AllHosts = new NetworkLimits(560, 1_600, 750) }, CancellationToken.None);
+
+        // Act
+        var reply = await service.HandleAsync(new SetSlowNetworkRequest(false), CancellationToken.None);
+
+        // Assert
+        await Assert.That(((AgentDone)reply).Message).StartsWith(
+            "The slow network is off, so traffic goes through at full speed. Saved limits: All hosts: 560 ms latency");
+        await Assert.That(captures.Throttling!.IsEnabled).IsFalse();
+        await Assert.That(settings.Current.ThrottleAllHosts).IsEqualTo(new NetworkLimits(560, 1_600, 750));
+    }
+
+    [Test]
     public async Task HandleAsync_RulesAccessOff_RefusesToReadOrProposeRules()
     {
         // Arrange
@@ -426,7 +510,10 @@ public sealed class AgentServiceTests
         {
             AgentAccess = access, AgentDetail = detail, AgentControl = control, AgentRules = rulesAccess
         });
-        var captures = new CaptureViewModel(new InspectionViewModel(settings, new FakeCertificateTrust(), logger));
+        var captures = new CaptureViewModel(new InspectionViewModel(settings, new FakeCertificateTrust(), logger))
+        {
+            Throttling = new ThrottlingViewModel(settings, () => { }, logger)
+        };
         var sharing = new SharingSettingsViewModel(settings);
         actions ??= new AgentActions((_, _) => Task.FromResult(false), _ => { });
         var rules = new RulesViewModel(

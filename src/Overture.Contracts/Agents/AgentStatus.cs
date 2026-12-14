@@ -18,7 +18,10 @@ public sealed record AgentStatus : AgentReply
     /// <summary>The detail agents see of every capture when <see cref="Access"/> is All; otherwise null.</summary>
     public AgentDetail? DetailForAll { get; init; }
 
-    /// <summary>Whether agents may pause and resume recording.</summary>
+    /// <summary>The simulated slow network; null where the app has none, as in some tests.</summary>
+    public AgentSlowNetwork? SlowNetwork { get; init; }
+
+    /// <summary>Whether agents may pause and resume recording, change the slow network, and select requests.</summary>
     public bool AgentControl { get; init; }
 
     /// <summary>Whether agents may read the rules script and propose changes for the user to review.</summary>

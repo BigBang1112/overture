@@ -9,6 +9,7 @@ using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Agents;
 using Overture.Desktop.Inspection;
+using Overture.Desktop.Throttling;
 using Overture.Desktop.Inspector;
 using Overture.Desktop.Sharing;
 using Overture.Desktop.Updates;
@@ -125,6 +126,9 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     /// <summary>Updates of an installed copy, in Settings and the banner when one is ready.</summary>
     public UpdatesViewModel? Updates { get; init; }
+
+    /// <summary>The simulated slow network, which the toolbar points out while it is on.</summary>
+    public ThrottlingViewModel? Throttling { get; init; }
 
     public string? Notice
     {

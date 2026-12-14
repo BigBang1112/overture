@@ -17,4 +17,5 @@ namespace Overture.Contracts.Agents;
 [JsonDerivedType(typeof(ActivateRequest), "activate")]
 [JsonDerivedType(typeof(GetRulesRequest), "get-rules")]
 [JsonDerivedType(typeof(ProposeRulesRequest), "propose-rules")]
+[JsonDerivedType(typeof(SetSlowNetworkRequest), "set-slow-network")]
 public abstract record AgentRequest;

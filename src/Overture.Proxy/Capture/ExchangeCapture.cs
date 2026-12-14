@@ -54,6 +54,8 @@ internal sealed class ExchangeCapture(
 
     public bool ConnectionReused { get; set; }
 
+    public CapturedThrottle? Throttle { get; set; }
+
     public TimeSpan? TimeToFirstByte { get; private set; }
 
     public TimeSpan? Download { get; private set; }
@@ -113,6 +115,7 @@ internal sealed class ExchangeCapture(
             UpstreamTls = UpstreamTls,
             RequestRule = RequestRule,
             ResponseRule = ResponseRule,
+            Throttle = Throttle,
             Note = Note,
             BytesSent = BytesSent,
             BytesReceived = BytesReceived

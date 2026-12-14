@@ -61,6 +61,9 @@ public sealed record CapturedExchange : ProxyEvent
     /// <summary>What the response rule did, when rules ran for this exchange.</summary>
     public CapturedRuleRun? ResponseRule { get; init; }
 
+    /// <summary>The simulated slow network the exchange went through, if throttling slowed it.</summary>
+    public CapturedThrottle? Throttle { get; init; }
+
     /// <summary>Anything else the inspector should say about this capture.</summary>
     public string? Note { get; init; }
 

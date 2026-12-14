@@ -3,20 +3,23 @@ using System.Runtime.CompilerServices;
 using Overture.Contracts.Captures;
 using Overture.Proxy.Capture;
 using Overture.Proxy.Http;
+using Overture.Proxy.Throttling;
 
 namespace Overture.Proxy.Transport;
 
 internal static class ByteRelay
 {
     public static async Task RunAsync(
-        HttpConnection client, HttpConnection upstream, ExchangeCapture? capture, bool allowHalfClose,
-        CancellationToken cancellationToken)
+        HttpConnection client, HttpConnection upstream, ExchangeCapture? capture, NetworkThrottle? throttle,
+        bool allowHalfClose, CancellationToken cancellationToken)
     {
+        await using var toServer = new ThrottledStream(upstream.Stream, throttle?.Upload);
+        await using var toClient = new ThrottledStream(client.Stream, throttle?.Download);
         var sent = new StrongBox<long>();
         var received = new StrongBox<long>();
         using var relay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var upload = HttpPipe.CopyAsync(client.Input, upstream.Stream, null, null, sent, relay.Token);
-        var download = HttpPipe.CopyAsync(upstream.Input, client.Stream, null, null, received, relay.Token);
+        var upload = HttpPipe.CopyAsync(client.Input, toServer, null, null, sent, relay.Token);
+        var download = HttpPipe.CopyAsync(upstream.Input, toClient, null, null, received, relay.Token);
 
         try
         {

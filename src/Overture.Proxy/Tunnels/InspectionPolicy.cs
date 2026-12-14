@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Overture.Contracts;
 using Overture.Contracts.Ipc.Events;
+using Overture.Proxy.Transport;
 
 namespace Overture.Proxy.Tunnels;
 
@@ -20,7 +21,7 @@ internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger) : IDisp
     public static IReadOnlyList<string> NormalizeHosts(IEnumerable<string> hosts)
     {
         return hosts
-            .Select(host => host.Trim().TrimEnd('.').ToLowerInvariant())
+            .Select(HostPatterns.Normalize)
             .Where(host => host.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
@@ -28,19 +29,7 @@ internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger) : IDisp
 
     public static bool IsExcluded(IReadOnlyList<string> patterns, string host)
     {
-        host = host.TrimEnd('.');
-        foreach (var pattern in patterns)
-        {
-            var matches = pattern.StartsWith("*.", StringComparison.Ordinal)
-                ? host.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase)
-                : string.Equals(pattern, host, StringComparison.OrdinalIgnoreCase);
-            if (matches)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return patterns.Any(pattern => HostPatterns.Matches(pattern, host));
     }
 
     /// <summary>Loads an existing authority at startup, without creating one or enabling inspection.</summary>

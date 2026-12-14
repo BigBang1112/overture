@@ -1,5 +1,6 @@
 using Overture.Contracts.Agents;
 using Overture.Contracts.Rules;
+using Overture.Contracts.Throttling;
 
 namespace Overture.Desktop.Settings;
 
@@ -21,6 +22,12 @@ internal sealed record DesktopSettings
 
     /// <summary>The largest body rules can read or replace, in MiB.</summary>
     public int RulesBodyLimitMiB { get; init; } = RuleLimits.DefaultBodyMiB;
+
+    /// <summary>The simulated slow network for all hosts. Throttling itself starts off each run.</summary>
+    public NetworkLimits ThrottleAllHosts { get; init; } = NetworkLimits.None;
+
+    /// <summary>Hosts with limits of their own, in the order they are matched.</summary>
+    public IReadOnlyList<HostLimits> ThrottledHosts { get; init; } = [];
 
     /// <summary>Names redacted in shared captures, besides the built-in ones.</summary>
     public IReadOnlyList<string> RedactedNames { get; init; } = [];

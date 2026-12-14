@@ -303,6 +303,13 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
             new("Started", FormatStarted(capture.StartedAt, DateTimeOffset.Now))
         };
 
+        if (capture.Throttle is { } throttle)
+        {
+            // Explains timings slower than the real network's.
+            timing.Add(new InspectorField(
+                "Slow network", $"{throttle.Limits.Describe()}, the limits for {throttle.Host ?? "all hosts"}"));
+        }
+
         var timings = capture.Timings;
         if (timings.ConnectMilliseconds is { } connect)
         {

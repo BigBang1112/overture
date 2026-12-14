@@ -20,6 +20,7 @@ using Overture.Desktop.Resend;
 using Overture.Desktop.Rules;
 using Overture.Desktop.Settings;
 using Overture.Desktop.Sharing;
+using Overture.Desktop.Throttling;
 using Overture.Desktop.Updates;
 
 namespace Overture.Desktop.Views;
@@ -31,6 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly RulesViewModel _rules;
     private readonly SettingsStore _settings;
     private readonly SharingSettingsViewModel _sharing;
+    private readonly ThrottlingViewModel _throttling;
     private readonly AgentEndpoint _agentEndpoint;
     private readonly AgentSettingsViewModel _agentSettings;
     private readonly UpdatesViewModel _updates;
@@ -92,7 +94,8 @@ public sealed partial class MainWindow : Window
         {
             Sharing = _sharing,
             Agents = _agentSettings = new AgentSettingsViewModel(_settings, activity),
-            Updates = _updates = new UpdatesViewModel(_settings, updates, RestartToUpdate, _logger)
+            Updates = _updates = new UpdatesViewModel(_settings, updates, RestartToUpdate, _logger),
+            Throttling = _throttling = new ThrottlingViewModel(_settings, ShowThrottlingSettings, _logger)
         };
         _rules = new RulesViewModel(_settings, new RulesStore(_logger), _logger);
         _captures.SearchesHeadersAndBodies = _settings.Current.SearchHeadersAndBodies;
@@ -319,6 +322,7 @@ public sealed partial class MainWindow : Window
             _proxy = proxy;
             _inspection.Connect(proxy.SendAsync, run.Token);
             _rules.Connect(proxy.SendAsync, run.Token);
+            _throttling.Connect(proxy.SendAsync, run.Token);
             await proxy.ReadEventsAsync(Receive, run.Token);
             if (!run.IsCancellationRequested)
             {
@@ -339,6 +343,7 @@ public sealed partial class MainWindow : Window
             _run = null;
             _inspection.Disconnect();
             _rules.Disconnect();
+            _throttling.Disconnect();
         }
     }
 
@@ -620,13 +625,23 @@ public sealed partial class MainWindow : Window
 
     private void ShowInspectionSettings()
     {
+        ShowSettings(SettingsView.ScrollToInspection);
+    }
+
+    private void ShowThrottlingSettings()
+    {
+        ShowSettings(SettingsView.ScrollToThrottling);
+    }
+
+    private void ShowSettings(Action scroll)
+    {
         WorkspaceTabs.SelectedItem = SettingsTab;
         SettingsTab.Focus();
         Dispatcher.UIThread.Post(() =>
         {
             if (WorkspaceTabs.SelectedItem == SettingsTab)
             {
-                SettingsView.ScrollToInspection();
+                scroll();
             }
         }, DispatcherPriority.Loaded);
     }

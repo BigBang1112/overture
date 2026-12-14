@@ -10,4 +10,5 @@ namespace Overture.Contracts.Ipc.Commands;
 [JsonDerivedType(typeof(ConfigureRules), "configure-rules")]
 [JsonDerivedType(typeof(SetRuleBodyLimit), "set-rule-body-limit")]
 [JsonDerivedType(typeof(ResendRequest), "resend-request")]
+[JsonDerivedType(typeof(ConfigureThrottling), "configure-throttling")]
 public abstract record ProxyCommand;

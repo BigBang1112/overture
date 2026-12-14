@@ -9,6 +9,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Overture.Contracts.Agents;
 using Overture.Contracts.Ipc;
+using Overture.Contracts.Throttling;
 
 namespace Overture.Cli;
 
@@ -29,12 +30,14 @@ internal static class OvertureTools
         Create(SetRecordingAsync, "set_recording", "Pause or resume recording", readOnly: false),
         Create(ShowCaptureAsync, "show_capture", "Show a request in Overture", readOnly: false),
         Create(GetRulesAsync, "get_rules", "Get the rules script", readOnly: true),
-        Create(ProposeRulesAsync, "propose_rules", "Propose a rules script", readOnly: false)
+        Create(ProposeRulesAsync, "propose_rules", "Propose a rules script", readOnly: false),
+        Create(SetSlowNetworkAsync, "set_slow_network", "Simulate a slow network", readOnly: false)
     ];
 
     [Description(
         "Reports whether Overture's proxy is listening and on which address, whether it is recording, whether HTTPS " +
-        "inspection is on, which captured requests the user lets agents see, and whether agents may control recording.")]
+        "inspection is on, whether the slow network is on and its limits, which captured requests the user lets " +
+        "agents see, and whether agents may control recording and the slow network.")]
     private static async Task<CallToolResult> GetCaptureStatusAsync(CancellationToken cancellationToken)
     {
         return await AgentClient.SendAsync(new GetStatusRequest(), cancellationToken) switch
@@ -163,6 +166,35 @@ internal static class OvertureTools
         CancellationToken cancellationToken = default)
     {
         return Done(await AgentClient.SendAsync(new ProposeRulesRequest(script, summary), cancellationToken));
+    }
+
+    [Description(
+        "Simulates a slow network in Overture's proxy, to test how an app handles loading states and timeouts. " +
+        "Latency is added to each request before it reaches the server; download and upload limits are shared by all " +
+        "connections, as on a real link. A host in hosts gets its own limits instead of those for all hosts, the first " +
+        "match winning; a host with no limits stays at full speed. Limits for all hosts change only if latencyMs, " +
+        "downloadKbps, or uploadKbps is given, and omitted ones then mean no limit; hosts, if given, replace every saved " +
+        "host. Changes apply from the next request. Turn it off when done: the user's other traffic through Overture " +
+        "is slowed too. Typical values: slow 3G is 2000 ms and 400 kbit/s each way; fast 3G is 560 ms, 1600 kbit/s " +
+        "down, 750 up. Works only when the user allows agent control.")]
+    private static async Task<CallToolResult> SetSlowNetworkAsync(
+        [Description("True to slow traffic down, false to go back to full speed. The limits are kept either way.")] bool on,
+        [Description("For all hosts: milliseconds added to each request.")][Range(0, NetworkLimits.MaxLatencyMilliseconds)] int? latencyMs = null,
+        [Description("For all hosts: the most kilobits per second servers can send.")][Range(0, NetworkLimits.MaxKbps)] int? downloadKbps = null,
+        [Description("For all hosts: the most kilobits per second clients can send.")][Range(0, NetworkLimits.MaxKbps)] int? uploadKbps = null,
+        [Description("Hosts with their own limits, replacing all saved ones; an empty list removes them. At most 100.")] SlowNetworkHost[]? hosts = null,
+        CancellationToken cancellationToken = default)
+    {
+        var request = new SetSlowNetworkRequest(on)
+        {
+            AllHosts = latencyMs is null && downloadKbps is null && uploadKbps is null
+                ? null
+                : new NetworkLimits(latencyMs ?? 0, downloadKbps ?? 0, uploadKbps ?? 0),
+            Hosts = hosts?
+                .Select(host => new HostLimits(host.Host, new NetworkLimits(host.LatencyMs, host.DownloadKbps, host.UploadKbps)))
+                .ToArray()
+        };
+        return Done(await AgentClient.SendAsync(request, cancellationToken));
     }
 
     private static McpServerTool Create(Delegate method, string name, string title, bool readOnly)

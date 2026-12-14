@@ -6,11 +6,13 @@ using System.Security.Authentication;
 using Overture.Contracts.Captures;
 using Overture.Proxy.Capture;
 using Overture.Proxy.Http;
+using Overture.Proxy.Throttling;
 using Overture.Proxy.Transport;
 
 namespace Overture.Proxy.Tunnels;
 
-internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspection, ILogger logger, ProxyEndpoints endpoints)
+internal sealed class ConnectTunnel(
+    CaptureOutbox outbox, InspectionPolicy inspection, ThrottlePolicy throttling, ILogger logger, ProxyEndpoints endpoints)
 {
     public const string NotInspectedReason =
         "HTTPS inspection is off, so Overture relayed this connection without decrypting it. " +
@@ -51,10 +53,22 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspe
             return;
         }
 
+        var throttle = throttling.For(address.IdnHost);
+        if (capture is not null)
+        {
+            capture.Throttle = throttle?.Captured;
+        }
+
         capture?.Publish(CaptureState.InProgress);
         Socket? socket = null;
         try
         {
+            // Opening a connection takes a round trip on a slow network too.
+            if (throttle is not null)
+            {
+                await throttle.WaitAsync(cancellationToken);
+            }
+
             var (connected, elapsed) = await UpstreamConnector.ConnectSocketAsync(address.IdnHost, address.Port, cancellationToken);
             socket = connected;
             if (endpoints.TargetsProxy(socket))
@@ -104,7 +118,7 @@ internal sealed class ConnectTunnel(CaptureOutbox outbox, InspectionPolicy inspe
 
             await using var stream = new NetworkStream(socket, ownsSocket: false);
             await using var upstream = new HttpConnection(socket, stream);
-            await ByteRelay.RunAsync(client, upstream, capture, allowHalfClose: true, cancellationToken);
+            await ByteRelay.RunAsync(client, upstream, capture, throttle, allowHalfClose: true, cancellationToken);
         }
         catch (SocketException exception) when (socket is null)
         {

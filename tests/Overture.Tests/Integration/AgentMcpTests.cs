@@ -45,8 +45,11 @@ public sealed class AgentMcpTests
         var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
         await Assert.That(tools.Select(tool => tool.Name)).IsEquivalentTo([
             "get_capture_status", "list_captures", "get_capture", "wait_for_capture", "set_recording", "show_capture",
-            "get_rules", "propose_rules"
+            "get_rules", "propose_rules", "set_slow_network"
         ]);
+        var hostsSchema = tools.Single(tool => tool.Name == "set_slow_network").ProtocolTool.InputSchema
+            .GetProperty("properties").GetProperty("hosts");
+        await Assert.That(hostsSchema.GetRawText()).Contains("\"latencyMs\"");
         await Assert.That(tools.Where(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint == true).Select(tool => tool.Name))
             .IsEquivalentTo(["get_capture_status", "list_captures", "get_capture", "wait_for_capture", "get_rules"]);
         var offline = await client.CallToolAsync("get_capture_status", cancellationToken: timeout.Token);
@@ -264,6 +267,39 @@ public sealed class AgentMcpTests
             await CallAsync(client, "set_recording", new Dictionary<string, object?> { ["recording"] = true }, cancellationToken);
             await Assert.That(captures.IsRecording).IsTrue();
             await Assert.That(captures.Agents!.Activity[0].Text).IsEqualTo("Resumed recording");
+
+            // The agent slows the network down for all hosts but one, and the toolbar shows it.
+            var slow = await CallAsync(client, "set_slow_network", new Dictionary<string, object?>
+            {
+                ["on"] = true,
+                ["latencyMs"] = 600,
+                ["hosts"] = new[] { new Dictionary<string, object?> { ["host"] = "localhost" } }
+            }, cancellationToken);
+            await Assert.That(Text(slow)).StartsWith("The slow network is on. All hosts: 600 ms latency. localhost: full speed.");
+            window.UpdateLayout();
+            await Assert.That(DesktopTests.Find<Button>(window, "ThrottlingIndicator").IsEffectivelyVisible).IsTrue();
+            var slowStatus = await CallAsync(client, "get_capture_status", [], cancellationToken);
+            await Assert.That(Text(slowStatus)).Contains("Slow network: on; all hosts 600 ms latency; localhost full speed");
+            using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(captures.ProxyAddress!), BypassOnLocal: false) })
+            using (var http = new HttpClient(handler, disposeHandler: false))
+            {
+                var watch = Stopwatch.StartNew();
+                var request = Task.Run(() => http.GetAsync(origin.Http("/json"), cancellationToken), cancellationToken);
+                await WaitUntilAsync(() => request.IsCompleted, cancellationToken);
+                (await request).Dispose();
+                await Assert.That(watch.ElapsedMilliseconds).IsGreaterThanOrEqualTo(550);
+            }
+
+            await WaitUntilAsync(
+                () => captures.Requests.Any(item => item.Url.EndsWith("/json", StringComparison.Ordinal) &&
+                    item.Capture.State == CaptureState.Completed),
+                cancellationToken);
+            var throttled = captures.Requests.Single(item => item.Url.EndsWith("/json", StringComparison.Ordinal));
+            await Assert.That(throttled.Capture.Throttle?.Limits.LatencyMilliseconds).IsEqualTo(600);
+            var off = await CallAsync(client, "set_slow_network", new Dictionary<string, object?> { ["on"] = false }, cancellationToken);
+            await Assert.That(Text(off)).StartsWith("The slow network is off");
+            await Assert.That(captures.Throttling!.IsEnabled).IsFalse();
+            await Assert.That(captures.Agents.Activity[0].Text).IsEqualTo("Turned the slow network off");
 
             // Stopping sharing hides the request again.
             captures.Commands!.StopSharing.Execute(null);

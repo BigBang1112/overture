@@ -11,4 +11,5 @@ namespace Overture.Cli;
 [JsonSerializable(typeof(int?))]
 [JsonSerializable(typeof(long))]
 [JsonSerializable(typeof(long?))]
+[JsonSerializable(typeof(SlowNetworkHost[]))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;

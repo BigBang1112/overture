@@ -12,6 +12,7 @@ using Overture.Proxy;
 using Overture.Proxy.Capture;
 using Overture.Proxy.Http;
 using Overture.Proxy.Rules;
+using Overture.Proxy.Throttling;
 using Overture.Proxy.Transport;
 using Overture.Proxy.Tunnels;
 
@@ -93,7 +94,8 @@ catch (Exception exception) when (exception is IOException or SocketException or
 endpoints.ProxyPort = ((IPEndPoint)proxyListener.LocalEndpoint).Port;
 endpoints.SamplePort = sampleListener!.IPEndPoint!.Port;
 await using var rules = new RuleHost(outbox.Enqueue, Path.Combine(captureFolder, "rules"), logger);
-var forwarder = new HttpForwarder(outbox, endpoints, inspection, rules, logger);
+var throttling = new ThrottlePolicy(logger);
+var forwarder = new HttpForwarder(outbox, endpoints, inspection, rules, throttling, logger);
 var server = new ProxySocketServer(proxyListener, forwarder, logger);
 var resender = new RequestResender(forwarder, outbox, captureFolder, logger);
 var serving = server.RunAsync(shutdown.Token);
@@ -199,6 +201,9 @@ async Task ReadCommandsAsync(CancellationToken cancellationToken)
                 break;
             case ResendRequest resend:
                 resender.Start(resend, cancellationToken);
+                break;
+            case ConfigureThrottling throttle:
+                throttling.Configure(throttle);
                 break;
         }
     }

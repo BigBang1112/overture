@@ -7,13 +7,15 @@ using Overture.Contracts.Ipc.Worker;
 using Overture.Contracts.Rules;
 using Overture.Proxy.Capture;
 using Overture.Proxy.Rules;
+using Overture.Proxy.Throttling;
 using Overture.Proxy.Transport;
 using Overture.Proxy.Tunnels;
 
 namespace Overture.Proxy.Http;
 
 internal sealed class HttpForwarder(
-    CaptureOutbox outbox, ProxyEndpoints endpoints, InspectionPolicy inspection, RuleHost rules, ILogger logger)
+    CaptureOutbox outbox, ProxyEndpoints endpoints, InspectionPolicy inspection, RuleHost rules,
+    ThrottlePolicy throttling, ILogger logger)
 {
     public const string UpgradedNote =
         "The connection switched protocols. Overture relays the upgraded traffic without inspecting it.";
@@ -21,7 +23,7 @@ internal sealed class HttpForwarder(
     /// <summary>How long a client connection may wait for its next request before the proxy closes it.</summary>
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(45);
 
-    private readonly ConnectTunnel _connect = new(outbox, inspection, logger, endpoints);
+    private readonly ConnectTunnel _connect = new(outbox, inspection, throttling, logger, endpoints);
 
     public async Task ServeAsync(HttpConnection client, InspectedTunnel? tunnel, CancellationToken cancellationToken)
     {
@@ -71,6 +73,12 @@ internal sealed class HttpForwarder(
                     await HttpErrorResponse.WriteAsync(
                         client.Stream, capture, 508, "The request targets the proxy itself.", cancellationToken);
                     return;
+                }
+
+                var throttle = throttling.For(address.IdnHost);
+                if (capture is not null)
+                {
+                    capture.Throttle = throttle?.Captured;
                 }
 
                 var requestRule = rules.HasRequestRule;
@@ -163,7 +171,7 @@ internal sealed class HttpForwarder(
                     : null;
                 if (!await ExchangeAsync(
                     client, upstream.Transport, request, requestBody, address.AbsoluteUri, replaceLine, host, capture,
-                    cancellationToken))
+                    throttle, cancellationToken))
                 {
                     return;
                 }
@@ -333,7 +341,7 @@ internal sealed class HttpForwarder(
     }
 
     private static async Task<HttpResponseHead> ReadResponseAsync(
-        HttpConnection upstream, HttpConnection client, CancellationToken cancellationToken)
+        HttpConnection upstream, Stream toClient, CancellationToken cancellationToken)
     {
         for (var interim = 0; interim < 16; interim++)
         {
@@ -345,7 +353,7 @@ internal sealed class HttpForwarder(
                 return response;
             }
 
-            await wire.WriteAsync(client.Stream, null, null, request: false, cancellationToken);
+            await wire.WriteAsync(toClient, null, null, request: false, cancellationToken);
         }
 
         throw new HttpWireException("The server sent too many informational responses.");
@@ -378,10 +386,15 @@ internal sealed class HttpForwarder(
     }
 
     /// <param name="requestBody">The request body, when rules buffered it; otherwise it streams from the client.</param>
+    /// <param name="throttle">The simulated slow network, if any, between the client and the server.</param>
     private async Task<bool> ExchangeAsync(
         HttpConnection client, HttpConnection upstream, HttpRequestHead request, RuleBody? requestBody, string url,
-        byte[]? startLine, string? host, ExchangeCapture? capture, CancellationToken cancellationToken)
+        byte[]? startLine, string? host, ExchangeCapture? capture, NetworkThrottle? throttle,
+        CancellationToken cancellationToken)
     {
+        // Only what passes between the client and the server is slowed down; the proxy's own error responses are not.
+        await using var toClient = new ThrottledStream(client.Stream, throttle?.Download);
+        await using var toServer = new ThrottledStream(upstream.Stream, throttle?.Upload);
         using var exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         Task? upload = null;
         Task<HttpResponseHead>? reading = null;
@@ -390,7 +403,12 @@ internal sealed class HttpForwarder(
         RuleBody? responseBody = null;
         try
         {
-            await request.Wire.WriteAsync(upstream.Stream, startLine, host, request: true, exchange.Token);
+            if (throttle is not null)
+            {
+                await throttle.WaitAsync(exchange.Token);
+            }
+
+            await request.Wire.WriteAsync(toServer, startLine, host, request: true, exchange.Token);
             long? length = request.Wire.IsChunked ? null : request.Wire.ContentLength ?? 0L;
             var hasUpload = length != 0;
             if (capture is not null)
@@ -400,11 +418,11 @@ internal sealed class HttpForwarder(
 
             // Reading while the upload is active handles 100 Continue and early final responses without a deadlock.
             upload = requestBody is not null
-                ? requestBody.WriteToAsync(upstream.Stream, capture?.RequestBody, exchange.Token)
+                ? requestBody.WriteToAsync(toServer, capture?.RequestBody, exchange.Token)
                 : hasUpload
-                    ? HttpWireBody.CopyAsync(request.Wire, client.Input, upstream.Stream, length, capture?.RequestBody, exchange.Token)
+                    ? HttpWireBody.CopyAsync(request.Wire, client.Input, toServer, length, capture?.RequestBody, exchange.Token)
                     : Task.CompletedTask;
-            reading = ReadResponseAsync(upstream, client, exchange.Token);
+            reading = ReadResponseAsync(upstream, toClient, exchange.Token);
             if (await Task.WhenAny(upload, reading) == upload)
             {
                 try
@@ -461,21 +479,21 @@ internal sealed class HttpForwarder(
             }
 
             responseStarted = true;
-            await response.Wire.WriteAsync(client.Stream, null, null, request: false, exchange.Token);
+            await response.Wire.WriteAsync(toClient, null, null, request: false, exchange.Token);
             if (switching)
             {
-                await ByteRelay.RunAsync(client, upstream, capture, allowHalfClose: false, exchange.Token);
+                await ByteRelay.RunAsync(client, upstream, capture, throttle, allowHalfClose: false, exchange.Token);
                 return false;
             }
 
             if (responseBody is not null)
             {
-                await responseBody.WriteToAsync(client.Stream, capture?.ResponseBody, exchange.Token);
+                await responseBody.WriteToAsync(toClient, capture?.ResponseBody, exchange.Token);
             }
             else
             {
                 await HttpWireBody.CopyAsync(
-                    response.Wire, upstream.Input, client.Stream, responseLength, capture?.ResponseBody, exchange.Token);
+                    response.Wire, upstream.Input, toClient, responseLength, capture?.ResponseBody, exchange.Token);
             }
 
             if (capture is not null)

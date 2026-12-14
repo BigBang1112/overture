@@ -14,4 +14,9 @@ public sealed partial class ProxySettingsView : UserControl
     {
         SettingsScrollViewer.Offset = new Vector(0, InspectionSection.Bounds.Top);
     }
+
+    internal void ScrollToThrottling()
+    {
+        SettingsScrollViewer.Offset = new Vector(0, ThrottlingSection.Bounds.Top);
+    }
 }
