@@ -28,7 +28,7 @@
   <ItemGroup>
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
     <!-- Builds the rules worker next to the proxy, which starts it when rules are configured. -->
-    <ProjectReference Include="../Overture.Scripting/Overture.Scripting.csproj" />
+    <ProjectReference Include="../Overture.Scripting.Worker/Overture.Scripting.Worker.csproj" />
     <InternalsVisibleTo Include="Overture.Tests" />
   </ItemGroup>
 </Project>

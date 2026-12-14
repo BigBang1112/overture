@@ -351,7 +351,7 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Console": "[11.0.0, )",
           "Overture.Contracts": "[1.0.0, )",
-          "Overture.Scripting": "[1.0.0, )"
+          "Overture.Scripting.Worker": "[1.0.0, )"
         }
       },
       "overture.scripting": {
@@ -359,6 +359,13 @@
         "dependencies": {
           "Microsoft.CodeAnalysis.CSharp.Scripting": "[5.12.0, )",
           "Overture.Contracts": "[1.0.0, )"
+        }
+      },
+      "overture.scripting.worker": {
+        "type": "Project",
+        "dependencies": {
+          "Overture.Contracts": "[1.0.0, )",
+          "Overture.Scripting": "[1.0.0, )"
         }
       },
       "Microsoft.CodeAnalysis.CSharp.Scripting": {

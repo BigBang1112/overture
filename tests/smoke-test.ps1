@@ -92,7 +92,7 @@ try {
     # The helper writes UTF-8.
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
-    foreach ($file in "Overture.Desktop$suffix", "Overture.Proxy$suffix", "overture$suffix", "Overture.Scripting$suffix") {
+    foreach ($file in "Overture.Desktop$suffix", "Overture.Proxy$suffix", "overture$suffix", "Overture.Scripting.Worker$suffix") {
         if (-not (Test-Path (Join-Path $publish $file))) {
             Stop-Smoke "$file is missing from $publish."
         }

@@ -108,6 +108,13 @@
           "Overture.Contracts": "[1.0.0, )"
         }
       },
+      "overture.scripting.worker": {
+        "type": "Project",
+        "dependencies": {
+          "Overture.Contracts": "[1.0.0, )",
+          "Overture.Scripting": "[1.0.0, )"
+        }
+      },
       "Microsoft.CodeAnalysis.CSharp.Scripting": {
         "type": "CentralTransitive",
         "requested": "[5.12.0, )",

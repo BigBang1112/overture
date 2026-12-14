@@ -33,6 +33,7 @@
   <ItemGroup>
     <TrimmerRootAssembly Include="System.Private.CoreLib;System.Linq;System.Private.Uri" />
     <TrimmerRootAssembly Include="Overture.Scripting;Overture.Contracts" />
+    <TrimmerRootAssembly Include="Overture.Scripting.Worker" />
     <TrimmerRootAssembly Include="Microsoft.CodeAnalysis;Microsoft.CodeAnalysis.CSharp" />
     <TrimmerRootAssembly Include="Microsoft.CodeAnalysis.Scripting;Microsoft.CodeAnalysis.CSharp.Scripting" />
   </ItemGroup>
@@ -68,8 +69,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The rules worker: the editor compiles scripts with it, and the proxy starts it from the desktop's folder. -->
+    <!-- The editor compiles scripts exactly as the rules worker does. -->
     <ProjectReference Include="../Overture.Scripting/Overture.Scripting.csproj" />
+    <!-- The rules worker, which the proxy starts from the desktop's folder. -->
+    <ProjectReference Include="../Overture.Scripting.Worker/Overture.Scripting.Worker.csproj" />
     <!-- A build for development runs the proxy and the MCP helper next to the desktop on the same runtime. -->
     <ProjectReference Include="../Overture.Proxy/Overture.Proxy.csproj" Condition="'$(RuntimeIdentifier)' == ''" />
     <!-- The MCP helper agents start, next to the desktop so Settings can show its path. -->

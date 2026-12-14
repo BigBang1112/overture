@@ -5,6 +5,7 @@
     <Project Path="src/Overture.Desktop/Overture.Desktop.csproj" />
     <Project Path="src/Overture.Proxy/Overture.Proxy.csproj" />
     <Project Path="src/Overture.Scripting/Overture.Scripting.csproj" />
+    <Project Path="src/Overture.Scripting.Worker/Overture.Scripting.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Overture.Tests/Overture.Tests.csproj" />

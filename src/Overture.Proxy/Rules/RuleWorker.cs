@@ -27,7 +27,7 @@ internal sealed class RuleWorker : IAsyncDisposable
         _logger = logger;
         ReplacementFolder = Path.Combine(bodyFolder, $"worker-{Guid.NewGuid():N}");
         Directory.CreateDirectory(ReplacementFolder);
-        var executable = OperatingSystem.IsWindows() ? "Overture.Scripting.exe" : "Overture.Scripting";
+        var executable = OperatingSystem.IsWindows() ? "Overture.Scripting.Worker.exe" : "Overture.Scripting.Worker";
         var startInfo = new ProcessStartInfo
         {
             FileName = Path.Combine(AppContext.BaseDirectory, executable),

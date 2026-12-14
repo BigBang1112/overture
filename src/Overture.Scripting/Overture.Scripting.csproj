@@ -1,14 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <!-- Takes the desktop's platform, so a published desktop and its worker share one bundled runtime. -->
-    <IsRidAgnostic>false</IsRidAgnostic>
-  </PropertyGroup>
-
+  <!-- The API rules scripts use, and how they compile and run: the worker and the desktop's editor both use it. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
-    <!-- The desktop's editor compiles scripts the same way the worker does. -->
+    <InternalsVisibleTo Include="Overture.Scripting.Worker" />
     <InternalsVisibleTo Include="Overture.Desktop" />
     <InternalsVisibleTo Include="Overture.Tests" />
   </ItemGroup>

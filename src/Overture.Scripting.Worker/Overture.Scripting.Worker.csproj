@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Takes the desktop's platform, so a published desktop and its worker share one bundled runtime. -->
+    <IsRidAgnostic>false</IsRidAgnostic>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
+    <ProjectReference Include="../Overture.Scripting/Overture.Scripting.csproj" />
+  </ItemGroup>
+</Project>

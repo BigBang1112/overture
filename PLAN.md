@@ -8,7 +8,8 @@ A Fiddler alternative with its own UI, built with .NET 11 (STS) and Avalonia for
 | --- | --- |
 | `Overture.Desktop` | Avalonia MVVM UI: capture controls, filterable request list, inspectors, and script editor. |
 | `Overture.Proxy` | Headless loopback proxy: a socket-based HTTP/1.1 engine with `System.IO.Pipelines` for parsing and streaming. It uses the same engine over `SslStream` for inspected CONNECT tunnels, and its parser for the built-in sample origin that Test capture calls. It runs on the base runtime, without ASP.NET Core. |
-| `Overture.Scripting` | Separate Roslyn worker for user-enabled `.csx` rules. |
+| `Overture.Scripting` | The API `.csx` rules are written against, and how they compile and run with Roslyn. The rules worker and the desktop's editor share it, so they report the same errors. |
+| `Overture.Scripting.Worker` | Separate process that runs user-enabled rules for the proxy. |
 | `Overture.Cli` | `overture mcp` helper for existing agent clients; connects to the running desktop over current-user-only IPC. |
 | `Overture.Contracts` | Shared capture models and IPC messages; independent of UI and proxy implementation. |
 

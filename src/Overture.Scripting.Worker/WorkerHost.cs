@@ -2,7 +2,7 @@ using System.Threading.Channels;
 using Overture.Contracts.Ipc;
 using Overture.Contracts.Ipc.Worker;
 
-namespace Overture.Scripting;
+namespace Overture.Scripting.Worker;
 
 /// <summary>
 /// Serves the proxy's commands. Scripts load one at a time, in order, while rules keep running concurrently on the

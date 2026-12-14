@@ -1,5 +1,5 @@
 using Overture.Contracts.Ipc.Worker;
-using Overture.Scripting;
+using Overture.Scripting.Worker;
 
 // stdout carries only protocol frames. Scripts that write to or read from the console get null streams instead, so
 // they cannot corrupt the channel or consume the proxy's commands.
