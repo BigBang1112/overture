@@ -142,9 +142,17 @@ public sealed class HttpCaptureTests
             await Assert.That(rawLayout.RowDefinitions[1].Height.IsAuto).IsTrue();
             await Assert.That(rawLayout.RowDefinitions[3].Height.IsStar).IsTrue();
             await Assert.That(inspector.ResponseRaw).Contains(LoopbackOrigin.SampleBody.TrimEnd());
-            using var inspectorProcess = OperatingSystem.IsWindows() ? Process.GetCurrentProcess() : null;
-            await Assert.That(inspector.Fields).Contains(new InspectorField(
-                "Process", inspectorProcess?.ProcessName ?? "Unknown"));
+            if (OperatingSystem.IsWindows())
+            {
+                using var inspectorProcess = Process.GetCurrentProcess();
+                await Assert.That(inspector.Fields).Contains(new InspectorField("Process", inspectorProcess.ProcessName));
+            }
+            else
+            {
+                // Only Windows reports the client process, so the field would always say Unknown.
+                await Assert.That(inspector.Fields.Any(field => field.Label == "Process")).IsFalse();
+            }
+
             await Assert.That(inspector.Fields.Single(field => field.Label == "Started").StartsGroup).IsTrue();
 
             var filter = DesktopTests.Find<TextBox>(window, "FilterBox");
@@ -187,7 +195,7 @@ public sealed class HttpCaptureTests
                 cancellationToken);
             var selected = captures.Requests.Single(item => item.Url == sampleUrl);
             list.SelectedItem = selected;
-            await WaitUntilAsync(() => captures.Inspector!.Loading.IsCompleted, cancellationToken);
+            await WaitUntilAsync(() => captures.InspectorReady.IsCompleted, cancellationToken);
             var inspectorTabs = DesktopTests.Find<TabControl>(window, "Inspector");
             var bodyTab = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorBodyTab");
             inspectorTabs.SelectedItem = bodyTab;
@@ -284,7 +292,7 @@ public sealed class HttpCaptureTests
                 cancellationToken);
             var xmlRow = captures.Requests.Single(item => item.Url == xmlTarget.AbsoluteUri);
             list.SelectedItem = xmlRow;
-            await WaitUntilAsync(() => captures.Inspector!.Loading.IsCompleted, cancellationToken);
+            await WaitUntilAsync(() => captures.InspectorReady.IsCompleted, cancellationToken);
             window.UpdateLayout();
             await Assert.That((inspectorTabs.SelectedItem as TabItem)?.Name).IsEqualTo("InspectorBodyTab");
 

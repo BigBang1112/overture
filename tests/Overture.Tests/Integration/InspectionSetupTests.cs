@@ -123,10 +123,10 @@ public sealed class InspectionSetupTests
                 cancellationToken);
             captures.SelectedRequest = captures.Requests.First(item => item.Url == url);
             var fields = captures.Inspector!.Fields.ToDictionary(field => field.Label, field => field.Value);
-            await Assert.That(fields["HTTPS"]).IsEqualTo("Decrypted by Overture");
-            await Assert.That(fields["Client TLS"]).StartsWith("TLS 1.");
-            await Assert.That(fields["Server TLS"]).StartsWith("TLS 1.");
-            await Assert.That(fields["Key exchange"]).Contains("can't be confirmed");
+            await Assert.That(fields["TLS with client"]).StartsWith("TLS 1.");
+            await Assert.That(fields["TLS with server"]).StartsWith("TLS 1.");
+            await Assert.That(fields.ContainsKey("TLS handshake with server")).IsTrue();
+            await Assert.That(fields.ContainsKey("Key exchange")).IsFalse();
 
             // Exclusions are saved through the proxy and remembered.
             inspection.ExcludedHostsText = "*.internal.test\nlocalhost";

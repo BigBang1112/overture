@@ -13,12 +13,19 @@ namespace Overture.Desktop.Inspector;
 internal sealed class InspectorViewModel : INotifyPropertyChanged
 {
     private const string LoadingNote = "Loading…";
+
+    /// <summary>
+    /// How long reading bodies may take before the inspector says it is loading. Reads are usually far quicker, and
+    /// saying so for those would only flash the message.
+    /// </summary>
+    public static readonly TimeSpan LoadingDelay = TimeSpan.FromMilliseconds(300);
     private readonly CapturedExchange _capture;
     private readonly ILogger _logger;
     private CancellationToken _cancellation;
     private bool _loaded;
     private ImagePreview? _requestImage;
     private ImagePreview? _responseImage;
+    private bool _loadingShown;
 
     private InspectorViewModel(CapturedExchange capture, ILogger logger)
     {
@@ -38,6 +45,9 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string Title { get; }
+
+    /// <summary>The id of the capture this shows a snapshot of.</summary>
+    public long CaptureId => _capture.Id;
 
     /// <summary>Whether this is a tunnel, which has no HTTP bodies, bytes, or rules to show.</summary>
     public bool IsTunnel => _capture.Kind == CaptureKind.Tunnel;
@@ -72,10 +82,10 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     public string? ResponseNote { get; private set; }
 
     /// <summary>The request body on the Body tab.</summary>
-    public BodyView RequestBody { get; private set; } = BodyView.Message(LoadingNote);
+    public BodyView RequestBody { get; private set; } = BodyView.Blank;
 
     /// <summary>The response body on the Body tab.</summary>
-    public BodyView ResponseBody { get; private set; } = BodyView.Message(LoadingNote);
+    public BodyView ResponseBody { get; private set; } = BodyView.Blank;
 
     public HexBodyPreview RequestHex { get; }
 
@@ -145,7 +155,18 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         var response = LoadSideAsync(_capture.ResponseBody, _capture.ResponseHeaders, force, cancellationToken);
         var requestImage = ImagePreview.LoadAsync(_capture.RequestBody, _capture.RequestHeaders, cancellationToken);
         var responseImage = ImagePreview.LoadAsync(_capture.ResponseBody, _capture.ResponseHeaders, cancellationToken);
-        await Task.WhenAll(request, response, requestImage, responseImage);
+        var reading = Task.WhenAll(request, response, requestImage, responseImage);
+
+        // A forced load keeps showing the deferred bodies until it is done.
+        if (!force && await Task.WhenAny(reading, Task.Delay(LoadingDelay, cancellationToken)) != reading &&
+            !cancellationToken.IsCancellationRequested)
+        {
+            _loadingShown = true;
+            Show(Placeholder(_capture.RequestBody, _capture.RequestHeaders),
+                Placeholder(_capture.ResponseBody, _capture.ResponseHeaders));
+        }
+
+        await reading;
         cancellationToken.ThrowIfCancellationRequested();
         _loaded = true;
         _requestImage = await requestImage;
@@ -158,23 +179,45 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     {
         var capture = _capture;
         var tunneled = capture.Kind == CaptureKind.Tunnel;
+        var requestPending = IsQuietlyLoading(request);
+        var responsePending = IsQuietlyLoading(response);
+        if (requestPending)
+        {
+            request = request with { Note = null };
+        }
+
+        if (responsePending)
+        {
+            response = response with { Note = null };
+        }
+
         RequestRaw = BuildRaw(RequestLine(capture), capture.RequestHeaders, request);
         ResponseRaw = capture.StatusCode is null
             ? "No response yet."
             : BuildRaw(StatusLine(capture), capture.ResponseHeaders, response);
         RequestNote = request.Note;
         ResponseNote = tunneled ? capture.TunnelReason : response.Note;
-        RequestBody = BodyView.Choose(
-            capture.RequestBody, request, _requestImage, loading: request.Note == LoadingNote,
-            BodyFormatter.MediaTypeOf(capture.RequestHeaders));
+        RequestBody = requestPending
+            ? BodyView.Blank
+            : BodyView.Choose(
+                capture.RequestBody, request, _requestImage, loading: request.Note == LoadingNote,
+                BodyFormatter.MediaTypeOf(capture.RequestHeaders));
         ResponseBody = capture.StatusCode is null
             ? BodyView.Message("No response yet.")
-            : BodyView.Choose(
-                capture.ResponseBody, response, _responseImage, loading: response.Note == LoadingNote,
-                BodyFormatter.MediaTypeOf(capture.ResponseHeaders));
+            : responsePending
+                ? BodyView.Blank
+                : BodyView.Choose(
+                    capture.ResponseBody, response, _responseImage, loading: response.Note == LoadingNote,
+                    BodyFormatter.MediaTypeOf(capture.ResponseHeaders));
         HasDeferredBodies = request.IsDeferred || response.IsDeferred;
         Fields = BuildFields(capture, request, response);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
+    /// <summary>Whether a body is still being read, but not yet for long enough to say so.</summary>
+    private bool IsQuietlyLoading(BodyPreview preview)
+    {
+        return preview.Note == LoadingNote && !_loadingShown;
     }
 
     internal static string RequestLine(CapturedExchange capture)
@@ -210,11 +253,14 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
 
     private static List<InspectorField> BuildFields(CapturedExchange capture, BodyPreview request, BodyPreview response)
     {
-        var fields = new List<InspectorField>
+        var fields = new List<InspectorField> { new("Status", DescribeStatus(capture)) };
+
+        // Only Windows reports which process connected, so elsewhere the field would always say Unknown.
+        if (capture.ClientProcess is not null || OperatingSystem.IsWindows())
         {
-            new("Status", DescribeStatus(capture)),
-            new("Process", capture.ClientProcess?.Name is { Length: > 0 } name ? name : "Unknown")
-        };
+            fields.Add(new InspectorField(
+                "Process", capture.ClientProcess?.Name is { Length: > 0 } name ? name : "Unknown"));
+        }
 
         if (capture.Failure is { } failure)
         {
@@ -251,7 +297,7 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
 
         var timing = new List<InspectorField>
         {
-            new("Started", capture.StartedAt.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.CurrentCulture))
+            new("Started", FormatStarted(capture.StartedAt, DateTimeOffset.Now))
         };
 
         var timings = capture.Timings;
@@ -266,7 +312,8 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
 
         if (timings.TlsHandshakeMilliseconds is { } handshake)
         {
-            timing.Add(new InspectorField("TLS handshake", FormatDuration(handshake)));
+            // Only the handshake with the server is timed; the client's happened when its tunnel opened.
+            timing.Add(new InspectorField("TLS handshake with server", FormatDuration(handshake)));
         }
 
         if (timings.TimeToFirstByteMilliseconds is { } firstByte)
@@ -286,14 +333,15 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         var sizes = new List<InspectorField>();
         if (capture.Kind == CaptureKind.Tunnel)
         {
+            // Counted on the client's side: in a decrypted tunnel, the server's side is a separate TLS session.
             if (capture.BytesSent is { } sent)
             {
-                sizes.Add(new InspectorField("Sent to server", BodyFormatter.FormatSize(sent)));
+                sizes.Add(new InspectorField("Sent by client", BodyFormatter.FormatSize(sent)));
             }
 
             if (capture.BytesReceived is { } received)
             {
-                sizes.Add(new InspectorField("Received from server", BodyFormatter.FormatSize(received)));
+                sizes.Add(new InspectorField("Received by client", BodyFormatter.FormatSize(received)));
             }
         }
         else
@@ -338,30 +386,31 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
 
     private static List<InspectorField> TlsFields(CapturedExchange capture)
     {
+        // Overture having TLS with the client is what decrypting means, so that needs no field of its own.
         var fields = new List<InspectorField>();
-        if (capture.Kind == CaptureKind.Http && capture.IsInspected)
-        {
-            fields.Add(new InspectorField("HTTPS", "Decrypted by Overture"));
-        }
-
         if (capture.ClientTls is { } client)
         {
-            fields.Add(new InspectorField("Client TLS", DescribeTls(client)));
+            fields.Add(new InspectorField("TLS with client", DescribeTls(client)));
         }
 
         if (capture.UpstreamTls is { } upstream)
         {
-            fields.Add(new InspectorField("Server TLS", DescribeTls(upstream)));
+            fields.Add(new InspectorField("TLS with server", DescribeTls(upstream)));
         }
 
-        if (capture.ClientTls is not null || capture.UpstreamTls is not null)
-        {
-            fields.Add(new InspectorField(
-                "Key exchange",
-                "Not reported by the platform, so post-quantum key agreement can't be confirmed."));
-        }
-
+        // No key exchange field: the platform doesn't report the negotiated group, and a field that always says so
+        // tells nothing about this capture.
         return fields;
+    }
+
+    /// <summary>The start time, with the date for captures from an earlier day than <paramref name="now"/>.</summary>
+    internal static string FormatStarted(DateTimeOffset startedAt, DateTimeOffset now)
+    {
+        var local = startedAt.ToLocalTime();
+        var time = local.ToString("HH:mm:ss.fff", CultureInfo.CurrentCulture);
+        return local.Date == now.ToLocalTime().Date
+            ? time
+            : $"{local.ToString("d", CultureInfo.CurrentCulture)} {time}";
     }
 
     private static string DescribeTls(CapturedTls tls)

@@ -167,6 +167,12 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     public bool HasInspector => Inspector is not null;
 
+    /// <summary>
+    /// Completes once <see cref="Inspector"/> shows the latest snapshot of the selected capture with its bodies read;
+    /// canceled if a later snapshot or selection takes over first.
+    /// </summary>
+    public Task InspectorReady { get; private set; } = Task.CompletedTask;
+
     public bool IsEmpty => _visible.Count == 0;
 
     public string EmptyText => (_all.Count, ProxyAddress) switch
@@ -428,8 +434,35 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
         var inspector = InspectorViewModel.Create(capture, _logger);
         _inspectorLoading = new CancellationTokenSource();
+        if (Inspector?.CaptureId == capture.Id)
+        {
+            InspectorReady = ShowWhenReadAsync(inspector, _inspectorLoading.Token);
+        }
+        else
+        {
+            Inspector = inspector;
+            InspectorReady = inspector.StartLoading(_inspectorLoading.Token);
+        }
+
+        InspectorReady.Forget(_logger);
+    }
+
+    /// <summary>
+    /// Shows a newer snapshot of the capture on show once its bodies are read, or once reading takes long enough for the
+    /// inspector to say it is loading. Snapshots keep arriving while a response downloads, and replacing the inspector
+    /// at once would blank the bodies on each one until they are read again.
+    /// </summary>
+    private async Task ShowWhenReadAsync(InspectorViewModel inspector, CancellationToken cancellationToken)
+    {
+        var loading = inspector.StartLoading(cancellationToken);
+        if (!loading.IsCompleted)
+        {
+            await Task.WhenAny(loading, Task.Delay(InspectorViewModel.LoadingDelay, cancellationToken));
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         Inspector = inspector;
-        inspector.StartLoading(_inspectorLoading.Token).Forget(_logger);
+        await loading;
     }
 
     private void NotifyCounts()

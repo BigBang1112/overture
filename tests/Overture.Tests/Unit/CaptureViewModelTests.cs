@@ -31,10 +31,7 @@ public sealed class CaptureViewModelTests
 
         // Act
         view.Apply(completed);
-        while (!view.Inspector!.Loading.IsCompleted)
-        {
-            await Task.Delay(10);
-        }
+        await view.InspectorReady;
 
         // Assert
         await Assert.That(view.Requests.Count).IsEqualTo(1);

@@ -27,6 +27,9 @@ internal sealed record BodyView(
     /// <summary>Whether the view needs room, unlike a one-line message.</summary>
     public bool FillsSpace => Kind != BodyViewKind.Message;
 
+    /// <summary>Nothing, for a body still being read before it is worth saying so.</summary>
+    public static BodyView Blank { get; } = new(BodyViewKind.Message, null);
+
     public static BodyView Message(string text)
     {
         return new BodyView(BodyViewKind.Message, text);
