@@ -1,0 +1,81 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:about="using:Overture.Desktop.About"
+             x:Class="Overture.Desktop.About.AboutView"
+             x:DataType="about:AboutViewModel">
+  <UserControl.Styles>
+    <Style Selector="HyperlinkButton">
+      <Setter Property="Padding" Value="0,2" />
+      <Setter Property="TextBlock.TextDecorations" Value="{x:Null}" />
+    </Style>
+    <Style Selector="HyperlinkButton:pointerover, HyperlinkButton:focus-visible">
+      <Setter Property="TextBlock.TextDecorations" Value="Underline" />
+    </Style>
+    <Style Selector="StackPanel.links">
+      <Setter Property="Orientation" Value="Horizontal" />
+      <Setter Property="Spacing" Value="20" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="12,10,12,12" Spacing="12" MaxWidth="900">
+      <Border Classes="workspace-panel" Padding="16">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+          <Image Source="/Assets/Overture.png" Width="64" Height="64" VerticalAlignment="Top"
+                 RenderOptions.BitmapInterpolationMode="HighQuality" AutomationProperties.AccessibilityView="Raw" />
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="Overture" FontSize="22" FontWeight="SemiBold" />
+            <TextBlock Classes="muted" Text="HTTP debugging proxy" />
+            <SelectableTextBlock x:Name="AboutDetails" Text="{Binding Details}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                 FontFamily="{StaticResource CaptureMonospace}" FontSize="12"
+                                 AutomationProperties.Name="Version details" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Classes="workspace-panel" Padding="16">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="pane-title" Text="Links" />
+          <StackPanel Classes="links">
+            <HyperlinkButton Content="Source code" NavigateUri="{Binding SourceUri}" />
+            <HyperlinkButton Content="Report a problem" NavigateUri="{Binding IssuesUri}" />
+            <HyperlinkButton Content="Releases" NavigateUri="{Binding ReleasesUri}" />
+          </StackPanel>
+          <TextBlock Classes="section-title next-section" Text="Support development" />
+          <StackPanel Classes="links">
+            <HyperlinkButton Content="Ko-fi" NavigateUri="{Binding KoFiUri}" />
+            <HyperlinkButton Content="PayPal" NavigateUri="{Binding PayPalUri}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="workspace-panel" Padding="16">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="pane-title" Text="License" />
+          <TextBlock Text="© 2026 Petr Pivoňka · AGPL-3.0-only" TextWrapping="Wrap" />
+          <HyperlinkButton Content="License text" NavigateUri="{Binding LicenseUri}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="workspace-panel" Padding="16">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="pane-title" Text="Third-party software" />
+          <ItemsControl x:Name="ThirdPartyList" ItemsSource="{Binding ThirdParty}" Grid.IsSharedSizeScope="True">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="about:ThirdPartyComponent">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="ThirdPartyName" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <HyperlinkButton Content="{Binding Name}" NavigateUri="{Binding Project}" Margin="0,0,24,0" />
+                  <TextBlock Grid.Column="1" Classes="muted" Text="{Binding License}" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

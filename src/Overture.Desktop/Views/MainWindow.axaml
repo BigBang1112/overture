@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:about="using:Overture.Desktop.About"
         xmlns:capture="using:Overture.Desktop.Capture"
         xmlns:views="using:Overture.Desktop.Views"
         xmlns:rules="using:Overture.Desktop.Rules"
@@ -23,6 +24,9 @@
       </TabItem>
       <TabItem x:Name="SettingsTab" Header="Settings">
         <settings:ProxySettingsView x:Name="SettingsView" />
+      </TabItem>
+      <TabItem x:Name="AboutTab" Header="About">
+        <about:AboutView x:Name="AboutView" DataContext="{Binding About}" />
       </TabItem>
     </TabControl>
 

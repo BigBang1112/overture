@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows.Input;
+using Overture.Desktop.About;
 using Overture.Desktop.Agents;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
@@ -44,6 +45,9 @@ internal sealed class MainViewModel(
 
     /// <summary>Updates of an installed copy, in Settings and the banner when one is ready.</summary>
     public UpdatesViewModel Updates { get; } = updates;
+
+    /// <summary>The version, links, and licenses.</summary>
+    public AboutViewModel About { get; } = new();
 
     /// <summary>Opens the HTTPS inspection settings, from the Capture toolbar.</summary>
     public ICommand? ShowInspectionSettings { get; init; }

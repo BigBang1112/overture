@@ -48,6 +48,7 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets/Overture.ico" />
+    <AvaloniaResource Include="Assets/Overture.png" />
     <AvaloniaResource Include="Assets/Fonts/*.ttf" />
     <None Include="Assets/Fonts/*-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

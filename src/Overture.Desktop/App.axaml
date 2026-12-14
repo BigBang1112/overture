@@ -57,6 +57,15 @@
           <SolidColorBrush x:Key="CaptureError" Color="#A8201A" />
           <SolidColorBrush x:Key="SearchMatch" Color="#FFE27A" />
           <SolidColorBrush x:Key="RulesWarning" Color="#8A5300" />
+          <!-- Links in About take the accent, visited or not, and a stronger shade under the pointer. -->
+          <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#1565C0" />
+          <SolidColorBrush x:Key="HyperlinkButtonForegroundVisited" Color="#1565C0" />
+          <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="#0D47A1" />
+          <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="#0D47A1" />
+          <SolidColorBrush x:Key="HyperlinkButtonForegroundVisitedPointerOver" Color="#0D47A1" />
+          <SolidColorBrush x:Key="HyperlinkButtonForegroundVisitedPressed" Color="#0D47A1" />
+          <SolidColorBrush x:Key="HyperlinkButtonBackgroundPointerOver" Color="Transparent" />
+          <SolidColorBrush x:Key="HyperlinkButtonBackgroundPressed" Color="Transparent" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="CaptureBackground" Color="#111111" />
@@ -118,6 +127,15 @@
           <SolidColorBrush x:Key="CaptureError" Color="#FFA39C" />
           <SolidColorBrush x:Key="SearchMatch" Color="#7A5F00" />
           <SolidColorBrush x:Key="RulesWarning" Color="#FFC94D" />
+          <!-- Links in About take the accent, visited or not, and a stronger shade under the pointer. -->
+          <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#4CB7FF" />
+          <SolidColorBrush x:Key="HyperlinkButtonForegroundVisited" Color="#4CB7FF" />
+          <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="#9AD7FF" />
+          <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="#9AD7FF" />
+          <SolidColorBrush x:Key="HyperlinkButtonForegroundVisitedPointerOver" Color="#9AD7FF" />
+          <SolidColorBrush x:Key="HyperlinkButtonForegroundVisitedPressed" Color="#9AD7FF" />
+          <SolidColorBrush x:Key="HyperlinkButtonBackgroundPointerOver" Color="Transparent" />
+          <SolidColorBrush x:Key="HyperlinkButtonBackgroundPressed" Color="Transparent" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
 
