@@ -95,6 +95,7 @@ endpoints.SamplePort = sampleListener!.IPEndPoint!.Port;
 await using var rules = new RuleHost(outbox.Enqueue, Path.Combine(captureFolder, "rules"), logger);
 var forwarder = new HttpForwarder(outbox, endpoints, inspection, rules, logger);
 var server = new ProxySocketServer(proxyListener, forwarder, logger);
+var resender = new RequestResender(forwarder, outbox, captureFolder, logger);
 var serving = server.RunAsync(shutdown.Token);
 var runningRules = rules.RunAsync(shutdown.Token);
 try
@@ -139,6 +140,7 @@ finally
     try
     {
         await serving;
+        await resender.WhenStoppedAsync();
         await runningRules;
     }
     catch (SocketException exception)
@@ -194,6 +196,9 @@ async Task ReadCommandsAsync(CancellationToken cancellationToken)
                 break;
             case SetRuleBodyLimit limit:
                 rules.SetBodyLimit(limit.Mebibytes);
+                break;
+            case ResendRequest resend:
+                resender.Start(resend, cancellationToken);
                 break;
         }
     }

@@ -36,6 +36,7 @@ internal sealed class ProxyProcess : IAsyncDisposable
     {
         _logger = logger;
         _diagnostics = diagnostics;
+        CaptureFolder = captureFolder;
         var executable = OperatingSystem.IsWindows() ? "Overture.Proxy.exe" : "Overture.Proxy";
         var startInfo = new ProcessStartInfo
         {
@@ -51,7 +52,7 @@ internal sealed class ProxyProcess : IAsyncDisposable
         startInfo.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
         if (captureFolder is not null)
         {
-            startInfo.ArgumentList.Add(CaptureFolder.Option);
+            startInfo.ArgumentList.Add(Contracts.CaptureFolder.Option);
             startInfo.ArgumentList.Add(captureFolder);
         }
         foreach (var (name, value) in environment ?? new Dictionary<string, string?>())
@@ -79,6 +80,9 @@ internal sealed class ProxyProcess : IAsyncDisposable
             await reading;
         }
     }
+
+    /// <summary>The folder for captured bodies given at start, or null when the proxy chose its own.</summary>
+    public string? CaptureFolder { get; }
 
     public async Task SendAsync(ProxyCommand command, CancellationToken cancellationToken)
     {

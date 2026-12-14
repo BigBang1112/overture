@@ -9,4 +9,5 @@ namespace Overture.Contracts.Ipc.Commands;
 [JsonDerivedType(typeof(DeleteCertificateAuthority), "delete-ca")]
 [JsonDerivedType(typeof(ConfigureRules), "configure-rules")]
 [JsonDerivedType(typeof(SetRuleBodyLimit), "set-rule-body-limit")]
+[JsonDerivedType(typeof(ResendRequest), "resend-request")]
 public abstract record ProxyCommand;

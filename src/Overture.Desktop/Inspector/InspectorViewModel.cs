@@ -58,6 +58,9 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     /// <summary>Whether the request can be copied as a curl command; a tunnel has no HTTP request to repeat.</summary>
     public bool CanCopyAsCurl => _capture.Kind != CaptureKind.Tunnel;
 
+    /// <summary>Whether Edit and resend applies: to HTTP requests, not tunnels or requests the proxy couldn't read.</summary>
+    public bool CanResend => _capture.Kind == CaptureKind.Http && Uri.TryCreate(_capture.Url, UriKind.Absolute, out _);
+
     public IReadOnlyList<InspectorField> Fields { get; private set; } = [];
 
     /// <summary>What the request and response rules did, in that order, for the rules that ran.</summary>

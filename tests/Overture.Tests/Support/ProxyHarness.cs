@@ -24,11 +24,15 @@ internal sealed class ProxyHarness : IAsyncDisposable
     private ProxyHarness(string dataDirectory, int port)
     {
         DataDirectory = dataDirectory;
+        // Not inside the data folder, which some tests make unusable on purpose.
+        CaptureFolder = Path.Combine(TestEnvironment.Root, "captures-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(CaptureFolder);
         _process = new ProxyProcess(
             NullLogger.Instance,
             Diagnostics.Enqueue,
             port,
-            new Dictionary<string, string?> { [OvertureDirectories.DataOverrideVariable] = dataDirectory });
+            new Dictionary<string, string?> { [OvertureDirectories.DataOverrideVariable] = dataDirectory },
+            CaptureFolder);
         _reading = _process.ReadEventsAsync(message => _events.Writer.TryWrite(message), _stop.Token);
     }
 
@@ -43,6 +47,9 @@ internal sealed class ProxyHarness : IAsyncDisposable
 
     /// <summary>This proxy's own data folder, where it keeps its certificate authority.</summary>
     public string DataDirectory { get; }
+
+    /// <summary>Where the proxy writes captured bodies, as the desktop names it for each run.</summary>
+    public string CaptureFolder { get; }
 
     public ProxyListening Listening { get; private set; } = null!;
 

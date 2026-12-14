@@ -40,6 +40,8 @@ internal sealed class ExchangeCapture(
 
     public bool IsInspected { get; set; }
 
+    public long? ResendId { get; set; }
+
     public CapturedTls? ClientTls { get; set; }
 
     public CapturedTls? UpstreamTls { get; set; }
@@ -89,6 +91,7 @@ internal sealed class ExchangeCapture(
             Method = method,
             Url = url,
             ClientProcess = clientProcess,
+            ResendId = ResendId,
             StatusCode = StatusCode,
             RequestHeaders = RequestHeaders,
             ResponseHeaders = ResponseHeaders,

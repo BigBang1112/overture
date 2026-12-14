@@ -16,6 +16,7 @@ using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Agents;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
+using Overture.Desktop.Resend;
 using Overture.Desktop.Rules;
 using Overture.Desktop.Settings;
 using Overture.Desktop.Sharing;
@@ -41,6 +42,7 @@ public sealed partial class MainWindow : Window
     private readonly string _logFolder;
     private ProxyProcess? _proxy;
     private CancellationTokenSource? _run;
+    private long _resends;
     private bool _capturing;
     private bool _restartRequested;
     private bool _confirmingClose;
@@ -85,7 +87,8 @@ public sealed partial class MainWindow : Window
                 new UiCommand(() => CopyCaptureAsync(CaptureCopy.CurlAsync).Forget(_logger)),
                 new UiCommand(() => CopyRedactedSummaryAsync().Forget(_logger))),
             new UiCommand(() => ShareSelectedAsync().Forget(_logger)),
-            new UiCommand(StopSharingSelected)))
+            new UiCommand(StopSharingSelected),
+            new UiCommand(() => EditAndResendAsync().Forget(_logger))))
         {
             Sharing = _sharing,
             Agents = _agentSettings = new AgentSettingsViewModel(_settings, activity),
@@ -467,6 +470,44 @@ public sealed partial class MainWindow : Window
         }
 
         _captures.Notice = copy.Notice;
+    }
+
+    /// <summary>Opens the selected request for editing and sends the result through the proxy.</summary>
+    internal async Task EditAndResendAsync()
+    {
+        if (_captures.SelectedRequest?.Capture is not { Kind: CaptureKind.Http } capture)
+        {
+            return;
+        }
+
+        var draft = await ResendDraft.LoadAsync(capture, _shutdown.Token);
+        if (await new ResendDialog(draft).ShowDialog<ResendEdit?>(this) is not { } edit)
+        {
+            return;
+        }
+
+        if (_proxy is not { CaptureFolder: { } folder } proxy)
+        {
+            _captures.Notice = "The proxy isn't running, so the request wasn't sent.";
+            return;
+        }
+
+        var id = ++_resends;
+        string? bodyFile;
+        try
+        {
+            bodyFile = await edit.WriteBodyAsync(folder, _shutdown.Token);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            DesktopLog.ResendBodyFailed(_logger, exception.GetType().FullName);
+            _captures.Notice = "Overture could not save the body to send, so the request wasn't sent.";
+            return;
+        }
+
+        _captures.SelectWhenResent(id);
+        await proxy.SendAsync(edit.ToCommand(id, bodyFile), _shutdown.Token);
+        _captures.Notice = "Sent the request through the proxy.";
     }
 
     /// <summary>Redacts the selected request, shows the summary for review, and copies it unless the user cancels.</summary>

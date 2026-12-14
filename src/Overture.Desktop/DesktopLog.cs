@@ -71,4 +71,7 @@ internal static partial class DesktopLog
 
     [LoggerMessage(22, LogLevel.Warning, "Starting the update installer failed with {ExceptionType}")]
     public static partial void UpdateInstallFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(23, LogLevel.Warning, "Saving the body of a request to resend failed with {ExceptionType}")]
+    public static partial void ResendBodyFailed(ILogger logger, string? exceptionType);
 }

@@ -25,6 +25,9 @@ public sealed record CapturedExchange : ProxyEvent
     /// <summary>The socket owner, when the platform could identify it.</summary>
     public CapturedClientProcess? ClientProcess { get; init; }
 
+    /// <summary>For a request the desktop asked the proxy to send, the id it gave in that command.</summary>
+    public long? ResendId { get; init; }
+
     public int? StatusCode { get; init; }
 
     public IReadOnlyList<CapturedHeader> RequestHeaders { get; init; } = [];

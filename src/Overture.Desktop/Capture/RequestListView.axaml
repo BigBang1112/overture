@@ -60,6 +60,9 @@
                AutomationProperties.Name="HTTP requests" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ContextFlyout>
           <MenuFlyout>
+            <MenuItem Header="Edit and resend…" Command="{Binding Commands.Resend}"
+                      IsEnabled="{Binding Inspector.CanResend, FallbackValue=False}" />
+            <Separator />
             <MenuItem Header="Copy URL" Command="{Binding Commands.Copy.Url}" IsEnabled="{Binding HasInspector}" />
             <MenuItem Header="Copy raw request" Command="{Binding Commands.Copy.RawRequest}" IsEnabled="{Binding HasInspector}" />
             <MenuItem Header="Copy raw response" Command="{Binding Commands.Copy.RawResponse}"

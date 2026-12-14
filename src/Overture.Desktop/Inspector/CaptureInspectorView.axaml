@@ -28,16 +28,21 @@
 
   <Border Classes="workspace-panel" ClipToBounds="True">
     <Grid RowDefinitions="Auto,*">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="12,11,12,8">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="12,11,12,8">
         <TextBlock Classes="pane-title" Text="Inspector" VerticalAlignment="Center" />
         <SelectableTextBlock Classes="compact-inspector-target" Text="{Binding Inspector.Title}"
                              FontFamily="{StaticResource CaptureMonospace}" TextTrimming="CharacterEllipsis"
                              ToolTip.Tip="{Binding Inspector.Title}" VerticalAlignment="Center" />
-        <Button Grid.Column="1" x:Name="ShareCaptureButton" Content="Share" IsEnabled="{Binding HasInspector}"
+        <Button Grid.Column="1" x:Name="ResendCaptureButton" Content="Resend"
+                IsEnabled="{Binding Inspector.CanResend, FallbackValue=False}"
+                Command="{Binding Commands.Resend}"
+                ToolTip.Tip="Edit and resend"
+                AutomationProperties.HelpText="Opens a dialog to edit the selected request and send it again." />
+        <Button Grid.Column="2" x:Name="ShareCaptureButton" Content="Share" IsEnabled="{Binding HasInspector}"
                 Command="{Binding Commands.Share}"
                 ToolTip.Tip="Share with agents"
                 AutomationProperties.HelpText="Opens a dialog to share the selected requests with agents." />
-        <Button Grid.Column="2" x:Name="CopyCaptureButton" Content="Copy" IsEnabled="{Binding HasInspector}"
+        <Button Grid.Column="3" x:Name="CopyCaptureButton" Content="Copy" IsEnabled="{Binding HasInspector}"
                 AutomationProperties.HelpText="Opens the Copy menu for the selected request.">
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight">

@@ -42,13 +42,14 @@ internal sealed class HttpForwarder(
                     return;
                 }
 
-                var capture = outbox.IsRecording
+                var capture = Records(client)
                     ? new ExchangeCapture(outbox, CaptureKind.Http, request.Method,
                         DisplayUrl(request.Target, tunnel), client.ClientProcess)
                     {
                         RequestHeaders = request.Wire.CaptureHeaders(),
-                        IsInspected = tunnel is not null,
-                        ClientTls = tunnel?.ClientTls
+                        IsInspected = tunnel?.ClientTls is not null,
+                        ClientTls = tunnel?.ClientTls,
+                        ResendId = client.ResendId
                     }
                     : null;
 
@@ -175,6 +176,12 @@ internal sealed class HttpForwarder(
                 await upstream.DisposeAsync();
             }
         }
+    }
+
+    /// <summary>Whether to capture the connection's exchanges: always for requests the user asked to resend.</summary>
+    private bool Records(HttpConnection client)
+    {
+        return outbox.IsRecording || client.ResendId is not null;
     }
 
     private static string DisplayUrl(string target, InspectedTunnel? tunnel)
@@ -304,12 +311,13 @@ internal sealed class HttpForwarder(
         }
         catch (HttpWireException exception)
         {
-            if (outbox.IsRecording)
+            if (Records(client))
             {
                 var capture = new ExchangeCapture(
                     outbox, CaptureKind.Http, "—", "(request rejected before forwarding)", client.ClientProcess)
                 {
-                    StatusCode = 400
+                    StatusCode = 400,
+                    ResendId = client.ResendId
                 };
                 HttpErrorResponse.Fail(capture,
                     $"Overture could not read this request, so it answered 400 without forwarding it. The HTTP parser reported: {exception.Message}");

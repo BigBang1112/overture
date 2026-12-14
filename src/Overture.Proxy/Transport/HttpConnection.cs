@@ -11,6 +11,12 @@ internal sealed class HttpConnection(Socket socket, Stream stream, CapturedClien
     public Socket Socket { get; } = socket;
     public Stream Stream { get; } = stream;
     public CapturedClientProcess? ClientProcess { get; } = clientProcess;
+
+    /// <summary>
+    /// Set when the desktop asked the proxy to send this connection's request; such requests are captured even while
+    /// recording is paused.
+    /// </summary>
+    public long? ResendId { get; init; }
     public PipeReader Input { get; } = HttpPipe.Open(stream);
 
     public ValueTask DisposeAsync()

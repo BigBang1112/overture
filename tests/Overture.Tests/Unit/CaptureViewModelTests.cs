@@ -96,6 +96,29 @@ public sealed class CaptureViewModelTests
     }
 
     [Test]
+    public async Task Apply_AwaitedResendArrives_SelectsItOnce()
+    {
+        // Arrange
+        var view = CreateView();
+        view.Apply(CreateCapture(1));
+        view.SelectedRequest = view.Requests[0];
+        view.SelectWhenResent(5);
+
+        // Act
+        view.Apply(CreateCapture(2) with { ResendId = 4 });
+        var beforeArrival = view.SelectedRequest?.Capture.Id;
+        view.Apply(CreateCapture(3) with { ResendId = 5 });
+        var onArrival = view.SelectedRequest?.Capture.Id;
+        view.SelectedRequest = view.Requests[0];
+        view.Apply(CreateCapture(3) with { ResendId = 5, State = CaptureState.Completed });
+
+        // Assert
+        await Assert.That(beforeArrival).IsEqualTo(1);
+        await Assert.That(onArrival).IsEqualTo(3);
+        await Assert.That(view.SelectedRequest?.Capture.Id).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task Apply_UpdateStopsMatchingFilter_RemovesOnlyThatRow()
     {
         // Arrange

@@ -26,6 +26,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     private long _idOffset;
     private long _lastId;
     private long _clearedThrough;
+    private long? _awaitedResend;
     private CancellationTokenSource? _inspectorLoading;
     private string? _listenFailure;
 
@@ -278,6 +279,12 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         return true;
     }
 
+    /// <summary>Selects the capture of a request sent with this resend id when it arrives.</summary>
+    public void SelectWhenResent(long resendId)
+    {
+        _awaitedResend = resendId;
+    }
+
     /// <summary>Removes every request. Snapshots of exchanges still in progress are ignored when they arrive.</summary>
     public void Clear()
     {
@@ -319,6 +326,11 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
                 if (capture.Id + _idOffset > _clearedThrough)
                 {
                     Upsert(capture with { Id = capture.Id + _idOffset });
+                    if (capture.ResendId is { } resendId && resendId == _awaitedResend)
+                    {
+                        _awaitedResend = null;
+                        Show(capture.Id + _idOffset);
+                    }
                 }
 
                 break;

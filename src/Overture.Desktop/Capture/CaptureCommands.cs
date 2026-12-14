@@ -12,4 +12,5 @@ internal sealed record CaptureCommands(
     ICommand OpenLogFolder,
     CopyCommands Copy,
     ICommand Share,
-    ICommand StopSharing);
+    ICommand StopSharing,
+    ICommand Resend);
