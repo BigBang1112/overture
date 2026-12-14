@@ -5,6 +5,7 @@ using Avalonia.Markup.Xaml;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts;
 using Overture.Desktop.Logging;
+using Overture.Desktop.Updates;
 using Overture.Desktop.Views;
 
 namespace Overture.Desktop;
@@ -43,15 +44,16 @@ public sealed partial class App : Application
             };
 
             // Usually nothing else holds the lock, and the window opens without waiting.
-            _lock = DesktopLock.TryTake(OvertureDirectories.Data);
+            var data = DataFolder.FromEnvironment();
+            _lock = DesktopLock.TryTake(data);
             if (_lock is not null)
             {
-                desktop.MainWindow = new MainWindow();
+                desktop.MainWindow = new MainWindow(data, updates: GitHubUpdates.ForThisCopy());
             }
             else
             {
                 var logger = LoggerFactory.CreateLogger("Overture.Desktop");
-                HandOverAsync(desktop, logger).Forget(logger);
+                HandOverAsync(desktop, data, logger).Forget(logger);
             }
         }
 
@@ -59,11 +61,11 @@ public sealed partial class App : Application
     }
 
     /// <summary>Brings the running app to the front and exits, or opens the window if that app has exited meanwhile.</summary>
-    private async Task HandOverAsync(IClassicDesktopStyleApplicationLifetime desktop, ILogger logger)
+    private async Task HandOverAsync(IClassicDesktopStyleApplicationLifetime desktop, DataFolder data, ILogger logger)
     {
         try
         {
-            _lock = await DesktopLock.TakeOrHandOverAsync(OvertureDirectories.Data, logger, CancellationToken.None);
+            _lock = await DesktopLock.TakeOrHandOverAsync(data, logger, CancellationToken.None);
         }
         finally
         {
@@ -74,7 +76,7 @@ public sealed partial class App : Application
             }
         }
 
-        var window = new MainWindow();
+        var window = new MainWindow(data, updates: GitHubUpdates.ForThisCopy());
         desktop.MainWindow = window;
         window.Show();
     }

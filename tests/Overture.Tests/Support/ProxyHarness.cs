@@ -31,7 +31,7 @@ internal sealed class ProxyHarness : IAsyncDisposable
             NullLogger.Instance,
             Diagnostics.Enqueue,
             port,
-            new Dictionary<string, string?> { [OvertureDirectories.DataOverrideVariable] = dataDirectory },
+            new DataFolder(dataDirectory),
             CaptureFolder);
         _reading = _process.ReadEventsAsync(message => _events.Writer.TryWrite(message), _stop.Token);
     }

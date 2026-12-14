@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
+using Overture.Contracts;
 using Overture.Contracts.Agents;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Desktop.Agents;
@@ -26,7 +27,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly CancellationTokenSource _shutdown = new();
     private readonly CancellationTokenSource _agentsStop = new();
-    private readonly CaptureStorage _storage = CaptureStorage.ForThisProcess();
+    private readonly CaptureStorage _storage;
     private readonly AgentEndpoint _agentEndpoint;
     private readonly ILogger _logger;
     private readonly string _logFolder;
@@ -38,19 +39,22 @@ public sealed partial class MainWindow : Window
     /// <summary>The state to return to from minimized: normal, maximized, or full screen.</summary>
     private WindowState _restoredState = WindowState.Normal;
 
+    /// <summary>For the XAML previewer; the app passes its data folder to the other constructor.</summary>
     public MainWindow()
-        : this(null, GitHubUpdates.ForThisCopy())
+        : this(DataFolder.FromEnvironment())
     {
     }
 
+    /// <param name="data">Where the window keeps settings, rules, and captured bodies.</param>
     /// <param name="trust">Replaces the system trust store, so tests never change it.</param>
     /// <param name="updates">Updates of this copy; null when it can't update itself, as in tests.</param>
-    internal MainWindow(ICertificateTrust? trust, IAppUpdates? updates = null)
+    internal MainWindow(DataFolder data, ICertificateTrust? trust = null, IAppUpdates? updates = null)
     {
         var app = Application.Current as App;
         _logger = app?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
         _logFolder = app?.LogFolder ?? Logging.LogDirectory.Resolve();
-        var settings = new SettingsStore(_logger);
+        _storage = CaptureStorage.ForThisProcess(data.Captures);
+        var settings = new SettingsStore(_logger, data.Settings);
         InitializeComponent();
 
         Connection = new ProxyConnection(_logger);
@@ -75,7 +79,7 @@ public sealed partial class MainWindow : Window
             new InspectionViewModel(
                 settings, trust ?? new SystemCertificateTrust(_logger), Connection, _logger,
                 () => OpenCertificateFolderAsync().Forget(_logger)),
-            new RulesViewModel(settings, new RulesStore(_logger), Connection, _logger),
+            new RulesViewModel(settings, new RulesStore(_logger, data.RulesScript), Connection, _logger),
             new ThrottlingViewModel(settings, Connection, ShowThrottlingSettings, _logger),
             new SharingSettingsViewModel(settings),
             new AgentSettingsViewModel(settings, activity),
@@ -85,7 +89,8 @@ public sealed partial class MainWindow : Window
             OpenLogFolder = new UiCommand(() => OpenLogFolderAsync().Forget(_logger))
         };
 
-        Session = new ProxySession(Model, Connection, store, settings, _storage, _logger, app?.ChildDiagnostics ?? (_ => { }));
+        Session = new ProxySession(
+            Model, Connection, store, settings, _storage, data, _logger, app?.ChildDiagnostics ?? (_ => { }));
         ProxyActions = new ProxyActions(this, Model, Session, Connection, _logger, _shutdown.Token);
         CaptureActions = new CaptureActions(this, Model, store, settings, Session, Connection, _logger, _shutdown.Token);
         proxy.Commands = ProxyActions.Commands;
@@ -105,6 +110,7 @@ public sealed partial class MainWindow : Window
                 ShowRulesProposal),
             activity);
         _agentEndpoint = new AgentEndpoint(
+            AgentPipe.NameFor(data),
             (request, cancellationToken) => Dispatcher.UIThread.InvokeAsync(() => request is ActivateRequest
                 ? Task.FromResult<AgentReply>(BringToFront())
                 : agents.HandleAsync(request, cancellationToken)),

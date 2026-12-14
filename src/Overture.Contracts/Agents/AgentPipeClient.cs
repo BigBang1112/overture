@@ -4,18 +4,23 @@ using Overture.Contracts.Ipc;
 
 namespace Overture.Contracts.Agents;
 
-/// <summary>Sends one request to the running Overture desktop over <see cref="AgentPipe"/>.</summary>
+/// <summary>Sends one request to the running Overture desktop over its <see cref="AgentPipe"/>.</summary>
 public static class AgentPipeClient
 {
     /// <summary>
     /// Says hello, sends the request, and returns the reply: the desktop's error when it refuses the helper's
     /// version or doesn't answer within <paramref name="answerTimeout"/>, or null when no desktop accepts the connection.
     /// </summary>
+    /// <param name="pipeName">The desktop's pipe; see <see cref="AgentPipe.NameFor"/>.</param>
     public static async Task<AgentReply?> SendAsync(
-        AgentRequest request, TimeSpan connectTimeout, TimeSpan answerTimeout, CancellationToken cancellationToken)
+        string pipeName,
+        AgentRequest request,
+        TimeSpan connectTimeout,
+        TimeSpan answerTimeout,
+        CancellationToken cancellationToken)
     {
         await using var pipe = new NamedPipeClientStream(
-            ".", AgentPipe.Name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            ".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         try
         {
             await pipe.ConnectAsync(connectTimeout, cancellationToken);

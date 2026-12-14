@@ -20,21 +20,18 @@ public static class AgentPipe
     }
 
     /// <summary>
-    /// The pipe's name, from Overture's data folder: each user has their own, and so does each test that uses a
-    /// folder of its own. On macOS and Linux it names a Unix domain socket, so it stays short.
+    /// The pipe's name for a data folder: each user has their own, and so does each test that uses a folder of its
+    /// own. On macOS and Linux it names a Unix domain socket, so it stays short.
     /// </summary>
-    public static string Name
+    public static string NameFor(DataFolder data)
     {
-        get
+        var folder = data.Root.TrimEnd(Path.DirectorySeparatorChar);
+        if (OperatingSystem.IsWindows())
         {
-            var folder = Path.GetFullPath(OvertureDirectories.Data).TrimEnd(Path.DirectorySeparatorChar);
-            if (OperatingSystem.IsWindows())
-            {
-                folder = folder.ToUpperInvariant();
-            }
-
-            var hash = SHA256.HashData(Encoding.UTF8.GetBytes(folder));
-            return "overture-" + Convert.ToHexStringLower(hash.AsSpan(0, 8));
+            folder = folder.ToUpperInvariant();
         }
+
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(folder));
+        return "overture-" + Convert.ToHexStringLower(hash.AsSpan(0, 8));
     }
 }

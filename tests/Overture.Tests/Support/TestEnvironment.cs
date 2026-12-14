@@ -22,7 +22,8 @@ public static class TestEnvironment
         Directory.CreateDirectory(Root);
         File.WriteAllText(RootCertificatePath, TestCertificate.Root.ExportCertificatePem());
         Environment.SetEnvironmentVariable(LogDirectory.OverrideVariable, Path.Combine(Root, "logs"));
-        Environment.SetEnvironmentVariable(OvertureDirectories.DataOverrideVariable, Path.Combine(Root, "data"));
+        // The desktop's folder for tests that start the app; anything that still looked the folder up would find it too.
+        Environment.SetEnvironmentVariable(DataFolder.OverrideVariable, DesktopTests.Data.Root);
         Environment.SetEnvironmentVariable(UpstreamTrust.ExtraRootsVariable, RootCertificatePath);
     }
 

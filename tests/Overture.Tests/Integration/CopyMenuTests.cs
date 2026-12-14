@@ -42,7 +42,7 @@ public sealed class CopyMenuTests
 
     private static async Task<bool> VerifyAsync(LoopbackOrigin origin, CancellationToken cancellationToken)
     {
-        var window = new MainWindow(new FakeCertificateTrust());
+        var window = new MainWindow(DesktopTests.Data, new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
         var model = window.Model;

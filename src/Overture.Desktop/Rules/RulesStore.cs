@@ -1,9 +1,8 @@
-using Overture.Contracts;
-
 namespace Overture.Desktop.Rules;
 
 /// <summary>Keeps the rules script as a <c>.csx</c> file in Overture's data folder.</summary>
-internal sealed class RulesStore(ILogger logger, string? filePath = null)
+/// <param name="filePath">The script file; see <see cref="Contracts.DataFolder.RulesScript"/>.</param>
+internal sealed class RulesStore(ILogger logger, string filePath)
 {
     public const string Template = """
         // Overture rules: C# that runs for the requests and responses passing through the proxy.
@@ -30,7 +29,7 @@ internal sealed class RulesStore(ILogger logger, string? filePath = null)
 
         """;
 
-    public string FilePath { get; } = filePath ?? OvertureDirectories.RulesScript;
+    public string FilePath { get; } = filePath;
 
     /// <summary>The saved script, or the template when there is none yet.</summary>
     public string Load()

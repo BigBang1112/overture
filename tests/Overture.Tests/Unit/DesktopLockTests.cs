@@ -1,3 +1,4 @@
+using Overture.Contracts;
 using Overture.Desktop;
 using Overture.Tests.Support;
 
@@ -21,10 +22,10 @@ public sealed class DesktopLockTests
     public async Task TryTake_WhileAnotherHoldsTheLock_ReturnsNull()
     {
         // Arrange
-        using var first = DesktopLock.TryTake(_directory);
+        using var first = DesktopLock.TryTake(new DataFolder(_directory));
 
         // Act
-        using var second = DesktopLock.TryTake(_directory);
+        using var second = DesktopLock.TryTake(new DataFolder(_directory));
 
         // Assert
         await Assert.That(first).IsNotNull();
@@ -35,10 +36,10 @@ public sealed class DesktopLockTests
     public async Task TryTake_AfterTheHolderReleasesIt_TakesTheLock()
     {
         // Arrange
-        DesktopLock.TryTake(_directory)!.Dispose();
+        DesktopLock.TryTake(new DataFolder(_directory))!.Dispose();
 
         // Act
-        using var next = DesktopLock.TryTake(_directory);
+        using var next = DesktopLock.TryTake(new DataFolder(_directory));
 
         // Assert
         await Assert.That(next).IsNotNull();

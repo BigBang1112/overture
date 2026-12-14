@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Overture.Contracts;
 using Overture.Contracts.Agents;
 
 namespace Overture.Desktop;
@@ -28,13 +29,13 @@ internal sealed class DesktopLock : IDisposable
     }
 
     /// <summary>Takes the lock, or returns null while another app holds it.</summary>
-    public static DesktopLock? TryTake(string folder)
+    public static DesktopLock? TryTake(DataFolder data)
     {
-        Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(data.Root);
         try
         {
             return new DesktopLock(new FileStream(
-                Path.Combine(folder, FileName), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
+                Path.Combine(data.Root, FileName), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
         }
         catch (IOException)
         {
@@ -47,7 +48,7 @@ internal sealed class DesktopLock : IDisposable
     /// the running one answered, or it held the lock without answering until the time ran out.
     /// </summary>
     public static async Task<DesktopLock?> TakeOrHandOverAsync(
-        string folder, ILogger logger, CancellationToken cancellationToken)
+        DataFolder data, ILogger logger, CancellationToken cancellationToken)
     {
         var waited = Stopwatch.StartNew();
         DesktopLock? taken = null;
@@ -55,7 +56,7 @@ internal sealed class DesktopLock : IDisposable
         {
             while (true)
             {
-                taken = TryTake(folder);
+                taken = TryTake(data);
                 if (taken is not null)
                 {
                     // The caller owns the lock now.
@@ -70,7 +71,9 @@ internal sealed class DesktopLock : IDisposable
                     NativeMethods.AllowAnyProcessToTakeForeground();
                 }
 
-                switch (await AgentPipeClient.SendAsync(new ActivateRequest(), ConnectTimeout, AnswerTimeout, cancellationToken))
+                var activate = AgentPipeClient.SendAsync(
+                    AgentPipe.NameFor(data), new ActivateRequest(), ConnectTimeout, AnswerTimeout, cancellationToken);
+                switch (await activate)
                 {
                     case AgentDone:
                         DesktopLog.HandedOverToRunningDesktop(logger);

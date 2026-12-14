@@ -32,13 +32,13 @@ public sealed class SingleDesktopTests
 
     private static async Task<bool> VerifyAsync(CancellationToken cancellationToken)
     {
-        var data = OvertureDirectories.Data;
+        var data = DesktopTests.Data;
 
         // Stands in for the lock the app takes before it opens the running window.
         using (var running = DesktopLock.TryTake(data))
         {
             await Assert.That(running).IsNotNull();
-            var window = new MainWindow(new FakeCertificateTrust());
+            var window = new MainWindow(DesktopTests.Data, new FakeCertificateTrust());
             var closed = new TaskCompletionSource();
             window.Closed += (_, _) => closed.TrySetResult();
             window.Show();

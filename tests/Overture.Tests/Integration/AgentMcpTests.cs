@@ -36,7 +36,7 @@ public sealed class AgentMcpTests
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
         DesktopTests.UseFreshSettings();
         await File.WriteAllTextAsync(
-            Path.Combine(OvertureDirectories.Data, "settings.json"),
+            DesktopTests.Data.Settings,
             JsonSerializer.Serialize(new { proxyPort = DesktopTests.FreePort(), agentAccess = "All", agentDetail = "HeadersAndBodies" }),
             timeout.Token);
 
@@ -76,7 +76,7 @@ public sealed class AgentMcpTests
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
         DesktopTests.UseFreshSettings();
         await File.WriteAllTextAsync(
-            Path.Combine(OvertureDirectories.Data, "settings.json"),
+            DesktopTests.Data.Settings,
             JsonSerializer.Serialize(new { proxyPort = DesktopTests.FreePort(), agentControl = true }),
             timeout.Token);
         await using var client = await StartHelperAsync(timeout.Token);
@@ -100,7 +100,7 @@ public sealed class AgentMcpTests
         await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
         DesktopTests.UseFreshSettings();
         await File.WriteAllTextAsync(
-            Path.Combine(OvertureDirectories.Data, "settings.json"),
+            DesktopTests.Data.Settings,
             JsonSerializer.Serialize(new
             {
                 proxyPort = DesktopTests.FreePort(),
@@ -134,7 +134,7 @@ public sealed class AgentMcpTests
                 }
             }
             """;
-        var window = new MainWindow(new FakeCertificateTrust());
+        var window = new MainWindow(DesktopTests.Data, new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
         var model = window.Model;
@@ -216,7 +216,7 @@ public sealed class AgentMcpTests
 
     private static async Task<bool> VerifySharingAsync(McpClient client, LoopbackOrigin origin, CancellationToken cancellationToken)
     {
-        var window = new MainWindow(new FakeCertificateTrust());
+        var window = new MainWindow(DesktopTests.Data, new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
         var model = window.Model;
@@ -332,7 +332,7 @@ public sealed class AgentMcpTests
                 Arguments = ["mcp"],
                 EnvironmentVariables = new Dictionary<string, string?>
                 {
-                    [OvertureDirectories.DataOverrideVariable] = OvertureDirectories.Data
+                    [DataFolder.OverrideVariable] = DesktopTests.Data.Root
                 }
             }),
             cancellationToken: cancellationToken);
@@ -340,7 +340,7 @@ public sealed class AgentMcpTests
 
     private static async Task<bool> VerifyAsync(McpClient client, LoopbackOrigin origin, CancellationToken cancellationToken)
     {
-        var window = new MainWindow(new FakeCertificateTrust());
+        var window = new MainWindow(DesktopTests.Data, new FakeCertificateTrust());
         var closed = new TaskCompletionSource();
         window.Closed += (_, _) => closed.TrySetResult();
         var model = window.Model;
@@ -476,7 +476,7 @@ public sealed class AgentMcpTests
             start.ArgumentList.Add(argument);
         }
 
-        start.Environment[OvertureDirectories.DataOverrideVariable] = OvertureDirectories.Data;
+        start.Environment[DataFolder.OverrideVariable] = DesktopTests.Data.Root;
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var error = process.StandardError.ReadToEndAsync(cancellationToken);

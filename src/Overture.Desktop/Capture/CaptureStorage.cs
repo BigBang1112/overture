@@ -24,9 +24,9 @@ internal sealed class CaptureStorage : IDisposable
     public string Root { get; }
 
     /// <summary>Creates this process's folder after removing folders that no running Overture owns.</summary>
-    public static CaptureStorage ForThisProcess()
+    /// <param name="captures">The folder for every Overture's captures; see <see cref="DataFolder.Captures"/>.</param>
+    public static CaptureStorage ForThisProcess(string captures)
     {
-        var captures = OvertureDirectories.Captures;
         DeleteAbandoned(captures);
         using var self = Process.GetCurrentProcess();
         var started = self.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture);

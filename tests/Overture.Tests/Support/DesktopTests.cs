@@ -13,10 +13,13 @@ namespace Overture.Tests.Support;
 internal static class DesktopTests
 {
     /// <summary>
-    /// Desktop tests share the session's data folder, where the desktop keeps its settings, so they run one at a
-    /// time.
+    /// Desktop tests run one at a time: Avalonia's headless platform belongs to the whole process and its UI thread,
+    /// so a second session started meanwhile fails. They also share the data folder <see cref="Data"/>.
     /// </summary>
     public const string Key = "desktop";
+
+    /// <summary>The data folder of windows that tests open.</summary>
+    public static DataFolder Data { get; } = new(Path.Combine(TestEnvironment.Root, "data"));
 
     public static void Click(Control root, string name)
     {
@@ -49,16 +52,13 @@ internal static class DesktopTests
     /// </summary>
     public static void UseFreshSettings()
     {
-        var data = OvertureDirectories.Data;
-        if (Directory.Exists(data))
+        if (Directory.Exists(Data.Root))
         {
-            Directory.Delete(data, recursive: true);
+            Directory.Delete(Data.Root, recursive: true);
         }
 
-        Directory.CreateDirectory(data);
-        File.WriteAllText(
-            Path.Combine(data, "settings.json"),
-            JsonSerializer.Serialize(new { proxyPort = FreePort() }));
+        Directory.CreateDirectory(Data.Root);
+        File.WriteAllText(Data.Settings, JsonSerializer.Serialize(new { proxyPort = FreePort() }));
     }
 
     /// <summary>A loopback port that was free a moment ago.</summary>

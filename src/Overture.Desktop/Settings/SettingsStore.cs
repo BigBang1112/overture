@@ -10,14 +10,13 @@ namespace Overture.Desktop.Settings;
 /// </summary>
 internal sealed class SettingsStore
 {
-    private const string FileName = "settings.json";
-
     private readonly ILogger _logger;
 
-    public SettingsStore(ILogger logger, string? filePath = null)
+    /// <param name="filePath">The settings file; see <see cref="DataFolder.Settings"/>.</param>
+    public SettingsStore(ILogger logger, string filePath)
     {
         _logger = logger;
-        FilePath = filePath ?? Path.Combine(OvertureDirectories.Data, FileName);
+        FilePath = filePath;
         Current = Load();
     }
 

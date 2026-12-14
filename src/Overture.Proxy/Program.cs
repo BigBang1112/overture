@@ -36,14 +36,16 @@ using var loggerFactory = LoggerFactory.Create(logging =>
 });
 var logger = loggerFactory.CreateLogger("Overture.Proxy");
 
-// The desktop names the folder for captured bodies and removes it; a proxy started on its own uses and removes its own.
+// The desktop names its data folder, and the folder for captured bodies, which it removes; a proxy started on its own
+// uses and removes its own.
+var data = DataFolder.FromArguments(args);
 var givenCaptureFolder = CaptureFolder.FromArguments(args);
 var captureFolder = givenCaptureFolder ??
-    Path.Combine(OvertureDirectories.Captures, $"proxy-{Environment.ProcessId}-{Guid.NewGuid():N}");
+    Path.Combine(data.Captures, $"proxy-{Environment.ProcessId}-{Guid.NewGuid():N}");
 var outbox = new CaptureOutbox(captureFolder);
 var portIsValid = ProxyPort.TryParseArguments(args, out var requestedPort);
 var endpoints = new ProxyEndpoints();
-using var inspection = new InspectionPolicy(loggerFactory.CreateLogger<InspectionPolicy>());
+using var inspection = new InspectionPolicy(loggerFactory.CreateLogger<InspectionPolicy>(), data.CertificateAuthority);
 
 // Ctrl+C, or the system asking the proxy to end, stops it the way closing its input does: in order, cleaning up.
 using var shutdown = new CancellationTokenSource();

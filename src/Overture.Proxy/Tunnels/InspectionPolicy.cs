@@ -1,15 +1,15 @@
 using System.Security.Cryptography;
-using Overture.Contracts;
 using Overture.Contracts.Ipc.Events;
 using Overture.Proxy.Transport;
 
 namespace Overture.Proxy.Tunnels;
 
 /// <summary>Decides which tunnels are decrypted, and manages the certificate authority that makes it possible.</summary>
-internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger) : IDisposable
+/// <param name="directory">Where the certificate authority is kept.</param>
+internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger, string directory) : IDisposable
 {
     private readonly Lock _gate = new();
-    private readonly string _directory = OvertureDirectories.CertificateAuthority;
+    private readonly string _directory = directory;
 
     /// <summary>Deleted authorities, which tunnels opened before the delete may still use until the proxy stops.</summary>
     private readonly List<CertificateAuthority> _deleted = [];

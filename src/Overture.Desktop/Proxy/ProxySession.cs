@@ -23,6 +23,7 @@ internal sealed class ProxySession
     private readonly SettingsStore _settings;
     private readonly CaptureStore _captures;
     private readonly CaptureStorage _storage;
+    private readonly DataFolder _data;
     private readonly ILogger _logger;
     private readonly Action<string> _childDiagnostics;
     private readonly CancellationTokenSource _stop = new();
@@ -35,6 +36,7 @@ internal sealed class ProxySession
     /// <param name="connection">Each proxy process is attached to it while it runs.</param>
     /// <param name="captures">Receives the proxy's captures.</param>
     /// <param name="storage">Gives each proxy process a folder for captured bodies.</param>
+    /// <param name="data">The data folder each proxy process shares with the desktop.</param>
     /// <param name="childDiagnostics">Receives the proxy's structured log lines.</param>
     public ProxySession(
         MainViewModel model,
@@ -42,6 +44,7 @@ internal sealed class ProxySession
         CaptureStore captures,
         SettingsStore settings,
         CaptureStorage storage,
+        DataFolder data,
         ILogger logger,
         Action<string> childDiagnostics)
     {
@@ -50,6 +53,7 @@ internal sealed class ProxySession
         _captures = captures;
         _settings = settings;
         _storage = storage;
+        _data = data;
         _logger = logger;
         _childDiagnostics = childDiagnostics;
         connection.On<CapturedExchange>(captures.Apply);
@@ -154,7 +158,7 @@ internal sealed class ProxySession
         try
         {
             await using var proxy = new ProxyProcess(
-                _logger, _childDiagnostics, port, captureFolder: _storage.NextRunFolder());
+                _logger, _childDiagnostics, port, _data, _storage.NextRunFolder());
             _proxy = proxy;
             _connection.Attach(proxy.SendAsync, run.Token);
             var inbox = new ProxyEventInbox(_connection.Receive, run.Token);

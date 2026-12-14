@@ -22,7 +22,7 @@ internal sealed class ProxyProcess : IAsyncDisposable
     /// <param name="logger">Receives the desktop's own diagnostics about the child process.</param>
     /// <param name="diagnostics">Receives the proxy's structured JSON log lines from stderr.</param>
     /// <param name="port">The loopback port to listen on; 0 picks any free port, which only tests use.</param>
-    /// <param name="environment">Environment variables to set for the proxy, such as a separate data folder.</param>
+    /// <param name="data">The data folder the proxy shares with the desktop, where it keeps its certificate authority.</param>
     /// <param name="captureFolder">
     /// Where the proxy writes captured bodies; the caller removes it. Without one, the proxy uses its own folder and
     /// removes it when it exits.
@@ -31,7 +31,7 @@ internal sealed class ProxyProcess : IAsyncDisposable
         ILogger logger,
         Action<string> diagnostics,
         int port,
-        IReadOnlyDictionary<string, string?>? environment = null,
+        DataFolder data,
         string? captureFolder = null)
     {
         _logger = logger;
@@ -50,14 +50,12 @@ internal sealed class ProxyProcess : IAsyncDisposable
         };
         startInfo.ArgumentList.Add(ProxyPort.Option);
         startInfo.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
+        startInfo.ArgumentList.Add(DataFolder.Option);
+        startInfo.ArgumentList.Add(data.Root);
         if (captureFolder is not null)
         {
             startInfo.ArgumentList.Add(Contracts.CaptureFolder.Option);
             startInfo.ArgumentList.Add(captureFolder);
-        }
-        foreach (var (name, value) in environment ?? new Dictionary<string, string?>())
-        {
-            startInfo.Environment[name] = value;
         }
 
         _process = Process.Start(startInfo)

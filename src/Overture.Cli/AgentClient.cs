@@ -1,3 +1,4 @@
+using Overture.Contracts;
 using Overture.Contracts.Agents;
 
 namespace Overture.Cli;
@@ -14,9 +15,16 @@ internal static class AgentClient
         AgentErrorCode.DesktopNotRunning,
         "The Overture app isn't running. Ask the user to start Overture, then try again.");
 
+    /// <summary>The pipe of the desktop that uses the same data folder as this helper.</summary>
+    private static readonly string PipeName = AgentPipe.NameFor(DataFolder.FromEnvironment());
+
     public static async Task<AgentReply> SendAsync(AgentRequest request, CancellationToken cancellationToken)
     {
         return await AgentPipeClient.SendAsync(
-            request, ConnectTimeout, AnswerTimeout + AgentPipe.ExtraAnswerTime(request), cancellationToken) ?? NotRunning;
+            PipeName,
+            request,
+            ConnectTimeout,
+            AnswerTimeout + AgentPipe.ExtraAnswerTime(request),
+            cancellationToken) ?? NotRunning;
     }
 }

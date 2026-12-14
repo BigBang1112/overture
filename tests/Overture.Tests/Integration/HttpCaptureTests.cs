@@ -54,7 +54,7 @@ public sealed class HttpCaptureTests
 
     private static async Task<bool> VerifyDesktopCaptureAsync(LoopbackOrigin origin, CancellationToken cancellationToken)
     {
-        var window = new MainWindow(new FakeCertificateTrust());
+        var window = new MainWindow(DesktopTests.Data, new FakeCertificateTrust());
         var model = window.Model;
         var captures = model.Captures;
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

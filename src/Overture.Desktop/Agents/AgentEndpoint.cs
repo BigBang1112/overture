@@ -10,20 +10,21 @@ namespace Overture.Desktop.Agents;
 /// hello and one request; the desktop answers and closes it. The pipe work stays off the UI thread, which only the
 /// handler uses, so the pipe closes even after the UI thread has stopped.
 /// </summary>
-internal sealed class AgentEndpoint(Func<AgentRequest, CancellationToken, Task<AgentReply>> handle, ILogger logger)
+/// <param name="pipeName">The pipe to listen on; see <see cref="AgentPipe.NameFor"/>.</param>
+internal sealed class AgentEndpoint(
+    string pipeName, Func<AgentRequest, CancellationToken, Task<AgentReply>> handle, ILogger logger)
 {
     /// <summary>How long one connection may take, so a helper that stops responding can't hold it open.</summary>
     private static readonly TimeSpan ExchangeTimeout = TimeSpan.FromSeconds(30);
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        var name = AgentPipe.Name;
         while (!cancellationToken.IsCancellationRequested)
         {
             NamedPipeServerStream? pipe = null;
             try
             {
-                pipe = CreatePipe(name);
+                pipe = CreatePipe(pipeName);
                 await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
 
                 // The connection now belongs to ServeAsync, which closes it.

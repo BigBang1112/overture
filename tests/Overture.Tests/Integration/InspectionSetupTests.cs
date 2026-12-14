@@ -49,7 +49,7 @@ public sealed class InspectionSetupTests
 
     private static async Task<bool> ReadSavedEnabledAsync(CancellationToken cancellationToken)
     {
-        await using var settings = File.OpenRead(Path.Combine(OvertureDirectories.Data, "settings.json"));
+        await using var settings = File.OpenRead(DesktopTests.Data.Settings);
         using var document = await JsonDocument.ParseAsync(settings, cancellationToken: cancellationToken);
         return document.RootElement.TryGetProperty("inspectionEnabled", out var enabled) && enabled.GetBoolean();
     }
@@ -58,7 +58,7 @@ public sealed class InspectionSetupTests
         LoopbackOrigin origin, bool declineFirstTrustRequest, CancellationToken cancellationToken)
     {
         var trust = new FakeCertificateTrust(declineFirstTrustRequest);
-        var window = new MainWindow(trust);
+        var window = new MainWindow(DesktopTests.Data, trust);
         var model = window.Model;
         var captures = model.Captures;
         var inspection = model.Inspection;

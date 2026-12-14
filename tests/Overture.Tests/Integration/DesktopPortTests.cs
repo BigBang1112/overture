@@ -44,7 +44,7 @@ public sealed class DesktopPortTests
 
     private static async Task<bool> VerifyPortChangesAsync(CancellationToken cancellationToken)
     {
-        var window = new MainWindow(new FakeCertificateTrust());
+        var window = new MainWindow(DesktopTests.Data, new FakeCertificateTrust());
         var model = window.Model;
         var captures = model.Captures;
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -114,7 +114,7 @@ public sealed class DesktopPortTests
         }
 
         // The new port is remembered for the next run.
-        var settings = await File.ReadAllTextAsync(Path.Combine(OvertureDirectories.Data, "settings.json"), cancellationToken);
+        var settings = await File.ReadAllTextAsync(DesktopTests.Data.Settings, cancellationToken);
         await Assert.That(settings).Contains($"\"proxyPort\": {model.Proxy.Port}");
         return true;
     }
