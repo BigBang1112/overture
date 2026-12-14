@@ -13,7 +13,7 @@ public sealed partial class AgentSettingsView : UserControl
     {
         InitializeComponent();
         _logger = (Application.Current as App)?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
-        CopyClaudeCodeSetupButton.Click += (_, _) => CopyAsync(ClaudeCodeSetupText.Text).Forget(_logger);
+        CopyHelperPathButton.Click += (_, _) => CopyAsync(HelperPathText.Text).Forget(_logger);
         CopyJsonSetupButton.Click += (_, _) => CopyAsync(JsonSetupText.Text).Forget(_logger);
     }
 

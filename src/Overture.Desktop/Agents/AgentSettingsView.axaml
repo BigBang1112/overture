@@ -7,7 +7,7 @@
     <StackPanel Spacing="8">
       <TextBlock Classes="pane-title" Text="Agents" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Choose what AI agents can see through Overture's MCP helper." />
+                 Text="Choose which captures MCP clients can access." />
       <StackPanel Spacing="2">
         <RadioButton x:Name="AgentAccessNone" IsChecked="{Binding IsNone}"
                      Content="Nothing" />
@@ -17,51 +17,63 @@
                      Content="All requests" />
       </StackPanel>
       <StackPanel Spacing="4" IsVisible="{Binding IsAll}" Margin="28,0,0,0">
-        <TextBlock Text="Agents see" />
+        <TextBlock Text="Capture detail" />
         <ComboBox x:Name="AgentDetailBox" SelectedIndex="{Binding DetailIndex}" MinWidth="280"
-                  AutomationProperties.Name="Detail agents see of every request">
+                  AutomationProperties.Name="Capture detail available to MCP clients">
           <ComboBoxItem Content="Method, URL, status, and timings" />
-          <ComboBoxItem Content="Those and the headers" />
-          <ComboBoxItem Content="Those, the headers, and text bodies up to 16 KB" />
+          <ComboBoxItem Content="Request details and headers" />
+          <ComboBoxItem Content="Request details, headers, and text bodies up to 16 KB" />
         </ComboBox>
       </StackPanel>
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Agents always get the redacted version. Redaction covers known secret names and formats, not every secret." />
+                 Text="Clients receive redacted data. Redaction can miss secrets, so review captures before sharing." />
       <CheckBox x:Name="AgentControlBox" IsChecked="{Binding AgentControl}"
-                Content="Allow agents to pause and resume recording, simulate a slow network, and select requests they can see" />
+                Content="Allow recording, slow network, and request selection controls" />
       <CheckBox x:Name="AgentRulesBox" IsChecked="{Binding AgentRules}"
-                Content="Allow agents to read the rules script and propose changes, which you review before they run" />
+                Content="Allow reading the rules script and proposing changes for review" />
 
       <Border BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,4,0,0">
         <StackPanel Spacing="7">
-          <TextBlock Classes="section-title" Text="Connect an agent" />
+          <TextBlock Classes="section-title" Text="Connect an MCP client" />
           <TextBlock TextWrapping="Wrap" IsVisible="{Binding !HasHelper}"
-                     Text="This build doesn't include the overture helper that agents connect with." />
-          <StackPanel Spacing="7" IsVisible="{Binding HasHelper}">
-            <TextBlock TextWrapping="Wrap"
-                       Text="For Claude Code, run:" />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <SelectableTextBlock x:Name="ClaudeCodeSetupText" Text="{Binding ClaudeCodeSetup}" TextWrapping="Wrap"
-                                   FontFamily="{StaticResource CaptureMonospace}" FontSize="13" VerticalAlignment="Center" />
-              <Button Grid.Column="1" x:Name="CopyClaudeCodeSetupButton" Content="Copy"
-                      AutomationProperties.Name="Copy the Claude Code command" />
-            </Grid>
-            <TextBlock TextWrapping="Wrap"
-                       Text="For other clients, such as Claude Desktop or Cursor, add this to their MCP configuration:" />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <SelectableTextBlock x:Name="JsonSetupText" Text="{Binding JsonSetup}" TextWrapping="Wrap"
-                                   FontFamily="{StaticResource CaptureMonospace}" FontSize="13" />
-              <Button Grid.Column="1" x:Name="CopyJsonSetupButton" Content="Copy" VerticalAlignment="Top"
-                      AutomationProperties.Name="Copy the MCP configuration" />
-            </Grid>
+                     Text="This build doesn't include the local MCP helper." />
+          <StackPanel Spacing="8" IsVisible="{Binding HasHelper}">
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Keep Overture running and add a local server in your client's MCP settings." />
+            <Border Background="{DynamicResource CaptureRaised}" CornerRadius="{StaticResource CapturePanelRadius}" Padding="10,8">
+              <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+                <TextBlock Classes="muted" Text="Name" />
+                <SelectableTextBlock Grid.Column="1" Text="{x:Static agents:AgentSettingsViewModel.ServerName}" />
+                <TextBlock Grid.Row="1" Classes="muted" Text="Transport" />
+                <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="stdio" />
+                <TextBlock Grid.Row="2" Classes="muted" Text="Command" VerticalAlignment="Center" />
+                <SelectableTextBlock Grid.Row="2" Grid.Column="1" x:Name="HelperPathText" Text="{Binding HelperPath}"
+                                     FontFamily="{StaticResource CaptureMonospace}" FontSize="13" TextWrapping="Wrap"
+                                     VerticalAlignment="Center" />
+                <Button Grid.Row="2" Grid.Column="2" x:Name="CopyHelperPathButton" Content="Copy"
+                        AutomationProperties.Name="Copy the MCP command path" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="3" Classes="muted" Text="Arguments" />
+                <SelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{x:Static agents:AgentSettingsViewModel.ServerArgument}" />
+              </Grid>
+            </Border>
+            <Expander x:Name="McpJsonExpander" Header="JSON configuration" HorizontalAlignment="Stretch">
+              <StackPanel Spacing="7">
+                <TextBlock Classes="muted" Text="For clients that use an mcpServers configuration." TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <SelectableTextBlock x:Name="JsonSetupText" Text="{Binding JsonSetup}" TextWrapping="Wrap"
+                                       FontFamily="{StaticResource CaptureMonospace}" FontSize="13" />
+                  <Button Grid.Column="1" x:Name="CopyJsonSetupButton" Content="Copy JSON" VerticalAlignment="Top" />
+                </Grid>
+              </StackPanel>
+            </Expander>
           </StackPanel>
         </StackPanel>
       </Border>
 
       <Border BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,4,0,0">
         <StackPanel Spacing="5">
-          <TextBlock Classes="section-title" Text="Recent agent activity" />
-          <TextBlock Classes="muted" Text="No agent has connected since Overture started." IsVisible="{Binding !HasActivity}" />
+          <TextBlock Classes="section-title" Text="Recent MCP activity" />
+          <TextBlock Classes="muted" Text="No MCP activity yet." IsVisible="{Binding !HasActivity}" />
           <ItemsControl x:Name="AgentActivityList" ItemsSource="{Binding Activity}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="agents:AgentActivity">

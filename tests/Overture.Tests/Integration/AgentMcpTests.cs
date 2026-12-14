@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -406,6 +407,27 @@ public sealed class AgentMcpTests
             var (usageCode, _, usage) = await RunCliAsync(["captures", "list", "--limit", "0"], cancellationToken);
             await Assert.That(usageCode).IsEqualTo(2);
             await Assert.That(usage).Contains("--limit must be a whole number from 1 to 200");
+
+            // A client can take the helper path from the form or copy the complete JSON configuration.
+            var workspace = DesktopTests.Find<TabControl>(window, "WorkspaceTabs");
+            workspace.SelectedItem = DesktopTests.Find<TabItem>(workspace, "SettingsTab");
+            window.UpdateLayout();
+            var clipboard = window.Clipboard!;
+            DesktopTests.Click(window, "CopyHelperPathButton");
+            Dispatcher.UIThread.RunJobs();
+            await Assert.That(await clipboard.TryGetTextAsync()).IsEqualTo(HelperPath);
+
+            var jsonSetup = DesktopTests.Find<Expander>(window, "McpJsonExpander");
+            jsonSetup.IsExpanded = true;
+            window.UpdateLayout();
+            DesktopTests.Click(window, "CopyJsonSetupButton");
+            Dispatcher.UIThread.RunJobs();
+            using (var config = JsonDocument.Parse((await clipboard.TryGetTextAsync())!))
+            {
+                var server = config.RootElement.GetProperty("mcpServers").GetProperty("overture");
+                await Assert.That(server.GetProperty("command").GetString()).IsEqualTo(HelperPath);
+                await Assert.That(server.GetProperty("args")[0].GetString()).IsEqualTo("mcp");
+            }
 
             // Turning access off in Settings applies to the agent's next call.
             DesktopTests.Find<RadioButton>(window, "AgentAccessNone").IsChecked = true;

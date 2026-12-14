@@ -10,6 +10,9 @@ namespace Overture.Desktop.Agents;
 /// <summary>What agents may see through the MCP helper. Changes are saved at once and apply to the next agent call.</summary>
 internal sealed class AgentSettingsViewModel : INotifyPropertyChanged
 {
+    public const string ServerName = "overture";
+    public const string ServerArgument = "mcp";
+
     private readonly SettingsStore _store;
 
     public AgentSettingsViewModel(SettingsStore store, AgentActivityLog activity)
@@ -57,16 +60,13 @@ internal sealed class AgentSettingsViewModel : INotifyPropertyChanged
 
     public bool HasHelper => HelperPath is not null;
 
-    /// <summary>The command that adds Overture to Claude Code.</summary>
-    public string ClaudeCodeSetup => $"claude mcp add overture -- \"{HelperPath}\" mcp";
-
-    /// <summary>The <c>mcpServers</c> entry that most other clients, such as Claude Desktop and Cursor, read.</summary>
+    /// <summary>Configuration for clients that use an <c>mcpServers</c> map.</summary>
     public string JsonSetup => $$"""
         {
           "mcpServers": {
-            "overture": {
+            "{{ServerName}}": {
               "command": "{{JsonEncodedText.Encode(HelperPath ?? string.Empty, JavaScriptEncoder.UnsafeRelaxedJsonEscaping)}}",
-              "args": ["mcp"]
+              "args": ["{{ServerArgument}}"]
             }
           }
         }
