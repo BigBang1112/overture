@@ -174,6 +174,11 @@ public sealed class HttpsInspectionTests
                 RemoteCertificateValidationCallback = proxy.CreateValidator(overtureRoot)
             }, timeout.Token);
             await tls.ShutdownAsync();
+
+            // A browser keeps reading, so it takes in what the server sends after the handshake, such as TLS 1.3
+            // session tickets. A socket closed with those unread resets the connection, which the proxy may see
+            // before the close and rightly reports as a failure.
+            await ReadUntilClosedAsync(tls, timeout.Token);
         }
 
         var tunnel = await proxy.WaitForCaptureAsync(
@@ -290,6 +295,22 @@ public sealed class HttpsInspectionTests
         var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         return timeout;
+    }
+
+    /// <summary>Reads and drops what the peer sends until it closes the connection.</summary>
+    private static async Task ReadUntilClosedAsync(SslStream tls, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[4096];
+        try
+        {
+            while (await tls.ReadAsync(buffer, cancellationToken) > 0)
+            {
+            }
+        }
+        catch (IOException)
+        {
+            // The proxy has decided about the tunnel before it closes the connection, however it closes it.
+        }
     }
 
     [Test]

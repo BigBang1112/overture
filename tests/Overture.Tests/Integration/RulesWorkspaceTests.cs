@@ -99,7 +99,7 @@ public sealed class RulesWorkspaceTests
         var model = window.Model;
         var captures = model.Captures;
         window.Show();
-        await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null, cancellationToken);
+        await DesktopTests.WaitUntilListeningAsync(window, cancellationToken);
         DesktopTests.Find<TabControl>(window, "WorkspaceTabs").SelectedItem = DesktopTests.Find<TabItem>(window, "RulesTab");
         window.UpdateLayout();
         return (window, window.Model.Rules, closed.Task);
@@ -136,7 +136,7 @@ public sealed class RulesWorkspaceTests
         window.Show();
         try
         {
-            await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null, cancellationToken);
+            await DesktopTests.WaitUntilListeningAsync(window, cancellationToken);
             await Assert.That(rules.StatusText).StartsWith("Off");
 
             var workspace = DesktopTests.Find<TabControl>(window, "WorkspaceTabs");

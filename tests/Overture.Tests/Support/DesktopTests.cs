@@ -5,8 +5,10 @@ using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Overture.Contracts;
+using Overture.Desktop.Views;
 
 namespace Overture.Tests.Support;
 
@@ -59,6 +61,39 @@ internal static class DesktopTests
 
         Directory.CreateDirectory(Data.Root);
         File.WriteAllText(Data.Settings, JsonSerializer.Serialize(new { proxyPort = FreePort() }));
+    }
+
+    /// <summary>
+    /// Waits until the window's proxy listens, and returns its URL. The saved port was free when the test picked it,
+    /// but tests running meanwhile can take it; then this picks another, as a user would, rather than wait for a
+    /// proxy that has already stopped.
+    /// </summary>
+    public static async Task<string> WaitUntilListeningAsync(MainWindow window, CancellationToken cancellationToken)
+    {
+        var proxy = window.Model.Proxy;
+        int? port = null;
+        for (var attempt = 1; ; attempt++)
+        {
+            // A failure counts once the run on the chosen port has begun, not the one it replaced.
+            while (proxy.ProxyAddress is null && !(proxy.HasListenFailure && (port is null || proxy.Port == port)))
+            {
+                await Task.Delay(20, cancellationToken);
+            }
+
+            if (proxy.ProxyAddress is { } address)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background, cancellationToken);
+                return address;
+            }
+
+            if (attempt == 3)
+            {
+                throw new InvalidOperationException($"The proxy didn't listen after {attempt} ports: {proxy.ListeningText}");
+            }
+
+            port = FreePort();
+            window.Session.ChangePort(port.Value);
+        }
     }
 
     /// <summary>A loopback port that was free a moment ago.</summary>

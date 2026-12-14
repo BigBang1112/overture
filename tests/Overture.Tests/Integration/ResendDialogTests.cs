@@ -45,7 +45,7 @@ public sealed class ResendDialogTests
         window.Show();
         try
         {
-            await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null, cancellationToken);
+            await DesktopTests.WaitUntilListeningAsync(window, cancellationToken);
             using (var handler = new SocketsHttpHandler { Proxy = new WebProxy(new Uri(model.Proxy.ProxyAddress!), BypassOnLocal: false) })
             using (var client = new HttpClient(handler, disposeHandler: false))
             using (var content = new StringContent("{\"name\":\"original\"}", Encoding.UTF8, "application/json"))

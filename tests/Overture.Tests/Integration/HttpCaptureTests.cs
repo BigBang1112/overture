@@ -71,8 +71,7 @@ public sealed class HttpCaptureTests
             var recordingPositionBeforeListening = recordingButton.TranslatePoint(default, window);
             var inspectionPositionBeforeListening = inspectionButton.TranslatePoint(default, window);
 
-            await WaitUntilAsync(() => model.Proxy.ProxyAddress is not null || model.Proxy.ListeningText.StartsWith("Stopped", StringComparison.Ordinal), cancellationToken);
-            var proxyAddress = new Uri(model.Proxy.ProxyAddress ?? throw new InvalidOperationException(model.Proxy.ListeningText));
+            var proxyAddress = new Uri(await DesktopTests.WaitUntilListeningAsync(window, cancellationToken));
             await WaitUntilAsync(() => model.Inspection.ShowSetupOffer, cancellationToken);
             window.UpdateLayout();
             await Assert.That(toolbar.Bounds.Height).IsEqualTo(toolbarHeightBeforeListening);
