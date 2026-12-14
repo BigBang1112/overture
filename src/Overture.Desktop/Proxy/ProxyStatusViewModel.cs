@@ -11,6 +11,13 @@ internal sealed class ProxyStatusViewModel : INotifyPropertyChanged
 {
     private string? _listenFailure;
 
+    public ProxyStatusViewModel(ProxyConnection connection)
+    {
+        connection.On<ProxyListening>(OnListening);
+        connection.On<RecordingChanged>(recording => IsRecording = recording.IsRecording);
+        connection.On<ListenFailed>(failed => _listenFailure = $"Stopped · port {failed.Port} is unavailable");
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string ProxyHost { get; } = IPAddress.Loopback.ToString();
@@ -81,28 +88,6 @@ internal sealed class ProxyStatusViewModel : INotifyPropertyChanged
     /// <summary>The toolbar's and Settings' proxy commands; set once while the window is put together.</summary>
     public ProxyCommands? Commands { get; set; }
 
-    /// <summary>Takes in what the proxy reports about itself; other events are ignored.</summary>
-    public void Apply(ProxyEvent message)
-    {
-        switch (message)
-        {
-            case ProxyListening { Port: > 0 and <= 65535, SamplePort: > 0 and <= 65535 } listening:
-                SamplePort = listening.SamplePort;
-                Port = listening.Port;
-                ProxyAddress = new UriBuilder(Uri.UriSchemeHttp, ProxyHost, listening.Port).Uri.AbsoluteUri;
-                ListeningText = "Listening";
-                break;
-
-            case RecordingChanged recording:
-                IsRecording = recording.IsRecording;
-                break;
-
-            case ListenFailed failed:
-                _listenFailure = $"Stopped · port {failed.Port} is unavailable";
-                break;
-        }
-    }
-
     /// <summary>Shows a new proxy process starting on a port.</summary>
     public void BeginRun(int port)
     {
@@ -115,11 +100,24 @@ internal sealed class ProxyStatusViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Shows that the proxy stopped, saying why; a failure to listen explains it best.</summary>
-    public void Disconnect(string status)
+    public void ShowStopped(string status)
     {
         ProxyAddress = null;
         SamplePort = null;
         ListeningText = _listenFailure ?? status;
+    }
+
+    private void OnListening(ProxyListening listening)
+    {
+        if (listening is not { Port: > 0 and <= 65535, SamplePort: > 0 and <= 65535 })
+        {
+            return;
+        }
+
+        SamplePort = listening.SamplePort;
+        Port = listening.Port;
+        ProxyAddress = new UriBuilder(Uri.UriSchemeHttp, ProxyHost, listening.Port).Uri.AbsoluteUri;
+        ListeningText = "Listening";
     }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string property = "")

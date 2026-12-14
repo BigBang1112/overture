@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Text.Json;
 using Overture.Contracts;
 using Overture.Contracts.Captures;
-using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Settings;
@@ -11,29 +10,61 @@ using Overture.Desktop.Views;
 namespace Overture.Desktop.Proxy;
 
 /// <summary>
-/// Runs the proxy process for the desktop: starts it on the saved port, restarts it on a new one, sends it commands,
-/// and passes what it reports to the view models that show it. Captures and settings carry over from one proxy
+/// Runs the proxy process for the desktop: starts it on the saved port, restarts it on a new one, and attaches each
+/// process to the <see cref="ProxyConnection"/> that view models use. Captures and settings carry over from one proxy
 /// process to the next. Use it on the UI thread.
 /// </summary>
-/// <param name="model">The window's view models, which the proxy's events update.</param>
-/// <param name="captures">Receives the proxy's captures.</param>
-/// <param name="storage">Gives each proxy process a folder for captured bodies.</param>
-/// <param name="childDiagnostics">Receives the proxy's structured log lines.</param>
-internal sealed class ProxySession(
-    MainViewModel model,
-    CaptureStore captures,
-    SettingsStore settings,
-    CaptureStorage storage,
-    ILogger logger,
-    Action<string> childDiagnostics)
+internal sealed class ProxySession
 {
     public const string InvalidPort = "Enter a port from 1 to 65535.";
 
+    private readonly MainViewModel _model;
+    private readonly ProxyConnection _connection;
+    private readonly SettingsStore _settings;
+    private readonly CaptureStore _captures;
+    private readonly CaptureStorage _storage;
+    private readonly ILogger _logger;
+    private readonly Action<string> _childDiagnostics;
     private readonly CancellationTokenSource _stop = new();
     private Task _running = Task.CompletedTask;
     private ProxyProcess? _proxy;
     private CancellationTokenSource? _run;
     private bool _restartRequested;
+
+    /// <param name="model">The window's view models, which show the proxy's status.</param>
+    /// <param name="connection">Each proxy process is attached to it while it runs.</param>
+    /// <param name="captures">Receives the proxy's captures.</param>
+    /// <param name="storage">Gives each proxy process a folder for captured bodies.</param>
+    /// <param name="childDiagnostics">Receives the proxy's structured log lines.</param>
+    public ProxySession(
+        MainViewModel model,
+        ProxyConnection connection,
+        CaptureStore captures,
+        SettingsStore settings,
+        CaptureStorage storage,
+        ILogger logger,
+        Action<string> childDiagnostics)
+    {
+        _model = model;
+        _connection = connection;
+        _captures = captures;
+        _settings = settings;
+        _storage = storage;
+        _logger = logger;
+        _childDiagnostics = childDiagnostics;
+        connection.On<CapturedExchange>(captures.Apply);
+        connection.On<CapturesDropped>(dropped =>
+        {
+            DesktopLog.CapturesDropped(logger, dropped.Count);
+            captures.AddDropped(dropped.Count);
+        });
+        connection.On<ProxyListening>(listening => DesktopLog.ProxyListening(logger, listening.Port));
+        connection.On<ListenFailed>(failed =>
+        {
+            DesktopLog.ProxyListenFailed(logger, failed.Port);
+            model.Notice = failed.Reason;
+        });
+    }
 
     /// <summary>Whether a proxy process is running or starting, or the session is restarting it.</summary>
     public bool IsRunning => !_running.IsCompleted;
@@ -50,7 +81,7 @@ internal sealed class ProxySession(
         }
 
         _running = RunAsync(_stop.Token);
-        _running.Forget(logger);
+        _running.Forget(_logger);
     }
 
     /// <summary>Stops the proxy for good and waits until it has exited.</summary>
@@ -73,7 +104,7 @@ internal sealed class ProxySession(
     /// </summary>
     public void ChangePort(int port)
     {
-        var status = model.Proxy;
+        var status = _model.Proxy;
         if (!ProxyPort.IsValid(port))
         {
             status.PortError = InvalidPort;
@@ -81,7 +112,7 @@ internal sealed class ProxySession(
         }
 
         status.PortError = null;
-        settings.Update(current => current with { ProxyPort = port });
+        _settings.Update(current => current with { ProxyPort = port });
         if (!IsRunning)
         {
             Start();
@@ -93,24 +124,6 @@ internal sealed class ProxySession(
             _restartRequested = true;
             run.Cancel();
         }
-    }
-
-    /// <summary>Asks the proxy to pause or resume recording, which it confirms; false when the proxy isn't running.</summary>
-    public Task<bool> SetRecordingAsync(bool isRecording, CancellationToken cancellationToken)
-    {
-        return SendAsync(new SetRecording(isRecording), cancellationToken);
-    }
-
-    /// <summary>Sends a command to the proxy; false when the proxy isn't running.</summary>
-    public async Task<bool> SendAsync(ProxyCommand command, CancellationToken cancellationToken)
-    {
-        if (_proxy is not { } proxy)
-        {
-            return false;
-        }
-
-        await proxy.SendAsync(command, cancellationToken);
-        return true;
     }
 
     private async Task RunAsync(CancellationToken cancellationToken)
@@ -128,28 +141,26 @@ internal sealed class ProxySession(
     {
         using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _run = run;
-        var port = settings.Current.ProxyPort;
-        captures.BeginRun();
+        var port = _settings.Current.ProxyPort;
+        _captures.BeginRun();
 
         // A failure to listen is explained until the next try.
-        if (model.Proxy.HasListenFailure)
+        if (_model.Proxy.HasListenFailure)
         {
-            model.Notice = null;
+            _model.Notice = null;
         }
 
-        model.Proxy.BeginRun(port);
+        _model.Proxy.BeginRun(port);
         try
         {
             await using var proxy = new ProxyProcess(
-                logger, childDiagnostics, port, captureFolder: storage.NextRunFolder());
+                _logger, _childDiagnostics, port, captureFolder: _storage.NextRunFolder());
             _proxy = proxy;
-            model.Inspection.Connect(proxy.SendAsync, run.Token);
-            model.Rules.Connect(proxy.SendAsync, run.Token);
-            model.Throttling.Connect(proxy.SendAsync, run.Token);
-            await proxy.ReadEventsAsync(Receive, run.Token);
+            _connection.Attach(proxy.SendAsync, run.Token);
+            await proxy.ReadEventsAsync(_connection.Receive, run.Token);
             if (!run.IsCancellationRequested)
             {
-                model.Proxy.Disconnect("Stopped · the proxy exited");
+                _model.Proxy.ShowStopped("Stopped · the proxy exited");
             }
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested)
@@ -157,45 +168,14 @@ internal sealed class ProxySession(
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or Win32Exception or InvalidOperationException or JsonException)
         {
-            DesktopLog.ProxyChannelFailed(logger, ex.GetType().FullName);
-            model.Proxy.Disconnect("Stopped · could not communicate with the proxy");
+            DesktopLog.ProxyChannelFailed(_logger, ex.GetType().FullName);
+            _model.Proxy.ShowStopped("Stopped · could not communicate with the proxy");
         }
         finally
         {
             _proxy = null;
             _run = null;
-            model.Inspection.Disconnect();
-            model.Rules.Disconnect();
-            model.Throttling.Disconnect();
+            _connection.Detach();
         }
-    }
-
-    private void Receive(ProxyEvent message)
-    {
-        switch (message)
-        {
-            case CapturedExchange capture:
-                captures.Apply(capture);
-                break;
-            case ProxyListening listening:
-                DesktopLog.ProxyListening(logger, listening.Port);
-                break;
-            case ListenFailed failed:
-                DesktopLog.ProxyListenFailed(logger, failed.Port);
-                model.Notice = failed.Reason;
-                break;
-            case CapturesDropped dropped:
-                DesktopLog.CapturesDropped(logger, dropped.Count);
-                captures.AddDropped(dropped.Count);
-                break;
-            case InspectionChanged changed:
-                model.Inspection.ApplyAsync(changed).Forget(logger);
-                break;
-            case RulesChanged changed:
-                model.Rules.Apply(changed);
-                break;
-        }
-
-        model.Proxy.Apply(message);
     }
 }

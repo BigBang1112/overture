@@ -5,6 +5,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Agents;
+using Overture.Contracts.Ipc.Commands;
 using Overture.Desktop.Agents;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Inspection;
@@ -52,8 +53,9 @@ public sealed partial class MainWindow : Window
         var settings = new SettingsStore(_logger);
         InitializeComponent();
 
+        Connection = new ProxyConnection(_logger);
         var store = new CaptureStore(_logger);
-        var proxy = new ProxyStatusViewModel();
+        var proxy = new ProxyStatusViewModel(Connection);
         var activity = new AgentActivityLog();
         var captures = new CaptureViewModel(store, proxy, _logger)
         {
@@ -71,9 +73,10 @@ public sealed partial class MainWindow : Window
             captures,
             proxy,
             new InspectionViewModel(
-                settings, trust ?? new SystemCertificateTrust(_logger), _logger, () => OpenCertificateFolderAsync().Forget(_logger)),
-            new RulesViewModel(settings, new RulesStore(_logger), _logger),
-            new ThrottlingViewModel(settings, ShowThrottlingSettings, _logger),
+                settings, trust ?? new SystemCertificateTrust(_logger), Connection, _logger,
+                () => OpenCertificateFolderAsync().Forget(_logger)),
+            new RulesViewModel(settings, new RulesStore(_logger), Connection, _logger),
+            new ThrottlingViewModel(settings, Connection, ShowThrottlingSettings, _logger),
             new SharingSettingsViewModel(settings),
             new AgentSettingsViewModel(settings, activity),
             new UpdatesViewModel(settings, updates, RestartToUpdate, _logger))
@@ -82,9 +85,9 @@ public sealed partial class MainWindow : Window
             OpenLogFolder = new UiCommand(() => OpenLogFolderAsync().Forget(_logger))
         };
 
-        Session = new ProxySession(Model, store, settings, _storage, _logger, app?.ChildDiagnostics ?? (_ => { }));
-        ProxyActions = new ProxyActions(this, Model, Session, _logger, _shutdown.Token);
-        CaptureActions = new CaptureActions(this, Model, store, settings, Session, _logger, _shutdown.Token);
+        Session = new ProxySession(Model, Connection, store, settings, _storage, _logger, app?.ChildDiagnostics ?? (_ => { }));
+        ProxyActions = new ProxyActions(this, Model, Session, Connection, _logger, _shutdown.Token);
+        CaptureActions = new CaptureActions(this, Model, store, settings, Session, Connection, _logger, _shutdown.Token);
         proxy.Commands = ProxyActions.Commands;
         captures.Commands = CaptureActions.Commands;
 
@@ -96,7 +99,10 @@ public sealed partial class MainWindow : Window
             Model.Rules,
             settings,
             Model.Sharing.CreateRedactor,
-            new AgentActions(Session.SetRecordingAsync, ShowCapture, ShowRulesProposal),
+            new AgentActions(
+                (isRecording, cancellationToken) => Connection.SendAsync(new SetRecording(isRecording), cancellationToken),
+                ShowCapture,
+                ShowRulesProposal),
             activity);
         _agentEndpoint = new AgentEndpoint(
             (request, cancellationToken) => Dispatcher.UIThread.InvokeAsync(() => request is ActivateRequest
@@ -108,6 +114,8 @@ public sealed partial class MainWindow : Window
     }
 
     internal MainViewModel Model { get; }
+
+    internal ProxyConnection Connection { get; }
 
     internal ProxySession Session { get; }
 

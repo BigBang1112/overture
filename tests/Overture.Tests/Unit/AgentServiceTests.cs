@@ -21,8 +21,14 @@ namespace Overture.Tests.Unit;
 public sealed class AgentServiceTests
 {
     private readonly CaptureStore _captures = new();
-    private readonly ProxyStatusViewModel _proxy = new();
+    private readonly ProxyConnection _connection = new();
+    private readonly ProxyStatusViewModel _proxy;
     private ThrottlingViewModel? _throttling;
+
+    public AgentServiceTests()
+    {
+        _proxy = new ProxyStatusViewModel(_connection);
+    }
 
     [Test]
     public async Task HandleAsync_AccessOff_RefusesCapturesButReportsStatus()
@@ -254,7 +260,7 @@ public sealed class AgentServiceTests
         var actions = new AgentActions(
             (isRecording, _) =>
             {
-                _proxy.Apply(new RecordingChanged(isRecording));
+                _connection.Receive(new RecordingChanged(isRecording));
                 return Task.FromResult(true);
             },
             _ => { });
@@ -513,15 +519,15 @@ public sealed class AgentServiceTests
         {
             AgentAccess = access, AgentDetail = detail, AgentControl = control, AgentRules = rulesAccess
         });
-        _throttling = new ThrottlingViewModel(settings, () => { }, logger);
+        _throttling = new ThrottlingViewModel(settings, _connection, () => { }, logger);
         var sharing = new SharingSettingsViewModel(settings);
         actions ??= new AgentActions((_, _) => Task.FromResult(false), _ => { });
         var rules = new RulesViewModel(
-            settings, new RulesStore(logger, Path.Combine(Path.GetDirectoryName(file)!, "rules.csx")), logger);
+            settings, new RulesStore(logger, Path.Combine(Path.GetDirectoryName(file)!, "rules.csx")), _connection, logger);
         var service = new AgentService(
             _captures,
             _proxy,
-            new InspectionViewModel(settings, new FakeCertificateTrust(), logger),
+            new InspectionViewModel(settings, new FakeCertificateTrust(), _connection, logger),
             _throttling,
             rules,
             settings,

@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Overture.Contracts.Agents;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Throttling;
+using Overture.Desktop.Proxy;
 using Overture.Desktop.Settings;
 
 namespace Overture.Desktop.Throttling;
@@ -16,14 +17,14 @@ namespace Overture.Desktop.Throttling;
 internal sealed class ThrottlingViewModel : INotifyPropertyChanged
 {
     private readonly SettingsStore _settings;
+    private readonly ProxyConnection _connection;
     private readonly ILogger _logger;
-    private Func<ProxyCommand, CancellationToken, Task>? _send;
-    private CancellationToken _cancellation;
 
     /// <param name="showSettings">Shows the throttling settings, for the toolbar's reminder that throttling is on.</param>
-    public ThrottlingViewModel(SettingsStore settings, Action showSettings, ILogger logger)
+    public ThrottlingViewModel(SettingsStore settings, ProxyConnection connection, Action showSettings, ILogger logger)
     {
         _settings = settings;
+        _connection = connection;
         _logger = logger;
         ShowFields(settings.Current.ThrottleAllHosts, settings.Current.ThrottledHosts);
         ToggleCommand = new UiCommand(() => SetEnabled(!IsEnabled));
@@ -37,6 +38,14 @@ internal sealed class ThrottlingViewModel : INotifyPropertyChanged
                 new NetworkLimits(NetworkLimits.MaxLatencyMilliseconds, 0, 0))
         ];
         UpdateStatus();
+        connection.Connected += (_, _) =>
+        {
+            // A new proxy starts at full speed.
+            if (IsEnabled)
+            {
+                SendAsync().Forget(_logger);
+            }
+        };
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -109,22 +118,6 @@ internal sealed class ThrottlingViewModel : INotifyPropertyChanged
     {
         get;
         private set => SetField(ref field, value);
-    }
-
-    public void Connect(Func<ProxyCommand, CancellationToken, Task> send, CancellationToken cancellationToken)
-    {
-        _send = send;
-        _cancellation = cancellationToken;
-        // A new proxy starts at full speed.
-        if (IsEnabled)
-        {
-            SendAsync().Forget(_logger);
-        }
-    }
-
-    public void Disconnect()
-    {
-        _send = null;
     }
 
     /// <summary>Saves the limits in the fields and, when throttling is on, applies them.</summary>
@@ -338,21 +331,10 @@ internal sealed class ThrottlingViewModel : INotifyPropertyChanged
             : $"On. All hosts: {settings.ThrottleAllHosts.Describe()}{hosts}.";
     }
 
-    private async Task SendAsync()
+    // While no proxy is running this sends nothing; the next one gets the limits when it connects.
+    private Task SendAsync()
     {
-        if (_send is not { } send)
-        {
-            return;
-        }
-
-        try
-        {
-            await send(CurrentCommand(), _cancellation);
-        }
-        catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)
-        {
-            // The proxy stopped; Connect sends the limits again to the next one.
-        }
+        return _connection.SendAsync(CurrentCommand());
     }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string property = "")

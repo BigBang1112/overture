@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
+using Overture.Desktop.Proxy;
 using Overture.Desktop.Settings;
 
 namespace Overture.Desktop.Inspection;
@@ -41,9 +42,8 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
     private readonly SettingsStore _store;
     private readonly ICertificateTrust _trust;
+    private readonly ProxyConnection _connection;
     private readonly ILogger _logger;
-    private Func<ProxyCommand, CancellationToken, Task>? _send;
-    private CancellationToken _cancellation;
     private bool _initialized;
     private bool _offeredSetup;
     private bool _setUpRequested;
@@ -56,10 +56,12 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     private CancellationTokenSource? _trustCheck;
     private CertificateAuthorityInfo? _authority;
 
-    public InspectionViewModel(SettingsStore store, ICertificateTrust trust, ILogger logger, Action? openCertificateFolder = null)
+    public InspectionViewModel(
+        SettingsStore store, ICertificateTrust trust, ProxyConnection connection, ILogger logger, Action? openCertificateFolder = null)
     {
         _store = store;
         _trust = trust;
+        _connection = connection;
         _logger = logger;
         ExcludedHostsText = string.Join('\n', store.Current.ExcludedHosts);
         SetUpCommand = new UiCommand(() => SetUpAsync().Forget(_logger));
@@ -70,6 +72,8 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         SaveExclusionsCommand = new UiCommand(() => SaveExclusionsAsync().Forget(_logger));
         RemoveCommand = new UiCommand(() => RemoveAsync().Forget(_logger));
         OpenCertificateFolderCommand = openCertificateFolder is null ? null : new UiCommand(openCertificateFolder);
+        connection.Disconnected += (_, _) => OnDisconnected();
+        connection.On<InspectionChanged>(changed => ApplyAsync(changed).Forget(_logger));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -156,25 +160,10 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
     public string? CertificatePath => _authority?.CertificatePath;
 
-    /// <summary>Gives the view model a running proxy to send commands to.</summary>
-    public void Connect(Func<ProxyCommand, CancellationToken, Task> send, CancellationToken cancellationToken)
-    {
-        _send = send;
-        _cancellation = cancellationToken;
-    }
-
-    public void Disconnect()
-    {
-        _send = null;
-        _initialized = false;
-        _setUpRequested = false;
-        _isAvailable = false;
-        _isBusy = false;
-        ResetTrust();
-        Changed();
-    }
-
-    /// <summary>Applies the proxy's inspection state, and on the first report restores the saved choice.</summary>
+    /// <summary>
+    /// Applies the proxy's inspection state, and on the first report restores the saved choice. Every proxy reports
+    /// its state when it starts, so this is what makes a newly connected proxy available.
+    /// </summary>
     public async Task ApplyAsync(InspectionChanged changed)
     {
         var authorityChanged = _authority != changed.Authority;
@@ -270,7 +259,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
             return;
         }
 
-        var cancellationToken = _cancellation;
+        var cancellationToken = _connection.Lifetime;
         Message = "Confirm the system trust prompt.";
         await _trust.TrustAsync(authority, cancellationToken);
         if (!IsCurrentAuthority(authority, cancellationToken))
@@ -309,7 +298,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
             return;
         }
 
-        var cancellationToken = _cancellation;
+        var cancellationToken = _connection.Lifetime;
         var removal = Inspection.TrustInstructions.ForRemoval(authority);
         if (CanChangeTrust)
         {
@@ -338,6 +327,16 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     private static IReadOnlyList<string> ParseHosts(string text)
     {
         return text.Split(['\n', '\r', ',', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    private void OnDisconnected()
+    {
+        _initialized = false;
+        _setUpRequested = false;
+        _isAvailable = false;
+        _isBusy = false;
+        ResetTrust();
+        Changed();
     }
 
     /// <summary>Applies the saved choice to a newly started proxy, which begins with inspection off.</summary>
@@ -377,7 +376,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
     private async Task CompleteSetUpAsync(CertificateAuthorityInfo authority)
     {
-        var cancellationToken = _cancellation;
+        var cancellationToken = _connection.Lifetime;
         if (!CanChangeTrust)
         {
             var trustedBySystem = await RefreshTrustAsync();
@@ -424,7 +423,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     private bool IsCurrentAuthority(CertificateAuthorityInfo authority, CancellationToken cancellationToken)
     {
         return _isAvailable && ReferenceEquals(authority, _authority) &&
-            cancellationToken == _cancellation && !cancellationToken.IsCancellationRequested;
+            cancellationToken == _connection.Lifetime && !cancellationToken.IsCancellationRequested;
     }
 
     private void ResetTrust()
@@ -443,7 +442,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
             return null;
         }
 
-        var cancellationToken = _cancellation;
+        var cancellationToken = _connection.Lifetime;
         using var check = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var previous = _trustCheck;
         _trustCheck = check;
@@ -483,7 +482,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     /// <summary>Sends a command whose answer arrives as <see cref="InspectionChanged"/>.</summary>
     private async Task<bool> SendAsync(ProxyCommand command)
     {
-        if (_send is not { } send || !_isAvailable)
+        if (!_connection.IsConnected || !_isAvailable)
         {
             Message = "The proxy is not running.";
             return false;
@@ -491,19 +490,15 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
         _isBusy = true;
         Changed();
-        try
+        if (await _connection.SendAsync(command))
         {
-            await send(command, _cancellation);
             return true;
         }
-        catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
-        {
-            DesktopLog.ProxyChannelFailed(_logger, exception.GetType().FullName);
-            _isBusy = false;
-            Changed();
-            Message = "The proxy is not running.";
-            return false;
-        }
+
+        _isBusy = false;
+        Changed();
+        Message = "The proxy is not running.";
+        return false;
     }
 
     private void Changed()

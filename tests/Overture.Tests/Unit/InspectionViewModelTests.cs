@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Ipc.Events;
 using Overture.Desktop.Inspection;
+using Overture.Desktop.Proxy;
 using Overture.Desktop.Settings;
 using Overture.Tests.Support;
 
@@ -99,8 +100,9 @@ public sealed class InspectionViewModelTests
     {
         var logger = NullLogger.Instance;
         var settings = Path.Combine(TestEnvironment.CreateDataDirectory(), "settings.json");
-        var view = new InspectionViewModel(new SettingsStore(logger, settings), trust, logger);
-        view.Connect((_, _) => Task.CompletedTask, cancellationToken);
+        var connection = new ProxyConnection();
+        var view = new InspectionViewModel(new SettingsStore(logger, settings), trust, connection, logger);
+        connection.Attach((_, _) => Task.CompletedTask, cancellationToken);
         return view;
     }
 

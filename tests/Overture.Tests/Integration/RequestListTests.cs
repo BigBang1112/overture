@@ -183,7 +183,7 @@ public sealed class RequestListTests
         string[] standard = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"];
         string[] longer = ["PROPFIND", "VERYLONGCUSTOMMETHOD"];
         var store = new CaptureStore();
-        var captures = new CaptureViewModel(store, new ProxyStatusViewModel());
+        var captures = new CaptureViewModel(store, new ProxyStatusViewModel(new ProxyConnection()));
         var list = new RequestListView { DataContext = captures };
         var window = new Window { Width = 700, Height = 900, Content = list };
         window.Show();
@@ -229,7 +229,7 @@ public sealed class RequestListTests
 
     private CaptureViewModel CreateCaptures()
     {
-        return new CaptureViewModel(_store, new ProxyStatusViewModel());
+        return new CaptureViewModel(_store, new ProxyStatusViewModel(new ProxyConnection()));
     }
 
     private void Add(int count)

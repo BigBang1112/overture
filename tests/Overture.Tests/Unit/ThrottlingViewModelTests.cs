@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Throttling;
+using Overture.Desktop.Proxy;
 using Overture.Desktop.Settings;
 using Overture.Desktop.Throttling;
 using Overture.Tests.Support;
@@ -95,7 +96,7 @@ public sealed class ThrottlingViewModelTests
         });
 
         // Act
-        var view = new ThrottlingViewModel(settings, () => { }, NullLogger.Instance);
+        var view = new ThrottlingViewModel(settings, new ProxyConnection(), () => { }, NullLogger.Instance);
 
         // Assert
         await Assert.That(view.IsEnabled).IsFalse();
@@ -107,9 +108,10 @@ public sealed class ThrottlingViewModelTests
     private static (ThrottlingViewModel View, List<ProxyCommand> Sent, SettingsStore Settings) Create()
     {
         var settings = CreateSettings();
-        var view = new ThrottlingViewModel(settings, () => { }, NullLogger.Instance);
+        var connection = new ProxyConnection();
+        var view = new ThrottlingViewModel(settings, connection, () => { }, NullLogger.Instance);
         var sent = new List<ProxyCommand>();
-        view.Connect((command, _) =>
+        connection.Attach((command, _) =>
         {
             sent.Add(command);
             return Task.CompletedTask;

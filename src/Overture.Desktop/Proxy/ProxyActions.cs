@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
+using Overture.Contracts.Ipc.Commands;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Views;
 
@@ -10,7 +11,7 @@ namespace Overture.Desktop.Proxy;
 /// <param name="window">The window whose clipboard and launcher the actions use.</param>
 /// <param name="cancellationToken">Canceled when the window closes.</param>
 internal sealed class ProxyActions(
-    TopLevel window, MainViewModel model, ProxySession session, ILogger logger, CancellationToken cancellationToken)
+    TopLevel window, MainViewModel model, ProxySession session, ProxyConnection connection, ILogger logger, CancellationToken cancellationToken)
 {
     public ProxyCommands Commands => field ??= new ProxyCommands(
         new UiCommand(() => CopyAddressAsync().Forget(logger)),
@@ -48,7 +49,7 @@ internal sealed class ProxyActions(
     /// <summary>Pauses or resumes recording; forwarding continues either way.</summary>
     private async Task ToggleRecordingAsync()
     {
-        await session.SetRecordingAsync(!model.Proxy.IsRecording, cancellationToken);
+        await connection.SendAsync(new SetRecording(!model.Proxy.IsRecording), cancellationToken);
     }
 
     private void ApplyPort()

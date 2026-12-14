@@ -26,6 +26,7 @@ internal sealed class CaptureActions
     private readonly CaptureStore _captures;
     private readonly SettingsStore _settings;
     private readonly ProxySession _session;
+    private readonly ProxyConnection _connection;
     private readonly ILogger _logger;
     private readonly CancellationToken _cancellationToken;
     private long _resends;
@@ -34,13 +35,14 @@ internal sealed class CaptureActions
     /// <param name="cancellationToken">Canceled when the window closes.</param>
     public CaptureActions(
         Window window, MainViewModel model, CaptureStore captures, SettingsStore settings, ProxySession session,
-        ILogger logger, CancellationToken cancellationToken)
+        ProxyConnection connection, ILogger logger, CancellationToken cancellationToken)
     {
         _window = window;
         _model = model;
         _captures = captures;
         _settings = settings;
         _session = session;
+        _connection = connection;
         _logger = logger;
         _cancellationToken = cancellationToken;
         PickHarFile = PickHarFileAsync;
@@ -139,7 +141,7 @@ internal sealed class CaptureActions
         }
 
         List.SelectWhenResent(id);
-        _model.Notice = await _session.SendAsync(edit.ToCommand(id, bodyFile), _cancellationToken)
+        _model.Notice = await _connection.SendAsync(edit.ToCommand(id, bodyFile), _cancellationToken)
             ? "Sent the request through the proxy."
             : NotSent;
     }

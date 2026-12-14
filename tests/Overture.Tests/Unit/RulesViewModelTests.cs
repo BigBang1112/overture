@@ -3,6 +3,7 @@ using Overture.Contracts.Agents;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
 using Overture.Contracts.Rules;
+using Overture.Desktop.Proxy;
 using Overture.Desktop.Rules;
 using Overture.Desktop.Settings;
 using Overture.Tests.Support;
@@ -13,16 +14,17 @@ namespace Overture.Tests.Unit;
 public sealed class RulesViewModelTests
 {
     private readonly List<ProxyCommand> _sent = [];
+    private readonly ProxyConnection _connection = new();
 
     [Test]
-    public async Task Connect_RulesOn_SendsSavedScriptNotEdits()
+    public async Task Attach_RulesOn_SendsSavedScriptNotEdits()
     {
         // Arrange
         var (rules, _, _) = Create("void OnRequest(Request request) { }", enabled: true);
         rules.EditedText = "unsaved";
 
         // Act
-        rules.Connect(SendAsync, CancellationToken.None);
+        _connection.Attach(SendAsync, CancellationToken.None);
 
         // Assert
         await Assert.That(_sent).IsEquivalentTo(new ProxyCommand[]
@@ -39,7 +41,7 @@ public sealed class RulesViewModelTests
     {
         // Arrange
         var (rules, settings, _) = Create("// saved", enabled: true);
-        rules.Connect(SendAsync, CancellationToken.None);
+        _connection.Attach(SendAsync, CancellationToken.None);
 
         // Act
         rules.IsEnabled = false;
@@ -55,7 +57,7 @@ public sealed class RulesViewModelTests
     {
         // Arrange
         var (rules, settings, _) = Create("// saved", enabled: true);
-        rules.Connect(SendAsync, CancellationToken.None);
+        _connection.Attach(SendAsync, CancellationToken.None);
         var index = rules.BodyLimitChoices.ToList().IndexOf("64 MB");
 
         // Act
@@ -68,14 +70,14 @@ public sealed class RulesViewModelTests
     }
 
     [Test]
-    public async Task Connect_LimitSetByHand_SendsItWithNoChoiceSelected()
+    public async Task Attach_LimitSetByHand_SendsItWithNoChoiceSelected()
     {
         // Arrange
         var (rules, settings, _) = Create("// saved", enabled: false);
         settings.Update(current => current with { RulesBodyLimitMiB = 12 });
 
         // Act
-        rules.Connect(SendAsync, CancellationToken.None);
+        _connection.Attach(SendAsync, CancellationToken.None);
 
         // Assert
         await Assert.That(_sent[0]).IsEqualTo(new SetRuleBodyLimit(12));
@@ -87,7 +89,7 @@ public sealed class RulesViewModelTests
     {
         // Arrange
         var (rules, _, store) = Create("// old", enabled: true);
-        rules.Connect(SendAsync, CancellationToken.None);
+        _connection.Attach(SendAsync, CancellationToken.None);
         rules.EditedText = "// new";
 
         // Act
@@ -104,7 +106,7 @@ public sealed class RulesViewModelTests
     {
         // Arrange
         var (rules, _, store) = Create("// old", enabled: false);
-        rules.Connect(SendAsync, CancellationToken.None);
+        _connection.Attach(SendAsync, CancellationToken.None);
         _sent.Clear();
         rules.EditedText = "// new";
 
@@ -117,17 +119,17 @@ public sealed class RulesViewModelTests
     }
 
     [Test]
-    public async Task Apply_LoadFailed_ShowsErrorAndLoadProblem()
+    public async Task Receive_RulesLoadFailed_ShowsErrorAndLoadProblem()
     {
         // Arrange
         var (rules, _, _) = Create("// saved", enabled: true);
-        rules.Connect(SendAsync, CancellationToken.None);
+        _connection.Attach(SendAsync, CancellationToken.None);
         var failed = new RulesChanged(true, 1, 2,
             [new ScriptDiagnostic(ScriptDiagnosticSeverity.Error, "OVR0002", 0, 0, "The script's top-level code threw.")],
             "The script's top-level code threw. Version 1 is still running.");
 
         // Act
-        rules.Apply(failed);
+        _connection.Receive(failed);
 
         // Assert
         await Assert.That(rules.StatusText).IsEqualTo(failed.Error);
@@ -176,7 +178,7 @@ public sealed class RulesViewModelTests
     {
         // Arrange
         var (rules, _, store) = Create("// saved", enabled: true);
-        rules.Connect(SendAsync, CancellationToken.None);
+        _connection.Attach(SendAsync, CancellationToken.None);
         rules.EditedText = "// unsaved";
         var replaced = 0;
         rules.TextReplaced += (_, _) => replaced++;
@@ -200,7 +202,7 @@ public sealed class RulesViewModelTests
     {
         // Arrange
         var (rules, _, store) = Create("// saved", enabled: true);
-        rules.Connect(SendAsync, CancellationToken.None);
+        _connection.Attach(SendAsync, CancellationToken.None);
         var sent = _sent.Count;
         rules.Propose(new RulesProposal("// proposed", "Proposes."));
 
@@ -222,7 +224,7 @@ public sealed class RulesViewModelTests
         settings.Update(current => current with { RulesEnabled = enabled });
         var store = new RulesStore(NullLogger.Instance, Path.Combine(directory, "rules.csx"));
         store.Save(saved);
-        return (new RulesViewModel(settings, store, NullLogger.Instance), settings, store);
+        return (new RulesViewModel(settings, store, _connection, NullLogger.Instance), settings, store);
     }
 
     private Task SendAsync(ProxyCommand command, CancellationToken cancellationToken)

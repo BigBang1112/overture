@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using Overture.Contracts.Captures;
+using Overture.Contracts.Ipc.Commands;
 using Overture.Desktop.Capture;
 using Overture.Desktop.Resend;
 using Overture.Desktop.Views;
@@ -54,7 +55,7 @@ public sealed class ResendDialogTests
             }
 
             await WaitUntilAsync(() => captures.Requests.Any(item => item.Capture.State == CaptureState.Completed), cancellationToken);
-            await window.Session.SetRecordingAsync(false, CancellationToken.None);
+            await window.Connection.SendAsync(new SetRecording(false), CancellationToken.None);
             await WaitUntilAsync(() => !model.Proxy.IsRecording, cancellationToken);
             DesktopTests.Find<ListBox>(window, "RequestList").SelectedItem = captures.Requests.Single();
             window.UpdateLayout();

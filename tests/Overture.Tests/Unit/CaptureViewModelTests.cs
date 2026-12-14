@@ -343,7 +343,7 @@ public sealed class CaptureViewModelTests
 
     private CaptureViewModel CreateView()
     {
-        return new CaptureViewModel(_store, new ProxyStatusViewModel());
+        return new CaptureViewModel(_store, new ProxyStatusViewModel(new ProxyConnection()));
     }
 
     private static CapturedExchange CreateCapture(long id = 1)

@@ -5,6 +5,7 @@ using Overture.Contracts.Agents;
 using Overture.Contracts.Ipc.Commands;
 using Overture.Contracts.Ipc.Events;
 using Overture.Contracts.Rules;
+using Overture.Desktop.Proxy;
 using Overture.Desktop.Settings;
 
 namespace Overture.Desktop.Rules;
@@ -20,20 +21,20 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
     private static readonly int[] BodyLimitPresets = [1, 2, 4, 8, 16, 32, 64];
     private readonly SettingsStore _settings;
     private readonly RulesStore _store;
+    private readonly ProxyConnection _connection;
     private readonly ILogger _logger;
     private readonly ObservableCollection<ScriptProblem> _problems = [];
-    private Func<ProxyCommand, CancellationToken, Task>? _send;
-    private CancellationToken _cancellation;
     private CancellationTokenSource? _analysis;
     private IReadOnlyList<ScriptProblem> _compilerProblems = [];
     private IReadOnlyList<ScriptProblem> _loadProblems = [];
     private RulesChanged? _proxyState;
     private bool _analyzing;
 
-    public RulesViewModel(SettingsStore settings, RulesStore store, ILogger logger)
+    public RulesViewModel(SettingsStore settings, RulesStore store, ProxyConnection connection, ILogger logger)
     {
         _settings = settings;
         _store = store;
+        _connection = connection;
         _logger = logger;
         SavedText = store.Load();
         EditedText = SavedText;
@@ -41,6 +42,9 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
         Problems = new ReadOnlyObservableCollection<ScriptProblem>(_problems);
         SaveCommand = new UiCommand(() => SaveAsync().Forget(_logger));
         UpdateStatus();
+        connection.Connected += (_, _) => OnConnected();
+        connection.Disconnected += (_, _) => OnDisconnected();
+        connection.On<RulesChanged>(Apply);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -208,35 +212,6 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Sends the body limit and, when rules are on, the saved script to a newly started proxy.</summary>
-    public void Connect(Func<ProxyCommand, CancellationToken, Task> send, CancellationToken cancellationToken)
-    {
-        _send = send;
-        _cancellation = cancellationToken;
-        _proxyState = null;
-        UpdateStatus();
-        ConnectAsync().Forget(_logger);
-    }
-
-    public void Disconnect()
-    {
-        _send = null;
-        _proxyState = null;
-        UpdateStatus();
-    }
-
-    public void Apply(RulesChanged changed)
-    {
-        _proxyState = changed;
-        _loadProblems = changed.Diagnostics
-            .Where(diagnostic => diagnostic.Id.StartsWith("OVR", StringComparison.Ordinal))
-            .Select(diagnostic => new ScriptProblem(
-                diagnostic.Severity, diagnostic.Id, diagnostic.Message, -1, 0, diagnostic.Line, diagnostic.Column))
-            .ToArray();
-        RefreshProblems();
-        UpdateStatus();
-    }
-
     /// <summary>Saves the edited script and, when rules are on, loads it into the proxy.</summary>
     public async Task SaveAsync()
     {
@@ -286,7 +261,33 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
         RefreshProblems();
     }
 
-    private async Task ConnectAsync()
+    /// <summary>Sends the body limit and, when rules are on, the saved script to a newly started proxy.</summary>
+    private void OnConnected()
+    {
+        _proxyState = null;
+        UpdateStatus();
+        SendSettingsAsync().Forget(_logger);
+    }
+
+    private void OnDisconnected()
+    {
+        _proxyState = null;
+        UpdateStatus();
+    }
+
+    private void Apply(RulesChanged changed)
+    {
+        _proxyState = changed;
+        _loadProblems = changed.Diagnostics
+            .Where(diagnostic => diagnostic.Id.StartsWith("OVR", StringComparison.Ordinal))
+            .Select(diagnostic => new ScriptProblem(
+                diagnostic.Severity, diagnostic.Id, diagnostic.Message, -1, 0, diagnostic.Line, diagnostic.Column))
+            .ToArray();
+        RefreshProblems();
+        UpdateStatus();
+    }
+
+    private async Task SendSettingsAsync()
     {
         // The limit goes first, so the script's first calls already use it.
         await SendAsync(new SetRuleBodyLimit(_settings.Current.RulesBodyLimitMiB));
@@ -298,21 +299,10 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
         return SendAsync(new ConfigureRules(IsEnabled ? SavedText : null));
     }
 
-    private async Task SendAsync(ProxyCommand command)
+    // While no proxy is running this sends nothing; the next one gets the limit and script when it connects.
+    private Task SendAsync(ProxyCommand command)
     {
-        if (_send is not { } send)
-        {
-            return;
-        }
-
-        try
-        {
-            await send(command, _cancellation);
-        }
-        catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)
-        {
-            // The proxy stopped; Connect sends the limit and script again to the next one.
-        }
+        return _connection.SendAsync(command);
     }
 
     private void ScheduleAnalysis()
@@ -369,10 +359,10 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
     private void UpdateStatus()
     {
         HasStatusError = _proxyState?.Error is not null;
-        StatusText = (IsEnabled, _send, _proxyState) switch
+        StatusText = (IsEnabled, _connection.IsConnected, _proxyState) switch
         {
             (false, _, _) => "Off · the proxy forwards traffic unchanged",
-            (true, null, _) => "On · waiting for the proxy",
+            (true, false, _) => "On · waiting for the proxy",
             (true, _, null) => "Loading the script…",
             (true, _, { Error: { } error }) => error,
             (true, _, { ActiveVersion: { } version }) => $"Running version {version}",
