@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text;
 using System.Threading.Channels;
 using Overture.Contracts.Ipc.Events;
 using Overture.Contracts.Ipc.Worker;
 using Overture.Contracts.Rules;
+using Overture.Proxy.Http;
 
 namespace Overture.Proxy.Rules;
 
@@ -18,6 +20,9 @@ internal sealed class RuleHost(Action<RulesChanged> report, string bodyFolder, I
     public static readonly TimeSpan RuleTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan RestartDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>The most of a rule's error text a capture keeps.</summary>
+    private const int MaxErrorLength = 4 * 1024;
 
     private readonly Channel<Func<CancellationToken, Task>> _operations =
         Channel.CreateUnbounded<Func<CancellationToken, Task>>(new UnboundedChannelOptions { SingleReader = true });
@@ -158,11 +163,21 @@ internal sealed class RuleHost(Action<RulesChanged> report, string bodyFolder, I
         try
         {
             var completed = await worker.RunAsync(createCall, timeout.Token);
+            if (EditBytes(completed.Edits) > HttpWireHead.MaxHeadBytes)
+            {
+                // Never applicable, and each capture records its rules' edits, so they aren't kept either.
+                worker.Discard(completed);
+                return new RuleResult(new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.InvalidEdit, [],
+                    $"The rule's {completed.Edits.Count} header edits are too large: together they exceed the " +
+                    $"{HttpWireHead.MaxHeadBytes / 1024} KB a header section can hold. None were applied, and the " +
+                    $"original {message} was forwarded."), null);
+            }
+
             if (completed.Error is not null)
             {
                 worker.Discard(completed);
                 return new RuleResult(new CapturedRuleRun(completed.ScriptVersion, RuleOutcome.Failed, completed.Edits,
-                    $"{completed.Error} The original {message} was forwarded."), null);
+                    $"{Shorten(completed.Error)} The original {message} was forwarded."), null);
             }
 
             // Ownership passes to the result's receiver, which forwards or disposes it.
@@ -193,6 +208,19 @@ internal sealed class RuleHost(Action<RulesChanged> report, string bodyFolder, I
             return Failed(active, RuleOutcome.Failed,
                 $"The rules worker stopped unexpectedly, so the original {message} was forwarded.");
         }
+    }
+
+    /// <summary>The size of the header fields the edits would write.</summary>
+    private static long EditBytes(IReadOnlyList<HeaderEdit> edits)
+    {
+        return edits.Sum(edit => (long)Encoding.UTF8.GetByteCount(edit.Name) +
+            (edit.Value is null ? 0 : Encoding.UTF8.GetByteCount(edit.Value)) + ": \r\n".Length);
+    }
+
+    /// <summary>Keeps a script's error text, which can quote anything, from swelling the capture.</summary>
+    private static string Shorten(string error)
+    {
+        return error.Length <= MaxErrorLength ? error : error[..MaxErrorLength] + "…";
     }
 
     private static RuleResult Failed(ActiveScript active, RuleOutcome outcome, string error)

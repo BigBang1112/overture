@@ -68,4 +68,7 @@ internal static partial class ProxyLog
 
     [LoggerMessage(21, LogLevel.Warning, "Reached {MaxConnections} open client connections; new ones wait until one closes")]
     public static partial void ConnectionLimitReached(ILogger logger, int maxConnections);
+
+    [LoggerMessage(22, LogLevel.Warning, "Dropped a {EventType} event too large to send to the desktop")]
+    public static partial void EventTooLarge(ILogger logger, string eventType);
 }

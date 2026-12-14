@@ -244,7 +244,9 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         if (capture.DetailsOmitted)
         {
             fields.Add(new InspectorField(
-                "Details", "Headers were left out because they were too large to transfer."));
+                "Details", capture.RequestRule is null && capture.ResponseRule is null
+                    ? "Headers, and any rule details, were left out because they were too large to transfer."
+                    : "Headers were left out because they were too large to transfer."));
         }
 
         var timing = new List<InspectorField>

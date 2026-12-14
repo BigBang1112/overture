@@ -203,16 +203,10 @@ async Task ReportEventsAsync(CancellationToken cancellationToken)
 {
     await foreach (var message in outbox.ReadAllAsync(cancellationToken))
     {
-        var payload = ProxyFraming.SerializeEvent(message);
-        if (payload.Length > ProxyFraming.MaxFrameSize && message is CapturedExchange capture)
+        if (EventFrames.Serialize(message) is not { } payload)
         {
-            // Bodies are on disk, so only headers can make a snapshot this large.
-            payload = ProxyFraming.SerializeEvent(capture with
-            {
-                RequestHeaders = [],
-                ResponseHeaders = [],
-                DetailsOmitted = true
-            });
+            ProxyLog.EventTooLarge(logger, message.GetType().Name);
+            continue;
         }
 
         if (message is CapturesDropped dropped)

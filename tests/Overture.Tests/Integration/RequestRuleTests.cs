@@ -168,6 +168,54 @@ public sealed class RequestRuleTests
         await Assert.That(capture.RequestRule.ScriptVersion).IsEqualTo(1);
     }
 
+    [Test]
+    [Arguments(600)]
+    [Arguments(1500)]
+    public async Task OversizedRuleEditsAreRejectedAndTheProxyKeepsRunning(int kilobytes, CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var client = proxy.CreateClient();
+
+        // 600 KB fits the worker's reply, but the request's and response's together exceed what one capture can carry
+        // to the desktop. 1500 KB is more than the worker can reply with.
+        var script = $$"""
+            static void Grow(Headers headers)
+            {
+                // The origin echoes the request's X-Name in its response's X-Name-Echo.
+                if ((headers["X-Name"] ?? headers["X-Name-Echo"]) != "grow")
+                {
+                    return;
+                }
+
+                for (var index = 0; index < {{kilobytes}}; index++)
+                {
+                    headers.Add($"X-Big-{index}", new string('a', 1024));
+                }
+            }
+
+            void OnRequest(Request request) => Grow(request.Headers);
+            void OnResponse(Response response) => Grow(response.Headers);
+            """;
+        var loaded = await proxy.ConfigureRulesAsync(script, timeout.Token);
+        await Assert.That(loaded.Error).IsNull();
+
+        var (echo, capture) = await SendAsync(proxy, client, origin, "grow", timeout.Token);
+        await Assert.That(echo).IsEqualTo("grow");
+        foreach (var run in new[] { capture.RequestRule!, capture.ResponseRule! })
+        {
+            await Assert.That(run.Outcome).IsNotEqualTo(RuleOutcome.Applied).And.IsNotEqualTo(RuleOutcome.TimedOut);
+            await Assert.That(run.Edits).IsEmpty();
+            await Assert.That(run.Error).Contains("too large");
+        }
+
+        // The proxy is still serving, and rules still run.
+        (echo, capture) = await SendAsync(proxy, client, origin, "small", timeout.Token);
+        await Assert.That(echo).IsEqualTo("small");
+        await Assert.That(capture.RequestRule!.Outcome).IsEqualTo(RuleOutcome.Applied);
+    }
+
     private static CancellationTokenSource Timeout(CancellationToken cancellationToken)
     {
         // Starting the worker and compiling with Roslyn takes a few seconds, more on a busy machine.

@@ -90,11 +90,45 @@ internal sealed class WorkerHost(Stream input, Stream output, string? replacemen
         };
         try
         {
-            await WriteAsync(reply, cancellationToken);
+            try
+            {
+                await WriteAsync(reply, cancellationToken);
+            }
+            catch (InvalidDataException)
+            {
+                // Too large for one frame, which is checked before anything is written. Say so at once, rather than
+                // leave the proxy to time out and restart the worker.
+                DeleteReplacement(reply);
+                await WriteAsync(reply with
+                {
+                    Edits = [],
+                    Body = null,
+                    FileBodyLength = null,
+                    Error = $"The rule's changes are too large to send to Overture: more than " +
+                        $"{ProxyFraming.MaxFrameSize / (1024 * 1024)} MB of header edits and error text."
+                }, cancellationToken);
+            }
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException or OperationCanceledException)
         {
             // The proxy has gone away or given up on this call.
+        }
+    }
+
+    private void DeleteReplacement(RuleCompleted reply)
+    {
+        if (reply.FileBodyLength is null || replacementFolder is null)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(ReplacementFiles.PathFor(replacementFolder, reply.CallId));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The proxy deletes the folder, with this file, when the worker exits.
         }
     }
 

@@ -65,6 +65,9 @@ public sealed record CapturedExchange : ProxyEvent
 
     public long? BytesReceived { get; init; }
 
-    /// <summary>Whether headers were left out because the snapshot exceeded the IPC frame limit.</summary>
+    /// <summary>
+    /// Whether headers, and if that wasn't enough the rule runs, were left out because the snapshot exceeded the IPC
+    /// frame limit.
+    /// </summary>
     public bool DetailsOmitted { get; init; }
 }

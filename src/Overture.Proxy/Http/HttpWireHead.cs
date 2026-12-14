@@ -9,7 +9,8 @@ namespace Overture.Proxy.Http;
 
 internal sealed class HttpWireHead
 {
-    private const int MaxHeadBytes = 64 * 1024;
+    /// <summary>The largest header section, start line included, that the proxy reads or a rule can produce.</summary>
+    public const int MaxHeadBytes = 64 * 1024;
     private const int MaxStartLine = 16 * 1024;
     private const int MaxHeaders = 256;
 
