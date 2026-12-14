@@ -157,7 +157,17 @@ internal sealed class ProxySession
                 _logger, _childDiagnostics, port, captureFolder: _storage.NextRunFolder());
             _proxy = proxy;
             _connection.Attach(proxy.SendAsync, run.Token);
-            await proxy.ReadEventsAsync(_connection.Receive, run.Token);
+            var inbox = new ProxyEventInbox(_connection.Receive, run.Token);
+            try
+            {
+                // Reading and decoding stay off the UI thread, which applies what arrived in batches.
+                await Task.Run(() => proxy.ReadEventsAsync(inbox.Add, run.Token), CancellationToken.None);
+            }
+            finally
+            {
+                inbox.Deliver();
+            }
+
             if (!run.IsCancellationRequested)
             {
                 _model.Proxy.ShowStopped("Stopped · the proxy exited");
