@@ -12,6 +12,7 @@ Overture is a Fiddler alternative for Windows, macOS, and Linux. It uses .NET 11
 | `Overture.Scripting.Worker` | Runs enabled rules in a separate process with the user's permissions. |
 | `Overture.Cli` | Provides `overture mcp` over stdio and `overture captures list`, `get`, and `wait` for shell clients. |
 | `Overture.Contracts` | Shared capture models and IPC messages. |
+| `Overture.Demo` | Records the README's demo GIFs and renders the repository's social preview, off screen, with `dotnet run --project tools/Overture.Demo -- docs`. Needs curl and ffmpeg, and ports 8866 and 3000 free. |
 
 The desktop starts the proxy, which starts the worker when rules are enabled. Child processes use framed stdin/stdout messages and send diagnostics to stderr. Keep captured traffic and credentials out of logs. Stream bodies to per-run files and load them on demand. If the event queue fills, report dropped events and keep forwarding traffic.
 

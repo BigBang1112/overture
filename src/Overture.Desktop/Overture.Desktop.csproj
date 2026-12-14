@@ -66,6 +66,7 @@
     <PackageReference Include="AvaloniaEdit.TextMate" />
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
     <InternalsVisibleTo Include="Overture.Tests" />
+    <InternalsVisibleTo Include="Overture.Demo" />
   </ItemGroup>
 
   <ItemGroup>

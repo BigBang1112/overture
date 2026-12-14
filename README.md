@@ -2,6 +2,11 @@
 
 Overture is an HTTP debugging proxy for Windows, macOS, and Linux, built with .NET and Avalonia.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.gif">
+  <img src="docs/demo-light.gif" alt="Overture capturing a game backend's API traffic, inspecting headers, JSON and image bodies, showing a response answered by a C# rule, filtering requests, and opening the rules script.">
+</picture>
+
 ## Features
 
 - HTTP/1.1 capture and opt-in HTTPS inspection

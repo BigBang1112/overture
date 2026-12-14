@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Renders the real window off screen, with the desktop's Skia, so frames look as they do on screen. -->
+    <PackageReference Include="Avalonia.Headless" />
+    <!-- Kestrel serves the game backend whose traffic the demo captures. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/Overture.Desktop/Overture.Desktop.csproj" />
+    <None Include="avatar.png;rules.csx" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The app icon, for the social preview. -->
+    <None Include="../../src/Overture.Desktop/Assets/Overture.png" Link="Overture.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
