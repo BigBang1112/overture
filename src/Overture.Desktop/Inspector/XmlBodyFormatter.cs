@@ -53,10 +53,9 @@ internal static class XmlBodyFormatter
                     return new XmlBodyPreview(text, Format(rootDocument), trailingText);
                 }
 
-                var offset = preambleLength + prefix.Length;
-                var hex = HexDump.Format(trailing, HexDump.CompactRowWidth, offset);
-                return new XmlBodyPreview(root + "\n\n[Trailing data (hex)]\n" + hex, Format(rootDocument),
-                    TrailingBytes: trailing.ToArray(), TrailingOffset: offset);
+                // Raw shows the body as it came, binary trailer included; the Body tab shows that trailer in hex.
+                return new XmlBodyPreview(text, Format(rootDocument),
+                    TrailingBytes: trailing.ToArray(), TrailingOffset: preambleLength + prefix.Length);
             }
         }
 

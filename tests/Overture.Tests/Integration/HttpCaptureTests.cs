@@ -337,8 +337,9 @@ public sealed class HttpCaptureTests
                 await Assert.That(await window.Clipboard!.TryGetTextAsync()).IsEqualTo("00 FF");
             }
 
-            await Assert.That(captures.Inspector!.RequestRaw).Contains("00 FF");
-            await Assert.That(captures.Inspector!.ResponseRaw).Contains("00 FF");
+            // Raw shows the trailing bytes as they came, decoded like the rest of the body.
+            await Assert.That(captures.Inspector!.RequestRaw).EndsWith("\n\n<root><item>sample</item></root>\0\uFFFD");
+            await Assert.That(captures.Inspector!.ResponseRaw).EndsWith("\n\n<root><item>sample</item></root>\0\uFFFD");
 
             inspectorTabs.SelectedItem = DesktopTests.Find<TabItem>(inspectorTabs, "InspectorHexTab");
             window.UpdateLayout();

@@ -44,9 +44,8 @@ public sealed class XmlBodyFormatterTests
         await Assert.That(preview.Xml.HasTrailingBytes).IsTrue();
         await Assert.That(preview.Xml.TrailingBytes.Span.SequenceEqual(new byte[] { 0x00, 0xFF, 0x41 })).IsTrue();
         await Assert.That(preview.Xml.TrailingOffset).IsEqualTo(bytes.Length - 3);
-        await Assert.That(preview.Text).Contains(document);
-        await Assert.That(preview.Text).Contains("00 FF 41");
-        await Assert.That(preview.Text).EndsWith("|..A|");
+        await Assert.That(preview.Text).IsEqualTo(Encoding.Unicode.GetString(bytes.AsSpan(Encoding.Unicode.Preamble.Length)));
+        await Assert.That(preview.Text).DoesNotContain("Trailing data");
     }
 
     [Test]
