@@ -22,7 +22,7 @@ internal sealed class WorkerHost(Stream input, Stream output, string? replacemen
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         var loading = LoadScriptsAsync(cancellationToken);
-        while (await ProxyFraming.ReadAsync<WorkerCommand>(input, cancellationToken) is { } command)
+        while (await WorkerChannel.ReadCommandAsync(input, cancellationToken) is { } command)
         {
             switch (command)
             {
@@ -106,7 +106,7 @@ internal sealed class WorkerHost(Stream input, Stream output, string? replacemen
                     FileBodyLength = null,
                     Answer = null,
                     Error = $"The rule's changes are too large to send to Overture: more than " +
-                        $"{ProxyFraming.MaxFrameSize / (1024 * 1024)} MB of header edits, answer headers and " +
+                        $"{IpcFraming.MaxFrameSize / (1024 * 1024)} MB of header edits, answer headers and " +
                         "error text."
                 }, cancellationToken);
             }
@@ -139,7 +139,7 @@ internal sealed class WorkerHost(Stream input, Stream output, string? replacemen
         await _writeGate.WaitAsync(cancellationToken);
         try
         {
-            await ProxyFraming.WriteAsync(output, reply, cancellationToken);
+            await WorkerChannel.WriteReplyAsync(output, reply, cancellationToken);
         }
         finally
         {

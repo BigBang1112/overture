@@ -190,7 +190,7 @@ internal sealed class RuleWorker : IAsyncDisposable
         await _writeGate.WaitAsync(cancellationToken);
         try
         {
-            await ProxyFraming.WriteAsync(_process.StandardInput.BaseStream, command, cancellationToken);
+            await WorkerChannel.WriteCommandAsync(_process.StandardInput.BaseStream, command, cancellationToken);
         }
         finally
         {
@@ -205,7 +205,7 @@ internal sealed class RuleWorker : IAsyncDisposable
         try
         {
             var output = _process.StandardOutput.BaseStream;
-            while (await ProxyFraming.ReadAsync<WorkerReply>(output, CancellationToken.None) is { } reply)
+            while (await WorkerChannel.ReadReplyAsync(output, CancellationToken.None) is { } reply)
             {
                 switch (reply)
                 {

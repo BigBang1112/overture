@@ -10,7 +10,6 @@ using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using AvaloniaEdit.Search;
 using AvaloniaEdit.TextMate;
-using Microsoft.Extensions.Logging.Abstractions;
 using TextMateSharp.Grammars;
 using TextMateSharp.Themes;
 
@@ -247,9 +246,6 @@ internal sealed class PayloadEditor : TextEditor
         }
 
         e.Handled = true;
-        clipboard.SetTextAsync(SelectedOriginalText).Forget(Logger);
+        clipboard.SetTextAsync(SelectedOriginalText).Forget(App.CurrentLogger);
     }
-
-    private static ILogger Logger =>
-        (Application.Current as App)?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
 }

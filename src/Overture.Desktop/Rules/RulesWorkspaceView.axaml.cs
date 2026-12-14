@@ -28,8 +28,7 @@ public sealed partial class RulesWorkspaceView : UserControl
     public RulesWorkspaceView()
     {
         InitializeComponent();
-        _logger = (Application.Current as App)?.LoggerFactory.CreateLogger("Overture.Desktop")
-            ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        _logger = App.CurrentLogger;
         _problems = new ProblemRenderer(SeverityBrushFor);
         var options = ScriptEditor.Options;
         options.ConvertTabsToSpaces = true;

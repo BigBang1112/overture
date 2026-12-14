@@ -29,17 +29,17 @@ internal static class AgentResults
 
     public static JsonElement StatusJson(AgentStatus status)
     {
-        return ProxyFraming.ToJsonElement<AgentReply>(status);
+        return AgentChannel.ToJsonElement(status);
     }
 
     public static JsonElement ListJson(CaptureList list)
     {
-        return WithNotice(ProxyFraming.ToJsonElement<AgentReply>(list));
+        return WithNotice(AgentChannel.ToJsonElement(list));
     }
 
     public static JsonElement DetailsJson(CaptureDetails details)
     {
-        return WithNotice(ProxyFraming.ToJsonElement(details.Capture));
+        return WithNotice(AgentChannel.ToJsonElement(details.Capture));
     }
 
     public static string Status(AgentStatus status)
@@ -65,7 +65,7 @@ internal static class AgentResults
 
     public static JsonElement RulesJson(AgentRules rules)
     {
-        return ProxyFraming.ToJsonElement<AgentReply>(rules);
+        return AgentChannel.ToJsonElement(rules);
     }
 
     public static string Rules(AgentRules rules)

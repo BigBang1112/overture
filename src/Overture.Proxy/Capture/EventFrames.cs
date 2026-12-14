@@ -14,7 +14,7 @@ internal static class EventFrames
     /// </summary>
     public static byte[]? Serialize(ProxyEvent message)
     {
-        var payload = ProxyFraming.SerializeEvent(message);
+        var payload = ProxyChannel.SerializeEvent(message);
         if (Fits(payload))
         {
             return payload;
@@ -32,18 +32,18 @@ internal static class EventFrames
             ResponseHeaders = [],
             DetailsOmitted = true
         };
-        payload = ProxyFraming.SerializeEvent(withoutHeaders);
+        payload = ProxyChannel.SerializeEvent(withoutHeaders);
         if (Fits(payload))
         {
             return payload;
         }
 
-        payload = ProxyFraming.SerializeEvent(withoutHeaders with { RequestRule = null, ResponseRule = null });
+        payload = ProxyChannel.SerializeEvent(withoutHeaders with { RequestRule = null, ResponseRule = null });
         return Fits(payload) ? payload : null;
     }
 
     private static bool Fits(byte[] payload)
     {
-        return payload.Length <= ProxyFraming.MaxFrameSize;
+        return payload.Length <= IpcFraming.MaxFrameSize;
     }
 }

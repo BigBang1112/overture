@@ -35,8 +35,8 @@ public static class AgentPipeClient
         answer.CancelAfter(answerTimeout);
         try
         {
-            await ProxyFraming.WriteAsync<AgentRequest>(pipe, new AgentHello(AgentPipe.ProtocolVersion), answer.Token);
-            switch (await ProxyFraming.ReadAsync<AgentReply>(pipe, answer.Token))
+            await AgentChannel.WriteRequestAsync(pipe, new AgentHello(AgentPipe.ProtocolVersion), answer.Token);
+            switch (await AgentChannel.ReadReplyAsync(pipe, answer.Token))
             {
                 case AgentError error:
                     return error;
@@ -44,8 +44,8 @@ public static class AgentPipeClient
                     return null;
             }
 
-            await ProxyFraming.WriteAsync(pipe, request, answer.Token);
-            return await ProxyFraming.ReadAsync<AgentReply>(pipe, answer.Token);
+            await AgentChannel.WriteRequestAsync(pipe, request, answer.Token);
+            return await AgentChannel.ReadReplyAsync(pipe, answer.Token);
         }
         catch (OperationCanceledException) when (answer.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {

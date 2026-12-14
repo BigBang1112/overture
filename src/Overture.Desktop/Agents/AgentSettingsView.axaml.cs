@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Overture.Desktop.Agents;
 
@@ -12,7 +11,7 @@ public sealed partial class AgentSettingsView : UserControl
     public AgentSettingsView()
     {
         InitializeComponent();
-        _logger = (Application.Current as App)?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
+        _logger = App.CurrentLogger;
         CopyHelperPathButton.Click += (_, _) => CopyAsync(HelperPathText.Text).Forget(_logger);
         CopyJsonSetupButton.Click += (_, _) => CopyAsync(JsonSetupText.Text).Forget(_logger);
     }

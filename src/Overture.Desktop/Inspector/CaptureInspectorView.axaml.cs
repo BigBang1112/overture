@@ -3,7 +3,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
-using Microsoft.Extensions.Logging.Abstractions;
 using Overture.Contracts.Captures;
 
 namespace Overture.Desktop.Inspector;
@@ -74,8 +73,7 @@ public sealed partial class CaptureInspectorView : UserControl
     {
         if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
         {
-            var logger = (Application.Current as App)?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
-            clipboard.SetTextAsync(text).Forget(logger);
+            clipboard.SetTextAsync(text).Forget(App.CurrentLogger);
         }
     }
 

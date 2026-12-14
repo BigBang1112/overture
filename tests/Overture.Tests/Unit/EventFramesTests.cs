@@ -10,7 +10,7 @@ namespace Overture.Tests.Unit;
 [UnitTest]
 public sealed class EventFramesTests
 {
-    private static readonly string Huge = new('a', ProxyFraming.MaxFrameSize);
+    private static readonly string Huge = new('a', IpcFraming.MaxFrameSize);
 
     [Test]
     public async Task Serialize_CaptureWithinLimit_KeepsEverything()
@@ -78,9 +78,9 @@ public sealed class EventFramesTests
     private static async Task<CapturedExchange> ReadAsync(byte[]? payload)
     {
         using var frame = new MemoryStream();
-        await ProxyFraming.WritePayloadAsync(frame, payload!, CancellationToken.None);
+        await IpcFraming.WritePayloadAsync(frame, payload!, CancellationToken.None);
         frame.Position = 0;
-        return (CapturedExchange)(await ProxyFraming.ReadEventAsync(frame, CancellationToken.None))!;
+        return (CapturedExchange)(await ProxyChannel.ReadEventAsync(frame, CancellationToken.None))!;
     }
 
     private static CapturedRuleRun Run(string error)

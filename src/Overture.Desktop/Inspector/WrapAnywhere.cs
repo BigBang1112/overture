@@ -4,7 +4,6 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Overture.Desktop.Inspector;
 
@@ -77,7 +76,6 @@ internal static class WrapAnywhere
         }
 
         e.Handled = true;
-        var logger = (Application.Current as App)?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
-        clipboard.SetTextAsync(RemoveBreaks(block.SelectedText)).Forget(logger);
+        clipboard.SetTextAsync(RemoveBreaks(block.SelectedText)).Forget(App.CurrentLogger);
     }
 }

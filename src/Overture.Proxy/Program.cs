@@ -55,7 +55,7 @@ using var parentInput = Console.OpenStandardInput();
 using var eventOutput = Console.OpenStandardOutput();
 if (!portIsValid)
 {
-    await ProxyFraming.WriteEventAsync(
+    await ProxyChannel.WriteEventAsync(
         eventOutput, new ListenFailed(requestedPort, "The proxy port must be a number from 1 to 65535."), shutdown.Token);
     return 2;
 }
@@ -70,7 +70,7 @@ try
 catch (SocketException exception)
 {
     ProxyLog.ListenFailed(logger, requestedPort, exception.GetType().FullName);
-    await ProxyFraming.WriteEventAsync(
+    await ProxyChannel.WriteEventAsync(
         eventOutput, new ListenFailed(requestedPort, DescribeListenFailure(exception, requestedPort)), shutdown.Token);
     return 1;
 }
@@ -89,10 +89,10 @@ var runningRules = rules.RunAsync(shutdown.Token);
 try
 {
     ProxyLog.Listening(logger, endpoints.ProxyPort, endpoints.SamplePort);
-    await ProxyFraming.WriteEventAsync(
+    await ProxyChannel.WriteEventAsync(
         eventOutput, new ProxyListening(endpoints.ProxyPort, endpoints.SamplePort), shutdown.Token);
-    await ProxyFraming.WriteEventAsync(eventOutput, new RecordingChanged(outbox.IsRecording), shutdown.Token);
-    await ProxyFraming.WriteEventAsync(eventOutput, inspection.Initialize(), shutdown.Token);
+    await ProxyChannel.WriteEventAsync(eventOutput, new RecordingChanged(outbox.IsRecording), shutdown.Token);
+    await ProxyChannel.WriteEventAsync(eventOutput, inspection.Initialize(), shutdown.Token);
 
     // Closing stdin stops the child even if the desktop process exits unexpectedly.
     var commands = ReadCommandsAsync(shutdown.Token);
@@ -164,7 +164,7 @@ void Stop(PosixSignalContext context)
 
 async Task ReadCommandsAsync(CancellationToken cancellationToken)
 {
-    while (await ProxyFraming.ReadCommandAsync(parentInput, cancellationToken) is { } command)
+    while (await ProxyChannel.ReadCommandAsync(parentInput, cancellationToken) is { } command)
     {
         switch (command)
         {
@@ -213,6 +213,6 @@ async Task ReportEventsAsync(CancellationToken cancellationToken)
             ProxyLog.CapturesDropped(logger, dropped.Count);
         }
 
-        await ProxyFraming.WritePayloadAsync(eventOutput, payload, cancellationToken);
+        await IpcFraming.WritePayloadAsync(eventOutput, payload, cancellationToken);
     }
 }

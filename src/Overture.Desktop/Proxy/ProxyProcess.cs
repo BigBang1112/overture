@@ -87,7 +87,7 @@ internal sealed class ProxyProcess : IAsyncDisposable
         await _commandGate.WaitAsync(cancellationToken);
         try
         {
-            await ProxyFraming.WriteCommandAsync(_process.StandardInput.BaseStream, command, cancellationToken);
+            await ProxyChannel.WriteCommandAsync(_process.StandardInput.BaseStream, command, cancellationToken);
         }
         finally
         {
@@ -140,7 +140,7 @@ internal sealed class ProxyProcess : IAsyncDisposable
     {
         var output = _process.StandardOutput.BaseStream;
         while (!cancellationToken.IsCancellationRequested &&
-               await ProxyFraming.ReadEventAsync(output, cancellationToken) is { } message)
+               await ProxyChannel.ReadEventAsync(output, cancellationToken) is { } message)
         {
             if (!cancellationToken.IsCancellationRequested)
             {

@@ -4,7 +4,6 @@ using System.Security.Authentication;
 using System.Text;
 using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Worker;
-using Overture.Contracts.Rules;
 using Overture.Proxy.Capture;
 using Overture.Proxy.Rules;
 using Overture.Proxy.Throttling;
@@ -89,7 +88,7 @@ internal sealed class HttpForwarder(
                 RuleBody? offered;
                 try
                 {
-                    offered = requestRule && OffersRequestBody(request.Wire, requestLimit)
+                    offered = requestRule && RuleApplication.OffersRequestBody(request.Wire, requestLimit)
                         ? await OfferBodyAsync(client.Input, request.Wire.ContentLength ?? 0, requestLimit, cancellationToken)
                         : null;
                 }
@@ -111,7 +110,7 @@ internal sealed class HttpForwarder(
                     if (result?.Answer is not null)
                     {
                         using var answerFile = result.File;
-                        var (edited, run) = PrepareAnswer(request.Wire, requestBody, requestLimit, result);
+                        var (edited, run) = RuleApplication.CheckAnswer(request.Wire, requestBody, requestLimit, result);
                         if (capture is not null)
                         {
                             capture.RequestRule = run;
@@ -131,7 +130,7 @@ internal sealed class HttpForwarder(
                     }
                     else if (result is not null)
                     {
-                        (var wire, var run) = ApplyRule(request.Wire, requestBody, requestLimit, result, "request");
+                        (var wire, var run) = RuleApplication.Apply(request.Wire, requestBody, requestLimit, result, "request");
                         request = request with { Wire = wire };
                         if (capture is not null)
                         {
@@ -227,141 +226,12 @@ internal sealed class HttpForwarder(
         return Uri.TryCreate(target, UriKind.Absolute, out var address) ? address.AbsoluteUri : target;
     }
 
-    /// <summary>Whether rules get the request body: one with a Content-Length within the limit, or none at all.</summary>
-    private static bool OffersRequestBody(HttpWireHead wire, int limit)
-    {
-        // A client that expects 100 Continue waits before sending the body, so buffering it would stall the request.
-        return !wire.IsChunked && (wire.ContentLength is null || wire.ContentLength <= limit) && !wire.Values("Expect").Any();
-    }
-
-    /// <summary>Whether rules get the response body, by the same measure as request bodies.</summary>
-    private static bool OffersResponseBody(string method, HttpResponseHead response, long? length, int limit)
-    {
-        return method != "HEAD" && response.StatusCode is not (204 or 304) && !response.Wire.IsChunked &&
-            length <= limit;
-    }
-
-    /// <summary>
-    /// Applies a rule's edits and body, or keeps the original message if they can't all apply. The body, if any, is
-    /// replaced only when everything applies; a replacement file that isn't used is deleted.
-    /// </summary>
-    /// <param name="body">The buffered original body, or <see langword="null"/> if rules were not offered it.</param>
-    /// <param name="limit">The body limit when the body was offered or not.</param>
-    private static (HttpWireHead Wire, CapturedRuleRun Run) ApplyRule(
-        HttpWireHead wire, RuleBody? body, int limit, RuleResult result, string message)
-    {
-        var file = result.File;
-        try
-        {
-            var run = result.Run with { BodyOffered = body is not null, BodyLimit = limit };
-            var replacementLength = result.ReplacementLength;
-            if (run.Outcome != RuleOutcome.Applied || (run.Edits.Count == 0 && replacementLength is null))
-            {
-                return (wire, run);
-            }
-
-            HttpWireHead edited;
-            try
-            {
-                if (replacementLength is not null && body is null)
-                {
-                    throw new HttpWireException("The rule replaced a body that Overture did not offer to it.");
-                }
-
-                if (result.Body is not null && file is not null)
-                {
-                    throw new HttpWireException("The rules worker returned two replacement bodies.");
-                }
-
-                if (replacementLength > limit)
-                {
-                    throw new HttpWireException($"The replacement body exceeds {RuleLimits.Describe(limit)}.");
-                }
-
-                edited = wire.WithEdits(run.Edits, replacementLength);
-            }
-            catch (HttpWireException exception)
-            {
-                return (wire, run with
-                {
-                    Outcome = RuleOutcome.InvalidEdit,
-                    Error = $"{exception.Message} None of the rule's changes were applied, and the original {message} was forwarded."
-                });
-            }
-
-            if (result.Body is { } replacement)
-            {
-                body!.Replace(replacement);
-            }
-            else if (file is not null)
-            {
-                body!.Replace(file);
-                // The body owns it now.
-                file = null;
-            }
-
-            return (edited, run with { ReplacedBodyLength = replacementLength });
-        }
-        finally
-        {
-            file?.Dispose();
-        }
-    }
-
-    /// <summary>
-    /// Checks a rule's answer and its edits to the request, which the capture shows. Returns the edited request, or
-    /// null and a run that says why none of it applies, so the original request is forwarded.
-    /// </summary>
-    private static (HttpWireHead? Request, CapturedRuleRun Run) PrepareAnswer(
-        HttpWireHead request, RuleBody? body, int limit, RuleResult result)
-    {
-        var answer = result.Answer!;
-        var run = result.Run with { BodyOffered = body is not null, BodyLimit = limit };
-        var length = result.ReplacementLength ?? 0;
-        try
-        {
-            if (result.Body is not null && result.File is not null)
-            {
-                throw new HttpWireException("The rules worker returned two answer bodies.");
-            }
-
-            if (answer.StatusCode is < 200 or > 599)
-            {
-                throw new HttpWireException($"{answer.StatusCode} is not a final status code an answer can have.");
-            }
-
-            if (length > 0 && answer.StatusCode is 204 or 304)
-            {
-                throw new HttpWireException($"A {answer.StatusCode} answer can't have a body.");
-            }
-
-            if (length > limit)
-            {
-                throw new HttpWireException($"The answer's body exceeds {RuleLimits.Describe(limit)}.");
-            }
-
-            var edited = request.WithEdits(run.Edits);
-            // Checks the answer's head as the largest it can be; AnswerAsync makes it once it knows the connection.
-            HttpWireHead.CreateResponse(answer.StatusCode, answer.Headers, length, closes: true);
-            return (edited, run with { AnsweredWith = answer.StatusCode });
-        }
-        catch (HttpWireException exception)
-        {
-            return (null, run with
-            {
-                Outcome = RuleOutcome.InvalidEdit,
-                Error = $"{exception.Message} None of the rule's changes were applied, and the original request was " +
-                    "sent to the server."
-            });
-        }
-    }
-
     /// <summary>
     /// Sends a rule's answer to the client in place of the server's response. Returns whether the connection can
     /// carry another request.
     /// </summary>
     /// <param name="requestBody">The request body, if rules buffered it; otherwise it may still be on its way.</param>
-    /// <param name="answer">The answer, which <see cref="PrepareAnswer"/> accepted.</param>
+    /// <param name="answer">The answer, which <see cref="RuleApplication.CheckAnswer"/> accepted.</param>
     /// <param name="body">The answer's body when the worker sent it inline.</param>
     /// <param name="file">The answer's body when the worker wrote it to a file.</param>
     private static async Task<bool> AnswerAsync(
@@ -607,7 +477,7 @@ internal sealed class HttpForwarder(
             if (!switching && rules.HasResponseRule)
             {
                 var limit = rules.BodyLimit;
-                responseBody = OffersResponseBody(request.Method, response, responseLength, limit)
+                responseBody = RuleApplication.OffersResponseBody(request.Method, response, responseLength, limit)
                     ? await OfferBodyAsync(upstream.Input, responseLength!.Value, limit, exchange.Token)
                     : null;
                 var result = await rules.RunResponseRuleAsync(
@@ -616,7 +486,7 @@ internal sealed class HttpForwarder(
                     exchange.Token);
                 if (result is not null)
                 {
-                    (var wire, var run) = ApplyRule(response.Wire, responseBody, limit, result, "response");
+                    (var wire, var run) = RuleApplication.Apply(response.Wire, responseBody, limit, result, "response");
                     response = response with { Wire = wire };
                     responseLength = response.BodyLength(request.Method);
                     if (capture is not null)

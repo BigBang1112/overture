@@ -10,7 +10,7 @@ using Overture.Tests.Support;
 namespace Overture.Tests.Unit;
 
 [UnitTest]
-public sealed class ProxyFramingTests
+public sealed class IpcFramingTests
 {
     [Test]
     public async Task SerializeEvent_Capture_WritesCamelCaseNamesEnumNamesAndPlainText()
@@ -27,7 +27,7 @@ public sealed class ProxyFramingTests
         };
 
         // Act
-        var json = Encoding.UTF8.GetString(ProxyFraming.SerializeEvent(capture));
+        var json = Encoding.UTF8.GetString(ProxyChannel.SerializeEvent(capture));
 
         // Assert
         await Assert.That(json).StartsWith("{\"type\":\"capture\",");
@@ -41,11 +41,11 @@ public sealed class ProxyFramingTests
     {
         // Arrange
         using var stream = new MemoryStream();
-        await ProxyFraming.WriteCommandAsync(stream, new SetRecording(false), CancellationToken.None);
+        await ProxyChannel.WriteCommandAsync(stream, new SetRecording(false), CancellationToken.None);
         stream.Position = 0;
 
         // Act
-        var command = await ProxyFraming.ReadCommandAsync(stream, CancellationToken.None);
+        var command = await ProxyChannel.ReadCommandAsync(stream, CancellationToken.None);
 
         // Assert
         await Assert.That(command).IsEqualTo(new SetRecording(false));
@@ -59,11 +59,11 @@ public sealed class ProxyFramingTests
         WorkerReply reply = new ScriptLoaded(
             3, Succeeded: false, HasRequestRule: false, HasResponseRule: false,
             [new ScriptDiagnostic(ScriptDiagnosticSeverity.Error, "CS1002", 1, 9, "; expected")]);
-        await ProxyFraming.WriteAsync(stream, reply, CancellationToken.None);
+        await WorkerChannel.WriteReplyAsync(stream, reply, CancellationToken.None);
         stream.Position = 0;
 
         // Act
-        var read = await ProxyFraming.ReadAsync<WorkerReply>(stream, CancellationToken.None);
+        var read = await WorkerChannel.ReadReplyAsync(stream, CancellationToken.None);
 
         // Assert
         var loaded = read as ScriptLoaded ?? throw new InvalidOperationException("The reply lost its type.");

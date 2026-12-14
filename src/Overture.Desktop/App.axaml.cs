@@ -20,6 +20,13 @@ public sealed partial class App : Application
 
     internal ILoggerFactory LoggerFactory => _loggerFactory ?? NullLoggerFactory.Instance;
 
+    /// <summary>
+    /// The desktop's logger, for controls that XAML creates and that log only failures of fire-and-forget work, such
+    /// as copying to the clipboard. What the window creates gets its logger passed in instead.
+    /// </summary>
+    internal static ILogger CurrentLogger =>
+        (Current as App)?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
+
     /// <summary>Receives complete JSON log lines from child processes.</summary>
     internal Action<string> ChildDiagnostics => line => _logProvider?.Write(line);
 

@@ -65,14 +65,14 @@ internal sealed class AgentEndpoint(
             var token = timeout.Token;
             try
             {
-                if (await ProxyFraming.ReadAsync<AgentRequest>(pipe, token).ConfigureAwait(false) is not AgentHello hello)
+                if (await AgentChannel.ReadRequestAsync(pipe, token).ConfigureAwait(false) is not AgentHello hello)
                 {
                     return;
                 }
 
                 if (hello.ProtocolVersion != AgentPipe.ProtocolVersion)
                 {
-                    await ProxyFraming.WriteAsync<AgentReply>(
+                    await AgentChannel.WriteReplyAsync(
                         pipe,
                         new AgentError(
                             AgentErrorCode.VersionMismatch,
@@ -81,8 +81,8 @@ internal sealed class AgentEndpoint(
                     return;
                 }
 
-                await ProxyFraming.WriteAsync<AgentReply>(pipe, new AgentWelcome(AgentPipe.ProtocolVersion), token).ConfigureAwait(false);
-                if (await ProxyFraming.ReadAsync<AgentRequest>(pipe, token).ConfigureAwait(false) is not { } request)
+                await AgentChannel.WriteReplyAsync(pipe, new AgentWelcome(AgentPipe.ProtocolVersion), token).ConfigureAwait(false);
+                if (await AgentChannel.ReadRequestAsync(pipe, token).ConfigureAwait(false) is not { } request)
                 {
                     return;
                 }
@@ -91,7 +91,7 @@ internal sealed class AgentEndpoint(
                 timeout.CancelAfter(ExchangeTimeout + AgentPipe.ExtraAnswerTime(request));
 
                 var reply = await handle(request, token).ConfigureAwait(false);
-                await ProxyFraming.WriteAsync(pipe, reply, token).ConfigureAwait(false);
+                await AgentChannel.WriteReplyAsync(pipe, reply, token).ConfigureAwait(false);
             }
             catch (Exception exception) when (
                 exception is IOException or InvalidDataException or JsonException or NotSupportedException ||
