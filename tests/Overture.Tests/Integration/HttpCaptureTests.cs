@@ -151,14 +151,14 @@ public sealed class HttpCaptureTests
             await Assert.That(rawLayout.RowDefinitions[1].Height.IsAuto).IsTrue();
             await Assert.That(rawLayout.RowDefinitions[3].Height.IsStar).IsTrue();
             await Assert.That(inspector.ResponseRaw).Contains(LoopbackOrigin.SampleBody.TrimEnd());
-            if (OperatingSystem.IsWindows())
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
             {
                 using var inspectorProcess = Process.GetCurrentProcess();
                 await Assert.That(inspector.Fields).Contains(new InspectorField("Process", inspectorProcess.ProcessName));
             }
             else
             {
-                // Only Windows reports the client process, so the field would always say Unknown.
+                // Only Windows and Linux report the client process, so the field would always say Unknown.
                 await Assert.That(inspector.Fields.Any(field => field.Label == "Process")).IsFalse();
             }
 
@@ -170,7 +170,7 @@ public sealed class HttpCaptureTests
             await Assert.That(summary.Text).StartsWith("0 of 1 requests");
             filter.Text = "sample";
             await Assert.That(captures.Requests.Count).IsEqualTo(1);
-            if (OperatingSystem.IsWindows())
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
             {
                 using var process = Process.GetCurrentProcess();
                 await Assert.That(requestRow.Capture.ClientProcess).IsEqualTo(new CapturedClientProcess(process.Id, process.ProcessName));

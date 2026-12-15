@@ -268,8 +268,8 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     {
         var fields = new List<InspectorField> { new("Status", DescribeStatus(capture)) };
 
-        // Only Windows reports which process connected, so elsewhere the field would always say Unknown.
-        if (capture.ClientProcess is not null || OperatingSystem.IsWindows())
+        // Only Windows and Linux report which process connected, so elsewhere the field would always say Unknown.
+        if (capture.ClientProcess is not null || OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
         {
             fields.Add(new InspectorField(
                 "Process", capture.ClientProcess?.Name is { Length: > 0 } name ? name : "Unknown"));
