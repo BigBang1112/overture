@@ -13,7 +13,7 @@
         MinWidth="640" MinHeight="460"
         Background="{DynamicResource CaptureBackground}"
         Foreground="{DynamicResource CaptureText}">
-  <Grid RowDefinitions="*,Auto,Auto">
+  <Grid RowDefinitions="*,Auto">
     <TabControl x:Name="WorkspaceTabs" Classes="workspace-navigation"
                 AutomationProperties.Name="Overture workspace">
       <TabItem x:Name="CaptureTab" Header="Capture">
@@ -30,19 +30,30 @@
       </TabItem>
     </TabControl>
 
-    <Border Grid.Row="1" x:Name="UpdateBanner" Padding="12,7" Background="{DynamicResource CaptureSurface}"
-            BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0"
-            IsVisible="{Binding Updates.IsBannerVisible}">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-        <TextBlock Text="{Binding Updates.BannerText}" TextWrapping="Wrap" VerticalAlignment="Center"
-                   AutomationProperties.LiveSetting="Polite" />
-        <Button Grid.Column="1" x:Name="BannerRestartButton" Content="Restart to update" Command="{Binding Updates.Restart}" />
-        <Button Grid.Column="2" Content="Later" Command="{Binding Updates.Dismiss}"
-                AutomationProperties.Name="Install the update when Overture quits" />
+    <!-- Floats over the bottom-right corner, out of the way; closing it leaves the update to install on quit. -->
+    <Border x:Name="UpdateBanner" Classes="update-toast" IsVisible="{Binding Updates.IsBannerVisible}"
+            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="24">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+        <Ellipse Width="8" Height="8" Fill="{DynamicResource CaptureAccent}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center" Margin="0,0,6,0"
+                    AutomationProperties.LiveSetting="Polite">
+          <TextBlock Text="Update ready" FontWeight="SemiBold" />
+          <TextBlock Classes="muted" FontSize="12" Text="{Binding Updates.ReadyVersion, StringFormat='Overture {0}'}" />
+        </StackPanel>
+        <Button Grid.Column="2" x:Name="BannerRestartButton" Classes="accent" Content="Restart"
+                VerticalAlignment="Center" Command="{Binding Updates.Restart}"
+                AutomationProperties.Name="Restart to update"
+                ToolTip.Tip="Restart now to install. This session's captures are cleared." />
+        <Button Grid.Column="3" Classes="quiet update-toast-close" VerticalAlignment="Center"
+                Command="{Binding Updates.Dismiss}"
+                AutomationProperties.Name="Install the update when Overture quits"
+                ToolTip.Tip="Later: installs when you quit">
+          <PathIcon Width="9" Height="9" Data="M1,0 L5,4 L9,0 L10,1 L6,5 L10,9 L9,10 L5,6 L1,10 L0,9 L4,5 L0,1 Z" />
+        </Button>
       </Grid>
     </Border>
 
-    <Border Grid.Row="2" Padding="12,9" Background="{DynamicResource CaptureSurface}"
+    <Border Grid.Row="1" Padding="12,9" Background="{DynamicResource CaptureSurface}"
             BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
         <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center"

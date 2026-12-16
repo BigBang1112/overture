@@ -83,8 +83,6 @@ internal sealed class UpdatesViewModel : INotifyPropertyChanged
 
     public bool IsBannerVisible => IsReady && !_bannerDismissed;
 
-    public string BannerText => $"Overture {ReadyVersion} is ready. It installs when you quit; restarting now clears this session's captures.";
-
     private string ReadyText => $"Overture {ReadyVersion} is ready. It installs when you quit Overture, or restart now to update.";
 
     /// <summary>Checks a little after start and then every <paramref name="interval"/>, unless automatic checks are off.</summary>
