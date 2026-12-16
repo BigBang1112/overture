@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Overture.Contracts.Captures;
+using ZstdSharp;
 
 namespace Overture.Desktop.Inspector;
 
@@ -253,6 +254,7 @@ internal static class BodyFormatter
             "gzip" or "x-gzip" => new GZipStream(input, CompressionMode.Decompress),
             "deflate" => new ZLibStream(input, CompressionMode.Decompress),
             "br" => new BrotliStream(input, CompressionMode.Decompress),
+            "zstd" => new DecompressionStream(input),
             _ => null
         };
 
@@ -283,9 +285,10 @@ internal static class BodyFormatter
                 output.Write(buffer, 0, read);
             }
         }
-        catch (InvalidDataException)
+        catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException or ZstdException)
         {
-            // A body still transferring, or a damaged one, ends mid-stream; keep what decoded.
+            // A body still transferring, or a damaged one, ends mid-stream; keep what decoded. The zstd decoder
+            // reports a cut-off body as the end of the stream and damaged data as its own exception.
             outcome = DecodeOutcome.Partial;
         }
 

@@ -20,6 +20,7 @@
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
     <PackageVersion Include="TUnit" Version="1.91.1" />
     <PackageVersion Include="Velopack" Version="1.2.161" />
+    <PackageVersion Include="ZstdSharp.Port" Version="0.9.1" />
     <GlobalPackageReference Include="Meziantou.Analyzer" Version="[3.0.344]"
                             IncludeAssets="build;analyzers" PrivateAssets="all" />
     <GlobalPackageReference Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4"

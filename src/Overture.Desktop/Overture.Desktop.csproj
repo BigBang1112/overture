@@ -65,6 +65,7 @@
     <PackageReference Include="AvaloniaHex" />
     <PackageReference Include="Avalonia.AvaloniaEdit" />
     <PackageReference Include="AvaloniaEdit.TextMate" />
+    <PackageReference Include="ZstdSharp.Port" />
     <ProjectReference Include="../Overture.Contracts/Overture.Contracts.csproj" />
     <InternalsVisibleTo Include="Overture.Tests" />
     <InternalsVisibleTo Include="Overture.Demo" />
