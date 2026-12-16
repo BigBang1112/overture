@@ -3,6 +3,7 @@ using System.Text;
 using Overture.Contracts.Captures;
 using Overture.Desktop.Inspector;
 using Overture.Tests.Support;
+using ZstdSharp;
 
 namespace Overture.Tests.Unit;
 
@@ -27,6 +28,23 @@ public sealed class BodyFormatterTests
         // Assert
         await Assert.That(preview.Json)
             .IsEqualTo("{\n  \"name\": \"Příliš\",\n  \"items\": [\n    1,\n    2\n  ]\n}".ReplaceLineEndings());
+        await Assert.That(preview.Note).IsNull();
+    }
+
+    [Test]
+    public async Task Format_ZstdJsonBody_ReturnsDecodedIndentedJson()
+    {
+        // Arrange
+        using var compressor = new Compressor();
+        var compressed = compressor.Wrap("{\"name\":\"Příliš\"}"u8).ToArray();
+        var body = new CapturedBody(compressed.Length, IsComplete: true);
+        CapturedHeader[] headers = [new("Content-Type", "application/json"), new("Content-Encoding", "zstd")];
+
+        // Act
+        var preview = BodyFormatter.Format(body, compressed, headers);
+
+        // Assert
+        await Assert.That(preview.Json).IsEqualTo("{\n  \"name\": \"Příliš\"\n}".ReplaceLineEndings());
         await Assert.That(preview.Note).IsNull();
     }
 
