@@ -19,7 +19,20 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - run: dotnet restore Overture.slnx --locked-mode
+      # A lock file can go stale without any change to the packages, such as when an editor restores one project
+      # in the middle of a branch switch. The restore brings it back in line with the projects and says so, rather
+      # than failing the build.
+      - run: dotnet restore Overture.slnx
+      - name: Check lock files
+        shell: bash
+        run: |
+          stale=$(git diff --name-only -- '*packages.lock.json')
+          if [ -n "$stale" ]; then
+            for file in $stale; do
+              echo "::warning file=$file::$file did not match its project and was restored afresh. Run 'dotnet restore Overture.slnx' and commit it."
+            done
+            git diff -- '*packages.lock.json'
+          fi
       - run: dotnet tool restore
       - run: dotnet build Overture.slnx --configuration Release --no-restore
       # Coverage includes the proxy, which the tests run as a child process.

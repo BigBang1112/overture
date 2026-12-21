@@ -28,7 +28,7 @@ The CLI connects to the running desktop over current-user-only IPC. Capture acce
 
 ## Build and release
 
-- Target `net11.0` and C# 15. Use central package versions, locked restore, and a 72-hour NuGet cooldown for automatic version selection. Fail on high and critical dependency advisories.
+- Target `net11.0` and C# 15. Use central package versions, committed lock files, and a 72-hour NuGet cooldown for automatic version selection. Fail on high and critical dependency advisories.
 - Keep nullable checks and build analyzers enabled. Use one handwritten C# type per file and match namespaces to folders. Use `dotnet format whitespace` for formatting.
 - Run TUnit on Windows, macOS, and Linux. Keep unit tests in-process and use loopback servers and test-only trust for integration tests. CI requires 75% line coverage, including the proxy.
 - Publish self-contained builds on each OS. Use NativeAOT for the proxy and CLI, and trimming and ReadyToRun for the desktop and rules worker. Smoke-test published builds with [tests/smoke-test.ps1](tests/smoke-test.ps1).

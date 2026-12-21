@@ -33,7 +33,7 @@ Run only `.csx` scripts you trust.
 Install the .NET SDK pinned in [global.json](global.json) and run these commands from the repository root.
 
 ```sh
-dotnet restore Overture.slnx --locked-mode
+dotnet restore Overture.slnx
 dotnet build Overture.slnx --no-restore
 dotnet run --project src/Overture.Desktop --no-build
 dotnet test --solution Overture.slnx --no-build
