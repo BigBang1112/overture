@@ -29,6 +29,8 @@ internal sealed class ConnectTunnel(
         "connections in advance and close the ones they don't use. A client that rejects Overture's certificate " +
         "without sending an alert looks the same.";
 
+    private static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(10);
+
     public async Task HandleAsync(
         HttpConnection client, HttpRequestHead request, HttpForwarder forwarder, CancellationToken cancellationToken)
     {
@@ -125,14 +127,14 @@ internal sealed class ConnectTunnel(
             await HttpErrorResponse.WriteAsync(
                 client.Stream, capture, 502, FailureDescriptions.DescribeConnection(exception.SocketErrorCode), cancellationToken);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (TimeoutException exception) when (socket is null)
         {
             await HttpErrorResponse.WriteAsync(
-                client.Stream, capture, 502, "Connecting to the server timed out.", cancellationToken);
+                client.Stream, capture, 504, exception.Message, cancellationToken, FailureKind.TimedOut);
         }
         catch (Exception exception) when (exception is IOException or SocketException or OperationCanceledException)
         {
-            HttpErrorResponse.Fail(capture, "The client closed the connection before the tunnel finished.");
+            HttpErrorResponse.Fail(capture, "The client closed the connection before the tunnel finished.", FailureKind.ClientClosed);
         }
         catch (Exception exception)
         {
@@ -178,8 +180,18 @@ internal sealed class ConnectTunnel(
         {
             using (var handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
-                handshake.CancelAfter(TimeSpan.FromSeconds(10));
-                await tls.AuthenticateAsServerAsync(SelectServerOptions, (authority, address.IdnHost), handshake.Token);
+                handshake.CancelAfter(HandshakeTimeout);
+                try
+                {
+                    await tls.AuthenticateAsServerAsync(SelectServerOptions, (authority, address.IdnHost), handshake.Token);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    HttpErrorResponse.Fail(capture,
+                        $"The client did not finish the TLS handshake within {HandshakeTimeout.TotalSeconds:0} s.",
+                        FailureKind.TimedOut);
+                    return;
+                }
             }
 
             await using var decrypted = new HttpConnection(client.Socket, tls, client.ClientProcess);

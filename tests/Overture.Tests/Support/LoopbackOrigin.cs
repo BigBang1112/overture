@@ -27,6 +27,9 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
     public const string EchoedResponseHeader = "X-Name-Echo";
     public const string FixedBody = "fixed length body";
 
+    /// <summary>How long /late waits before it responds.</summary>
+    public static readonly TimeSpan LateDelay = TimeSpan.FromSeconds(2.5);
+
     private readonly WebApplication _app;
 
     private LoopbackOrigin(WebApplication app, X509Certificate2 certificate)
@@ -162,6 +165,22 @@ internal sealed class LoopbackOrigin : IAsyncDisposable
                 await response.WriteAsync(StreamedChunk, context.RequestAborted);
                 await response.Body.FlushAsync(context.RequestAborted);
                 await Task.Delay(Timeout.Infinite, context.RequestAborted);
+                return;
+
+            case "/never":
+                await Task.Delay(Timeout.Infinite, context.RequestAborted);
+                return;
+
+            case "/late":
+                // Not tied to the client, since the point is to answer after it has left.
+                await Task.Delay(LateDelay, CancellationToken.None);
+                response.ContentType = "text/plain";
+                response.ContentLength = LargeBodySize;
+                await response.Body.WriteAsync(new byte[LargeBodySize], CancellationToken.None);
+                return;
+
+            case "/drop":
+                context.Abort();
                 return;
 
             case "/digest":

@@ -206,7 +206,7 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
 
         RequestRaw = BuildRaw(RequestLine(capture), capture.RequestHeaders, request);
         ResponseRaw = capture.StatusCode is null
-            ? "No response yet."
+            ? NoResponse(capture)
             : BuildRaw(StatusLine(capture), capture.ResponseHeaders, response);
         RequestNote = request.Note;
         ResponseNote = tunneled ? capture.TunnelReason : response.Note;
@@ -216,7 +216,7 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
                 capture.RequestBody, request, _requestImage, loading: request.Note == LoadingNote,
                 BodyFormatter.MediaTypeOf(capture.RequestHeaders));
         ResponseBody = capture.StatusCode is null
-            ? BodyView.Message("No response yet.")
+            ? BodyView.Message(NoResponse(capture))
             : responsePending
                 ? BodyView.Blank
                 : BodyView.Choose(
@@ -225,6 +225,11 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         HasDeferredBodies = request.IsDeferred || response.IsDeferred;
         Fields = BuildFields(capture, request, response);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
+    private static string NoResponse(CapturedExchange capture)
+    {
+        return capture.State == CaptureState.InProgress ? "No response yet." : "No response.";
     }
 
     /// <summary>Whether a body is still being read, but not yet for long enough to say so.</summary>
@@ -454,7 +459,7 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
             return;
         }
 
-        var size = BodyFormatter.FormatSize(body.Length) + (body.IsComplete ? string.Empty : " so far");
+        var size = BodyFormatter.FormatSize(body.Length) + (body.IsComplete || body.IsInterrupted ? string.Empty : " so far");
         fields.Add(new InspectorField(label, preview.Note is { } note ? $"{size}. {note}" : size));
     }
 
@@ -463,7 +468,13 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         var state = capture.State switch
         {
             CaptureState.InProgress => capture.Kind == CaptureKind.Tunnel && capture.StatusCode == 200 ? "open" : "in progress",
-            CaptureState.Failed => "failed",
+            CaptureState.Failed => capture.FailureKind switch
+            {
+                FailureKind.ClientClosed => "client disconnected",
+                FailureKind.ServerClosed => "server disconnected",
+                FailureKind.TimedOut => "timed out",
+                _ => "failed"
+            },
             _ => capture.Kind == CaptureKind.Tunnel ? "closed" : null
         };
 

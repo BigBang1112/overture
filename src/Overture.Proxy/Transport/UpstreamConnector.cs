@@ -14,6 +14,7 @@ internal static class UpstreamConnector
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
 
+    /// <exception cref="TimeoutException">The server didn't accept in time; the message suits the inspector.</exception>
     public static async Task<(Socket Socket, TimeSpan Elapsed)> ConnectSocketAsync(
         string host, int port, CancellationToken cancellationToken)
     {
@@ -29,12 +30,21 @@ internal static class UpstreamConnector
             socket = null;
             return (connected, Stopwatch.GetElapsedTime(started));
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Connecting to the server timed out after {ConnectTimeout.TotalSeconds:0} s.");
+        }
+        catch (SocketException exception) when (exception.SocketErrorCode == SocketError.TimedOut)
+        {
+            throw new TimeoutException(FailureDescriptions.DescribeConnection(exception.SocketErrorCode));
+        }
         finally
         {
             socket?.Dispose();
         }
     }
 
+    /// <exception cref="TimeoutException">Connecting or the TLS handshake took too long.</exception>
     public static async Task<UpstreamConnection> OpenAsync(
         Uri address, InspectedTunnel? tunnel, ExchangeCapture? capture, CancellationToken cancellationToken)
     {
@@ -80,6 +90,11 @@ internal static class UpstreamConnector
                 catch (AuthenticationException) when (rejected is not null)
                 {
                     throw new HttpWireException(rejected);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    throw new TimeoutException(
+                        $"The TLS handshake with the server timed out after {ConnectTimeout.TotalSeconds:0} s.");
                 }
 
                 tlsInfo = new CapturedTls(tls.SslProtocol.ToString(), tls.NegotiatedCipherSuite.ToString());

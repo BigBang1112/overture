@@ -14,6 +14,9 @@ public sealed record CapturedBody(long Length, bool IsComplete, string? File = n
     /// <summary>Whether writing the body to disk failed, so the file holds only part of it.</summary>
     public bool StorageFailed { get; init; }
 
+    /// <summary>Whether the exchange ended before the body finished, so the rest will never arrive.</summary>
+    public bool IsInterrupted { get; init; }
+
     /// <summary>
     /// Opens the body's file for reading while the proxy may still be writing it. Read at most
     /// <see cref="Length"/> bytes: that is what this snapshot describes.

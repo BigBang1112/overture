@@ -47,7 +47,7 @@ internal sealed record BodyView(
 
         if (body.Length == 0)
         {
-            return Message("Waiting for the body.");
+            return Message(BodyFormatter.DescribeIncomplete(body));
         }
 
         if (loading)

@@ -190,6 +190,7 @@ internal sealed class ProxySession
             _proxy = null;
             _run = null;
             _connection.Detach();
+            _captures.EndRun();
         }
     }
 }

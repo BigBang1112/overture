@@ -22,6 +22,9 @@ internal sealed class HttpForwarder(
     public const string AnsweredNote =
         "The request rule answered this request itself, so it was not sent to the server.";
 
+    public const string LateNote =
+        "The client had already closed its side of the connection, so it may not have received this response.";
+
     /// <summary>How long a client connection may wait for its next request before the proxy closes it.</summary>
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(45);
 
@@ -168,10 +171,10 @@ internal sealed class HttpForwarder(
                         FailureDescriptions.DescribeConnection(exception.SocketErrorCode), cancellationToken);
                     return;
                 }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                catch (TimeoutException exception)
                 {
                     await HttpErrorResponse.WriteAsync(
-                        client.Stream, capture, 504, "Connecting to the server timed out.", cancellationToken);
+                        client.Stream, capture, 504, exception.Message, cancellationToken, FailureKind.TimedOut);
                     return;
                 }
                 catch (Exception exception) when (exception is AuthenticationException or IOException)
@@ -303,9 +306,17 @@ internal sealed class HttpForwarder(
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException)
         {
-            HttpErrorResponse.Fail(capture, exception is HttpWireException or EndOfStreamException
-                ? "The request body was malformed or ended early, so the rule's answer was not sent."
-                : "The client closed the connection before the answer finished.");
+            if (exception is HttpWireException or EndOfStreamException)
+            {
+                HttpErrorResponse.Fail(
+                    capture, "The request body was malformed or ended early, so the rule's answer was not sent.");
+            }
+            else
+            {
+                HttpErrorResponse.Fail(
+                    capture, "The client closed the connection before the answer finished.", FailureKind.ClientClosed);
+            }
+
             return false;
         }
     }
@@ -373,7 +384,7 @@ internal sealed class HttpForwarder(
         for (var interim = 0; interim < 16; interim++)
         {
             var wire = await HttpWireHead.ReadAsync(upstream.Input, cancellationToken)
-                ?? throw new HttpWireException("The server closed the connection before sending a response.");
+                ?? throw new EndOfStreamException();
             var response = HttpResponseHead.Parse(wire);
             if (response.StatusCode is 101 or >= 200)
             {
@@ -386,7 +397,10 @@ internal sealed class HttpForwarder(
         throw new HttpWireException("The server sent too many informational responses.");
     }
 
-    private static async Task WatchResponseClientAsync(Socket socket, CancellationTokenSource exchange)
+    /// <summary>Cancels the exchange once its client has gone.</summary>
+    /// <param name="isUploaded">Whether the whole request was read, so nothing more is due from the client.</param>
+    private static async Task WatchResponseClientAsync(
+        Socket socket, Func<bool> isUploaded, ExchangeCapture? capture, CancellationTokenSource exchange)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         try
@@ -395,7 +409,14 @@ internal sealed class HttpForwarder(
             while (await timer.WaitForNextTickAsync(exchange.Token))
             {
                 // A FIN can be a half-close; give any outstanding response time to drain.
-                quietTicks = socket.Poll(0, SelectMode.SelectRead) && socket.Available == 0 ? quietTicks + 1 : 0;
+                if (!HasClientLeft(socket, isUploaded()))
+                {
+                    quietTicks = 0;
+                    continue;
+                }
+
+                capture?.MarkClientLeft();
+                quietTicks++;
                 if (quietTicks == 4)
                 {
                     await exchange.CancelAsync();
@@ -408,7 +429,36 @@ internal sealed class HttpForwarder(
         }
         catch (SocketException)
         {
+            capture?.MarkClientLeft();
             await exchange.CancelAsync();
+        }
+    }
+
+    private static bool HasClientLeft(Socket socket, bool isUploaded)
+    {
+        if (!socket.Poll(0, SelectMode.SelectRead))
+        {
+            return false;
+        }
+
+        // A TLS client says goodbye before it closes. That stays unread while a response is due, and hides the FIN
+        // behind it, so look the connection up instead. During an upload, unread bytes are just the request.
+        return socket.Available == 0 || (isUploaded && ConnectionState.IsClosedByPeer(socket));
+    }
+
+    /// <summary>Whether an exchange failed on the client's side rather than the server's.</summary>
+    private static bool FailedOnClientSide(
+        ThrottledStream toClient, ThrottledStream toServer, Task? upload, bool uploadsFromClient)
+    {
+        return toClient.WriteFailed || (uploadsFromClient && upload is { IsFaulted: true } && !toServer.WriteFailed);
+    }
+
+    private static void FailClientLeft(ExchangeCapture? capture)
+    {
+        if (capture is not null)
+        {
+            capture.MarkClientLeft();
+            HttpErrorResponse.Fail(capture, FailureDescriptions.DescribeClientLeft(capture), FailureKind.ClientClosed);
         }
     }
 
@@ -425,7 +475,8 @@ internal sealed class HttpForwarder(
         using var exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         Task? upload = null;
         Task<HttpResponseHead>? reading = null;
-        var watch = WatchResponseClientAsync(client.Socket, exchange);
+        var watch = WatchResponseClientAsync(
+            client.Socket, () => upload is { IsCompletedSuccessfully: true }, capture, exchange);
         var responseStarted = false;
         RuleBody? responseBody = null;
         try
@@ -526,6 +577,7 @@ internal sealed class HttpForwarder(
             if (capture is not null)
             {
                 capture.MarkDownloaded();
+                capture.Note = capture.ClientLeft is null ? null : LateNote;
                 capture.Publish(CaptureState.Completed);
             }
 
@@ -534,21 +586,23 @@ internal sealed class HttpForwarder(
         }
         catch (OperationCanceledException) when (exchange.IsCancellationRequested)
         {
-            HttpErrorResponse.Fail(capture, "The client closed the connection before the response finished.");
+            FailClientLeft(capture);
+        }
+        catch (IOException) when (FailedOnClientSide(toClient, toServer, upload, requestBody is null))
+        {
+            FailClientLeft(capture);
         }
         catch (IOException exception)
         {
+            var (failure, kind) = FailureDescriptions.DescribeServerFailure(exception, responseStarted);
             if (responseStarted)
             {
-                var failure = exception is HttpWireException or EndOfStreamException
-                    ? "The server closed the connection or sent an invalid response body."
-                    : "The connection closed before the response finished.";
-                HttpErrorResponse.Fail(capture, failure);
+                HttpErrorResponse.Fail(capture, failure, kind);
             }
             else
             {
-                await HttpErrorResponse.WriteAsync(client.Stream, capture, 502,
-                    exception is HttpWireException ? exception.Message : "The server closed the connection before responding.", cancellationToken);
+                await HttpErrorResponse.WriteAsync(
+                    client.Stream, capture, kind == FailureKind.TimedOut ? 504 : 502, failure, cancellationToken, kind);
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

@@ -103,6 +103,30 @@ public sealed class CaptureStoreTests
         await Assert.That(store.BodyBytes).IsEqualTo(30);
     }
 
+    [Test]
+    public async Task EndRun_ExchangesInProgress_EndsThemAndLeavesFinishedOnes()
+    {
+        // Arrange
+        var store = new CaptureStore();
+        store.Apply(Capture(1) with { ResponseBody = new CapturedBody(10, IsComplete: false) });
+        store.Apply(Capture(2) with { Kind = CaptureKind.Tunnel, StatusCode = 200 });
+        store.Apply(Capture(3) with { State = CaptureState.Completed });
+
+        // Act
+        store.EndRun();
+
+        // Assert
+        store.Find(1, out var request);
+        store.Find(2, out var tunnel);
+        store.Find(3, out var finished);
+        await Assert.That(request!.State).IsEqualTo(CaptureState.Failed);
+        await Assert.That(request.Failure).Contains("proxy stopped");
+        await Assert.That(request.ResponseBody!.IsInterrupted).IsTrue();
+        await Assert.That(request.Timings.TotalMilliseconds).IsNotNull();
+        await Assert.That(tunnel!.State).IsEqualTo(CaptureState.Completed);
+        await Assert.That(finished!.Timings.TotalMilliseconds).IsNull();
+    }
+
     private static CapturedExchange Capture(long id)
     {
         return new CapturedExchange

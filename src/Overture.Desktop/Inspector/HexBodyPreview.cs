@@ -13,8 +13,7 @@ internal sealed class HexBodyPreview(CapturedBody? body)
     {
         null or { Length: 0, IsComplete: true } => "No body.",
         { StorageFailed: true } => "Overture couldn't write all of this body to disk, so part of it is missing.",
-        { Length: 0 } => "Waiting for the body.",
-        { IsComplete: false } => $"Still transferring; {BodyFormatter.FormatSize(body.Length)} so far.",
+        { IsComplete: false } => BodyFormatter.DescribeIncomplete(body),
         _ => null
     };
 }

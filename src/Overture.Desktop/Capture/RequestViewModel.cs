@@ -11,6 +11,7 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
 {
     private const string ProcessFilterPrefix = "process:";
     private const string UnknownProcess = "Unknown";
+    private const string FailedStatus = "Failed";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -31,10 +32,16 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
 
     public string StatusText => Capture switch
     {
-        { State: CaptureState.Failed } => "Failed",
+        { State: CaptureState.Failed, FailureKind: FailureKind.ClientClosed } => "Aborted",
+        { State: CaptureState.Failed, FailureKind: FailureKind.ServerClosed } => "Dropped",
+        { State: CaptureState.Failed, FailureKind: FailureKind.TimedOut } => "Timeout",
+        { State: CaptureState.Failed } => FailedStatus,
         { StatusCode: { } code } => code.ToString(CultureInfo.InvariantCulture),
         _ => "…"
     };
+
+    /// <summary>Why the exchange failed, which the status only hints at.</summary>
+    public string? StatusTip => Capture.Failure;
 
     /// <summary>Whether the exchange failed or its status is 400 or above, which the list shows in the error color.</summary>
     public bool IsError => Capture is { State: CaptureState.Failed } or { StatusCode: >= 400 };
@@ -93,6 +100,7 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
             Method.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
             Url.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
             StatusText.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+            (Capture.State == CaptureState.Failed && FailedStatus.Contains(filter, StringComparison.OrdinalIgnoreCase)) ||
             MatchesProcess(filter.AsSpan()) ||
             Capture.Failure?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true ||
             (withHeaders && (MatchesHeaders(Capture.RequestHeaders, filter) || MatchesHeaders(Capture.ResponseHeaders, filter)));

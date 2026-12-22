@@ -53,6 +53,19 @@ internal sealed class RawHttp : IDisposable
         return Encoding.UTF8.GetString(output.ToArray());
     }
 
+    /// <summary>Closes the sending side only, so responses can still arrive.</summary>
+    public void CloseSending()
+    {
+        _client.Client.Shutdown(SocketShutdown.Send);
+    }
+
+    /// <summary>Resets the connection, as a client does that closes without reading everything.</summary>
+    public void Reset()
+    {
+        _client.Client.LingerState = new LingerOption(true, 0);
+        _client.Close();
+    }
+
     public void Dispose()
     {
         _stream?.Dispose();

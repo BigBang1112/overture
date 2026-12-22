@@ -43,6 +43,9 @@ public sealed record CapturedExchange : ProxyEvent
     /// <summary>Why the exchange failed, in words suitable for the inspector.</summary>
     public string? Failure { get; init; }
 
+    /// <summary>What ended a failed exchange, or null for failures of any other kind.</summary>
+    public FailureKind? FailureKind { get; init; }
+
     /// <summary>Why a connection was relayed without decryption.</summary>
     public string? TunnelReason { get; init; }
 

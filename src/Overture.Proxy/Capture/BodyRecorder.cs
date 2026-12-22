@@ -59,7 +59,11 @@ internal sealed class BodyRecorder(string path)
         lock (_gate)
         {
             Flush();
-            return new CapturedBody(_length, _isComplete, _created ? path : null) { StorageFailed = _failed };
+            return new CapturedBody(_length, _isComplete, _created ? path : null)
+            {
+                StorageFailed = _failed,
+                IsInterrupted = _closed && !_isComplete
+            };
         }
     }
 

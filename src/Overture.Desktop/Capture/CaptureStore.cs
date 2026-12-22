@@ -53,6 +53,35 @@ internal sealed class CaptureStore(ILogger? logger = null)
         _idOffset = _lastId;
     }
 
+    /// <summary>Ends every exchange still in progress, since a proxy process that exited won't report on them again.</summary>
+    public void EndRun()
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var id in _order.ToArray())
+        {
+            if (!_byId.TryGetValue(id, out var capture) || capture.State != CaptureState.InProgress)
+            {
+                continue;
+            }
+
+            // An open tunnel did its job until then; a request without its whole response did not.
+            var isOpenTunnel = capture is { Kind: CaptureKind.Tunnel, StatusCode: 200 };
+            var ended = capture with
+            {
+                State = isOpenTunnel ? CaptureState.Completed : CaptureState.Failed,
+                Failure = isOpenTunnel ? null : "Overture's proxy stopped before this request finished.",
+                RequestBody = Interrupted(capture.RequestBody),
+                ResponseBody = Interrupted(capture.ResponseBody),
+                Timings = capture.Timings with
+                {
+                    TotalMilliseconds = Math.Max(0, (now - capture.StartedAt).TotalMilliseconds)
+                }
+            };
+            _byId[id] = ended;
+            Updated?.Invoke(this, ended);
+        }
+    }
+
     /// <summary>Adds an exchange or replaces its snapshot. Snapshots of exchanges cleared earlier are ignored.</summary>
     /// <param name="capture">The snapshot as the current proxy run numbers it.</param>
     public void Apply(CapturedExchange capture)
@@ -146,6 +175,11 @@ internal sealed class CaptureStore(ILogger? logger = null)
         Dropped = 0;
         Cleared?.Invoke(this, EventArgs.Empty);
         CaptureStorage.DeleteBodiesAsync(cleared).Forget(_logger);
+    }
+
+    private static CapturedBody? Interrupted(CapturedBody? body)
+    {
+        return body is { IsComplete: false } ? body with { IsInterrupted = true } : body;
     }
 
     private static long BodyBytesOf(CapturedExchange capture)
