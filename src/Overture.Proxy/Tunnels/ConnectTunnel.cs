@@ -132,6 +132,12 @@ internal sealed class ConnectTunnel(
             await HttpErrorResponse.WriteAsync(
                 client.Stream, capture, 504, exception.Message, cancellationToken, FailureKind.TimedOut);
         }
+        catch (Exception exception) when (
+            cancellationToken.IsCancellationRequested &&
+            exception is (IOException or SocketException or OperationCanceledException))
+        {
+            HttpErrorResponse.FailProxyStopped(capture);
+        }
         catch (Exception exception) when (exception is IOException or SocketException or OperationCanceledException)
         {
             HttpErrorResponse.Fail(capture, "The client closed the connection before the tunnel finished.", FailureKind.ClientClosed);
@@ -221,6 +227,20 @@ internal sealed class ConnectTunnel(
             await forwarder.ServeAsync(decrypted, tunnel, cancellationToken);
             CompleteTunnel(capture, InspectedNote, buffered);
         }
+        catch (Exception exception) when (
+            cancellationToken.IsCancellationRequested &&
+            exception is (AuthenticationException or IOException or OperationCanceledException))
+        {
+            // Like a relayed tunnel, one that was open did its job until the proxy stopped.
+            if (tls.IsAuthenticated)
+            {
+                CompleteTunnel(capture, capture?.Note, buffered);
+            }
+            else
+            {
+                HttpErrorResponse.FailProxyStopped(capture);
+            }
+        }
         catch (Exception exception) when (exception is AuthenticationException or IOException or OperationCanceledException)
         {
             FailClientTls(capture, address.IdnHost);
@@ -248,7 +268,7 @@ internal sealed class ConnectTunnel(
         }
     }
 
-    private static void CompleteTunnel(ExchangeCapture? capture, string note, BufferedConnectionStream buffered)
+    private static void CompleteTunnel(ExchangeCapture? capture, string? note, BufferedConnectionStream buffered)
     {
         if (capture is null)
         {

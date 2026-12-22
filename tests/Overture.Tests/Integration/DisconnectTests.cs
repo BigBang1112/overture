@@ -90,6 +90,52 @@ public sealed class DisconnectTests
         await Assert.That(capture.Failure).StartsWith("The server ");
     }
 
+    [Test]
+    public async Task ExchangesCutOffByTheProxyStoppingKeepWhatArrived(CancellationToken cancellationToken)
+    {
+        using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var streaming = await RequestAsync(proxy, origin.Http("/stream"), timeout.Token);
+        using var waiting = await RequestAsync(proxy, origin.Http("/never"), timeout.Token);
+        await proxy.WaitForCaptureAsync(item => item.Url.EndsWith("/never", StringComparison.Ordinal), timeout.Token);
+        while (Directory.GetFiles(proxy.CaptureFolder, "*-response.body").Length == 0)
+        {
+            await Task.Delay(20, timeout.Token);
+        }
+
+        await proxy.StopAsync();
+
+        var stream = proxy.Seen.OfType<CapturedExchange>().Last(item => item.Url.EndsWith("/stream", StringComparison.Ordinal));
+        await Assert.That(stream.State).IsEqualTo(CaptureState.Failed);
+        await Assert.That(stream.Failure).IsEqualTo(CapturedExchange.ProxyStoppedFailure);
+        await Assert.That(stream.FailureKind).IsNull();
+        await Assert.That(stream.ResponseBody!.IsInterrupted).IsTrue();
+        await Assert.That(await CapturedBodies.TextAsync(stream.ResponseBody)).IsEqualTo(LoopbackOrigin.StreamedChunk);
+        var never = proxy.Seen.OfType<CapturedExchange>().Last(item => item.Url.EndsWith("/never", StringComparison.Ordinal));
+        await Assert.That(never.Failure).IsEqualTo(CapturedExchange.ProxyStoppedFailure);
+    }
+
+    [Test]
+    public async Task InspectedTunnelsOpenWhenTheProxyStopsAreCompleted(CancellationToken cancellationToken)
+    {
+        using var timeout = ProxyTunnelTests.Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token);
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var overtureRoot = await proxy.EnableInspectionAsync(timeout.Token);
+        using var client = proxy.CreateClient(overtureRoot);
+        using var response = await client.GetAsync(origin.Https("/stream"), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+
+        await proxy.StopAsync();
+
+        var captures = proxy.Seen.OfType<CapturedExchange>().ToArray();
+        var tunnel = captures.Last(item => item.Kind == CaptureKind.Tunnel);
+        await Assert.That(tunnel.State).IsEqualTo(CaptureState.Completed);
+        await Assert.That(tunnel.Failure).IsNull();
+        var stream = captures.Last(item => item.Kind == CaptureKind.Http);
+        await Assert.That(stream.Failure).IsEqualTo(CapturedExchange.ProxyStoppedFailure);
+    }
+
     private static async Task<RawHttp> RequestAsync(ProxyHarness proxy, Uri target, CancellationToken cancellationToken)
     {
         var raw = await RawHttp.ConnectAsync(proxy.Listening.Port, cancellationToken);

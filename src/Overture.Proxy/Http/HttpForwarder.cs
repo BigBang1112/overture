@@ -306,7 +306,11 @@ internal sealed class HttpForwarder(
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException)
         {
-            if (exception is HttpWireException or EndOfStreamException)
+            if (cancellationToken.IsCancellationRequested)
+            {
+                HttpErrorResponse.FailProxyStopped(capture);
+            }
+            else if (exception is HttpWireException or EndOfStreamException)
             {
                 HttpErrorResponse.Fail(
                     capture, "The request body was malformed or ended early, so the rule's answer was not sent.");
@@ -582,6 +586,11 @@ internal sealed class HttpForwarder(
 
             return upload.IsCompletedSuccessfully && !request.Wire.ClosesConnection(request.Version) &&
                 !response.Wire.ClosesConnection(response.Version) && (responseLength is not null || response.Wire.IsChunked);
+        }
+        catch (Exception exception) when (
+            cancellationToken.IsCancellationRequested && exception is (IOException or OperationCanceledException))
+        {
+            HttpErrorResponse.FailProxyStopped(capture);
         }
         catch (OperationCanceledException) when (exchange.IsCancellationRequested)
         {

@@ -12,7 +12,18 @@ namespace Overture.Tests.Integration;
 public sealed class CaptureHistoryDesktopTests
 {
     [Test]
-    public async Task KeptCapturesComeBackAfterARestartUntilTheUserOptsOut(CancellationToken cancellationToken)
+    public Task KeptCapturesComeBackAfterARestartUntilTheUserOptsOut(CancellationToken cancellationToken)
+    {
+        return RunAsync(VerifyAsync, cancellationToken);
+    }
+
+    [Test]
+    public Task DownloadsCutOffByClosingKeepWhatArrived(CancellationToken cancellationToken)
+    {
+        return RunAsync(VerifyCutOffDownloadAsync, cancellationToken);
+    }
+
+    private static async Task RunAsync(Func<CancellationToken, Task<bool>> verify, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(40));
@@ -20,7 +31,7 @@ public sealed class CaptureHistoryDesktopTests
         var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
         try
         {
-            await session.Dispatch(() => VerifyAsync(timeout.Token), timeout.Token);
+            await session.Dispatch(() => verify(timeout.Token), timeout.Token);
         }
         finally
         {
@@ -56,6 +67,32 @@ public sealed class CaptureHistoryDesktopTests
         second.Close();
         await secondClosed.WaitAsync(cancellationToken);
         await Assert.That(Directory.EnumerateFileSystemEntries(DesktopTests.Data.Captures)).IsEmpty();
+        return true;
+    }
+
+    private static async Task<bool> VerifyCutOffDownloadAsync(CancellationToken cancellationToken)
+    {
+        // The desktop closes while a response is still streaming.
+        await using var origin = await LoopbackOrigin.StartAsync(cancellationToken);
+        var (first, firstClosed) = Open();
+        var address = await DesktopTests.WaitUntilListeningAsync(first, cancellationToken);
+        SetKeepCaptures(first, true);
+        using var client = TestClients.Create(new Uri(address));
+        using var response = await client.GetAsync(origin.Http("/stream"), HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await stream.ReadExactlyAsync(new byte[LoopbackOrigin.StreamedChunk.Length], cancellationToken);
+        first.Close();
+        await firstClosed.WaitAsync(cancellationToken);
+
+        // The next run still has the part that arrived.
+        var (second, secondClosed) = Open();
+        await DesktopTests.WaitUntilListeningAsync(second, cancellationToken);
+        var capture = second.Model.Captures.Requests.Single().Capture;
+        await Assert.That(capture.Failure).IsEqualTo(CapturedExchange.ProxyStoppedFailure);
+        await Assert.That(capture.ResponseBody!.IsInterrupted).IsTrue();
+        await Assert.That(await CapturedBodies.TextAsync(capture.ResponseBody)).IsEqualTo(LoopbackOrigin.StreamedChunk);
+        second.Close();
+        await secondClosed.WaitAsync(cancellationToken);
         return true;
     }
 

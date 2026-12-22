@@ -17,6 +17,12 @@ internal static class HttpErrorResponse
         }
     }
 
+    /// <summary>Ends an exchange that the proxy stopping cut short, which is neither side's fault.</summary>
+    public static void FailProxyStopped(ExchangeCapture? capture)
+    {
+        Fail(capture, CapturedExchange.ProxyStoppedFailure);
+    }
+
     public static async Task WriteAsync(
         Stream output, ExchangeCapture? capture, int statusCode, string failure, CancellationToken cancellationToken,
         FailureKind? kind = null)

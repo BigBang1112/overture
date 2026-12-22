@@ -97,7 +97,7 @@ internal sealed class CaptureStore(ILogger? logger = null)
             var ended = capture with
             {
                 State = isOpenRelay ? CaptureState.Completed : CaptureState.Failed,
-                Failure = isOpenRelay ? null : "Overture's proxy stopped before this request finished.",
+                Failure = isOpenRelay ? null : CapturedExchange.ProxyStoppedFailure,
                 RequestBody = Interrupted(capture.RequestBody),
                 ResponseBody = Interrupted(capture.ResponseBody),
                 Timings = capture.Timings with

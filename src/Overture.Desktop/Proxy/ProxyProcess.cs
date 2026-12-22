@@ -64,18 +64,29 @@ internal sealed class ProxyProcess : IAsyncDisposable
         _diagnosticsPump = PumpDiagnosticsAsync();
     }
 
+    /// <summary>Reads events until the proxy exits.</summary>
+    /// <param name="receive">Called with each event, including those the proxy sends while it stops.</param>
+    /// <param name="cancellationToken">Stops the proxy; this then returns once it has exited.</param>
     public async Task ReadEventsAsync(Action<ProxyEvent> receive, CancellationToken cancellationToken)
     {
-        var reading = ReadUntilClosedAsync(receive, cancellationToken);
+        var reading = ReadUntilClosedAsync(receive);
         try
         {
             await reading.WaitAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // A redirected console pipe may not interrupt a read on cancellation.
+            // While it stops, the proxy still reports how the exchanges it cut short ended.
             await StopAsync();
-            await reading;
+            try
+            {
+                await reading;
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or JsonException)
+            {
+                // The proxy took too long and was ended in the middle of an event.
+                DesktopLog.ProxyChannelFailed(_logger, exception.GetType().FullName);
+            }
         }
     }
 
@@ -136,16 +147,12 @@ internal sealed class ProxyProcess : IAsyncDisposable
         }
     }
 
-    private async Task ReadUntilClosedAsync(Action<ProxyEvent> receive, CancellationToken cancellationToken)
+    private async Task ReadUntilClosedAsync(Action<ProxyEvent> receive)
     {
         var output = _process.StandardOutput.BaseStream;
-        while (!cancellationToken.IsCancellationRequested &&
-               await ProxyChannel.ReadEventAsync(output, cancellationToken) is { } message)
+        while (await ProxyChannel.ReadEventAsync(output, CancellationToken.None) is { } message)
         {
-            if (!cancellationToken.IsCancellationRequested)
-            {
-                receive(message);
-            }
+            receive(message);
         }
     }
 
