@@ -9,7 +9,7 @@
     <Setter Property="CornerRadius" Value="{StaticResource CapturePanelRadius}" />
   </Style>
   <Style Selector="Border.workspace-toolbar">
-    <Setter Property="MinHeight" Value="52" />
+    <Setter Property="MinHeight" Value="53" />
     <Setter Property="Padding" Value="12,8" />
   </Style>
   <Style Selector="Border.workspace-toolbar Button">
