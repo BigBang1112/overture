@@ -49,7 +49,7 @@ internal sealed record DesktopSettings
 
     /// <summary>
     /// Whether captures are kept when the desktop closes, for the next run to show again. Null until the user chooses,
-    /// and after settings that couldn't be read: captures aren't kept then, but ones kept earlier aren't deleted.
+    /// and after settings that couldn't be read: captures aren't kept then, but ones kept earlier are still shown and stay.
     /// </summary>
     public bool? KeepCaptures { get; init; }
 

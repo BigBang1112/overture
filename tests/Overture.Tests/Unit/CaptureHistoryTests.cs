@@ -197,6 +197,31 @@ public sealed class CaptureHistoryTests
     }
 
     [Test]
+    public async Task Clear_SettingsLost_DeletesEarlierCapturesForGood()
+    {
+        // Arrange
+        var first = Start(keep: true);
+        first.Store.Apply(Finished(1) with { ResponseBody = WriteBody(first.Storage, "secret") });
+        first.History.Close();
+        await File.WriteAllTextAsync(SettingsFile, "{ not json");
+        var second = Start();
+        await second.History.RestoreAsync(CancellationToken.None);
+        var shown = second.Store.Count;
+        second.Settings.Update(current => current with { KeepCaptures = true });
+
+        // Act
+        second.Store.Clear();
+        second.History.Close();
+
+        // Assert
+        await Assert.That(shown).IsEqualTo(1);
+        var third = Start();
+        await third.History.RestoreAsync(CancellationToken.None);
+        await Assert.That(third.Store.Count).IsEqualTo(0);
+        await Assert.That(Directory.EnumerateFiles(Captures, "*.body", SearchOption.AllDirectories)).IsEmpty();
+    }
+
+    [Test]
     public async Task Close_NothingCaptured_LeavesNoFolder()
     {
         // Arrange

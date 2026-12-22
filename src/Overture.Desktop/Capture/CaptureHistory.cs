@@ -33,7 +33,9 @@ internal sealed class CaptureHistory
         _settings = settings;
         _logger = logger;
         _notify = notify;
-        _savedFolders = settings.Current.KeepCaptures is true ? storage.SavedFolders : [];
+        // Shown even if the setting was lost, so that nothing stays on disk without the user seeing it and clearing
+        // the list deletes it.
+        _savedFolders = storage.SavedFolders;
         store.Added += (_, capture) => Save(capture);
         store.Updated += (_, capture) => Save(capture);
         store.Cleared += (_, _) => OnCleared();
