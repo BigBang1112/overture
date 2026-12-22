@@ -405,19 +405,18 @@ internal sealed class HttpForwarder(
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         try
         {
-            var quietTicks = 0;
+            var watch = new ClientWatch();
             while (await timer.WaitForNextTickAsync(exchange.Token))
             {
-                // A FIN can be a half-close; give any outstanding response time to drain.
-                if (!HasClientLeft(socket, isUploaded()))
+                var uploaded = isUploaded();
+                watch.Look(HasClientLeft(socket, uploaded), uploaded, capture?.Elapsed ?? TimeSpan.Zero);
+                if (watch.LeftAt is { } leftAt)
                 {
-                    quietTicks = 0;
-                    continue;
+                    capture?.MarkClientLeft(leftAt);
                 }
 
-                capture?.MarkClientLeft();
-                quietTicks++;
-                if (quietTicks == 4)
+                // A FIN can be a half-close; give any outstanding response time to drain.
+                if (watch.IsGone)
                 {
                     await exchange.CancelAsync();
                     return;

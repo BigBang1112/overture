@@ -69,9 +69,10 @@ internal sealed class ExchangeCapture(
     public TimeSpan? ClientLeft => Interlocked.Read(ref _clientLeftTicks) is > 0 and var ticks ? new TimeSpan(ticks) : null;
 
     /// <summary>Notes that the client closed its side of the connection. Only the first call counts.</summary>
-    public void MarkClientLeft()
+    /// <param name="at">When the client closed it, as time since the exchange started; by default now.</param>
+    public void MarkClientLeft(TimeSpan? at = null)
     {
-        Interlocked.CompareExchange(ref _clientLeftTicks, Elapsed.Ticks, 0);
+        Interlocked.CompareExchange(ref _clientLeftTicks, (at ?? Elapsed).Ticks, 0);
     }
 
     public void MarkFirstByte()
