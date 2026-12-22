@@ -8,19 +8,56 @@ using Overture.Scripting;
 namespace Overture.Desktop.Rules;
 
 /// <summary>Compiler diagnostics and completion for the editor, compiled exactly as the rules worker compiles scripts.</summary>
-internal static class ScriptAnalyzer
+internal static partial class ScriptAnalyzer
 {
-    private static readonly SymbolDisplayFormat DescriptionFormat = SymbolDisplayFormat.MinimallyQualifiedFormat
-        .AddMemberOptions(SymbolDisplayMemberOptions.IncludeType | SymbolDisplayMemberOptions.IncludeContainingType)
-        .AddParameterOptions(SymbolDisplayParameterOptions.IncludeName);
+    private static readonly SymbolDisplayFormat DescriptionFormat = new(
+        SymbolDisplayGlobalNamespaceStyle.Omitted,
+        SymbolDisplayTypeQualificationStyle.NameOnly,
+        SymbolDisplayGenericsOptions.IncludeTypeParameters,
+        SymbolDisplayMemberOptions.IncludeType | SymbolDisplayMemberOptions.IncludeContainingType |
+            SymbolDisplayMemberOptions.IncludeParameters | SymbolDisplayMemberOptions.IncludeRef,
+        SymbolDisplayDelegateStyle.NameAndSignature,
+        SymbolDisplayExtensionMethodStyle.Default,
+        SymbolDisplayParameterOptions.IncludeType | SymbolDisplayParameterOptions.IncludeName |
+            SymbolDisplayParameterOptions.IncludeParamsRefOut | SymbolDisplayParameterOptions.IncludeDefaultValue,
+        SymbolDisplayPropertyStyle.ShowReadWriteDescriptor,
+        SymbolDisplayLocalOptions.IncludeType,
+        SymbolDisplayKindOptions.None,
+        SymbolDisplayMiscellaneousOptions.UseSpecialTypes | SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers |
+            SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
     private static readonly string[] Keywords =
     [
-        "as", "async", "await", "bool", "break", "byte", "case", "catch", "char", "const", "continue", "decimal",
-        "default", "do", "double", "else", "false", "finally", "float", "for", "foreach", "if", "in", "int", "is",
-        "long", "new", "null", "object", "out", "return", "static", "string", "switch", "throw", "true", "try",
-        "typeof", "var", "void", "when", "while"
+        "and", "as", "async", "await", "bool", "break", "byte", "case", "catch", "char", "class", "const", "continue",
+        "decimal", "default", "do", "double", "else", "enum", "false", "finally", "float", "for", "foreach", "from",
+        "if", "in", "int", "interface", "is", "long", "nameof", "new", "not", "null", "object", "or", "orderby", "out",
+        "private", "public", "readonly", "record", "ref", "return", "sbyte", "select", "short", "static", "string",
+        "struct", "switch", "this", "throw", "true", "try", "typeof", "uint", "ulong", "ushort", "using", "var",
+        "void", "when", "where", "while", "with", "yield"
     ];
+
+    /// <summary>
+    /// Analyzes in the background, for text the user may change meanwhile. Being canceled is routine then, so it is a
+    /// result rather than an exception that leaves the background work, which would stop a debugger at every keystroke.
+    /// </summary>
+    /// <returns>The analysis, or null if it was canceled.</returns>
+    public static Task<T?> RunAsync<T>(Func<CancellationToken, T?> analyze, CancellationToken cancellationToken)
+        where T : class
+    {
+        return Task.Run(
+            () =>
+            {
+                try
+                {
+                    return cancellationToken.IsCancellationRequested ? null : analyze(cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return null;
+                }
+            },
+            CancellationToken.None);
+    }
 
     public static IReadOnlyList<ScriptProblem> Diagnose(string source, CancellationToken cancellationToken)
     {
@@ -49,6 +86,7 @@ internal static class ScriptAnalyzer
 
         IEnumerable<ISymbol> symbols;
         var keywords = Enumerable.Empty<string>();
+        var extras = Enumerable.Empty<ScriptCompletion>();
         var dot = start > 0 && source[start - 1] == '.' ? root.FindToken(start - 1) : default;
         if (dot.IsKind(SyntaxKind.DotToken))
         {
@@ -63,14 +101,21 @@ internal static class ScriptAnalyzer
         else
         {
             var token = root.FindToken(Math.Max(0, start - 1));
-            if (token.IsKind(SyntaxKind.StringLiteralToken) || token.IsKind(SyntaxKind.NumericLiteralToken) ||
-                root.FindTrivia(Math.Max(0, start - 1)).IsKind(SyntaxKind.SingleLineCommentTrivia))
+            if (IsLiteral(token) && start <= token.Span.End)
+            {
+                return CompleteString(token, source, position, model, cancellationToken);
+            }
+
+            if (root.FindTrivia(Math.Max(0, start - 1)).Kind() is SyntaxKind.SingleLineCommentTrivia or
+                SyntaxKind.MultiLineCommentTrivia or SyntaxKind.SingleLineDocumentationCommentTrivia)
             {
                 return ScriptCompletions.None;
             }
 
             symbols = model.LookupSymbols(start);
             keywords = Keywords;
+            extras = start == 0 ? RuleHooks(default, source, start) : ArgumentNames(token, model, cancellationToken)
+                .Concat(RuleHooks(token, source, start));
         }
 
         var items = symbols
@@ -79,7 +124,11 @@ internal static class ScriptAnalyzer
             .Where(symbol => symbol.DeclaredAccessibility is Accessibility.Public or Accessibility.NotApplicable ||
                 symbol.ContainingType is { IsScriptClass: true })
             .GroupBy(symbol => symbol.Name, StringComparer.Ordinal)
-            .Select(group => new ScriptCompletion(group.Key, KindOf(group.First()), Describe(group.ToArray())))
+            .Select(group => new ScriptCompletion(group.Key, KindOf(group.First()), Describe(group.ToArray()))
+            {
+                ValueType = ValueTypeOf(group.First())
+            })
+            .Concat(extras)
             .Concat(keywords.Select(keyword => new ScriptCompletion(keyword, "Keyword", keyword + " keyword")))
             .DistinctBy(item => item.Text, StringComparer.Ordinal)
             .OrderBy(item => item.Text, StringComparer.OrdinalIgnoreCase)
@@ -136,6 +185,21 @@ internal static class ScriptAnalyzer
             IEventSymbol => "Event",
             _ => symbol.Kind.ToString()
         };
+    }
+
+    private static string? ValueTypeOf(ISymbol symbol)
+    {
+        var type = symbol switch
+        {
+            IMethodSymbol method => method.ReturnType,
+            IPropertySymbol property => property.Type,
+            IFieldSymbol field => field.Type,
+            ILocalSymbol local => local.Type,
+            IParameterSymbol parameter => parameter.Type,
+            IEventSymbol @event => @event.Type,
+            _ => null
+        };
+        return type is null or IErrorTypeSymbol ? null : type.ToDisplayString(DescriptionFormat);
     }
 
     private static string Describe(ISymbol[] overloads)

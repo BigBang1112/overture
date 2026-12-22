@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:cc="using:AvaloniaEdit.CodeCompletion"
         xmlns:edit="using:AvaloniaEdit"
         xmlns:styles="using:Overture.Desktop.Styles">
   <Style Selector="Border.workspace-panel">
@@ -156,6 +157,36 @@
   </Style>
   <Style Selector="TextBlock.problem-severity.error">
     <Setter Property="Foreground" Value="{DynamicResource RulesError}" />
+  </Style>
+
+  <!-- What the rules editor shows over the script: the completion list and the parameters of a call. -->
+  <Style Selector="Border.editor-popup">
+    <Setter Property="Background" Value="{DynamicResource CaptureSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureControlBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="cc|CompletionListBox">
+    <Setter Property="Background" Value="{DynamicResource CaptureSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureControlBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector="cc|CompletionListBox ListBoxItem">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="cc|CompletionTipContentControl">
+    <Setter Property="Background" Value="{DynamicResource CaptureSurface}" />
+    <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureControlBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10,6" />
+  </Style>
+  <Style Selector="Border.signature-help">
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="MaxWidth" Value="640" />
   </Style>
 
   <Style Selector="TextBlock.shared-marker">

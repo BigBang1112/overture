@@ -1,3 +1,6 @@
+using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
+using Avalonia;
 using System.Net;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -193,6 +196,121 @@ public sealed class RulesWorkspaceTests
             view.Completion.CompletionList.SelectItem("Head");
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             await Assert.That(editor.Text).IsEqualTo("void OnRequest(Request request) { request.Headers }");
+
+            // The arrows move through the whole list, and Enter inserts the row they reached.
+            const string beforeDot = "void OnRequest(Request request) { request| }";
+            await CompleteAsync(beforeDot, ".", "", accept: false);
+            var rows = view.Completion!.CompletionList.CompletionData.Select(item => item.Text).ToArray();
+            for (var row = 0; row < 4; row++)
+            {
+                window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+                await Assert.That(view.Completion.CompletionList.SelectedItem?.Text).IsEqualTo(rows[row]);
+            }
+
+            window.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None);
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            await Assert.That(editor.Text).IsEqualTo(beforeDot.Replace("|", "." + rows[2], StringComparison.Ordinal));
+
+            // A click inserts the row under the pointer, also after typing has narrowed the list.
+            foreach (var typed in new[] { "", "H" })
+            {
+                await CompleteAsync(beforeDot, ".", typed, accept: false);
+                await WaitUntilAsync(() => ListTop() is var top && top >= CaretLineTop() && top < CaretLineTop() + 60, cancellationToken);
+                var clicked = view.Completion!.CompletionList.ListBox.GetVisualDescendants().OfType<ListBoxItem>().ElementAt(2);
+                var name = ((AvaloniaEdit.CodeCompletion.ICompletionData)clicked.DataContext!).Text;
+                var point = clicked.TranslatePoint(new Point(40, clicked.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                await Assert.That(editor.Text).IsEqualTo(beforeDot.Replace("|", "." + name, StringComparison.Ordinal));
+                await Assert.That(view.Completion).IsNull();
+            }
+
+            // A quote offers header names, whose hyphens keep the list open; a name it doesn't know stays as typed.
+            await CompleteAsync("void OnRequest(Request request) { request.Headers[| }", "\"", "Content-T", accept: true);
+            await Assert.That(editor.Text).IsEqualTo("void OnRequest(Request request) { request.Headers[\"Content-Type }");
+            await CompleteAsync("void OnRequest(Request request) { request.Headers[| }", "\"", "Content", accept: false);
+            window.KeyTextInput("\"");
+            await Assert.That(editor.Text).IsEqualTo("void OnRequest(Request request) { request.Headers[\"Content\" }");
+            await Assert.That(view.Completion).IsNull();
+
+            // A hook comes whole, with the caret in its body.
+            await CompleteAsync("|", "O", "nReq", accept: true);
+            await Assert.That(editor.Text.ReplaceLineEndings("\n")).IsEqualTo("void OnRequest(Request request)\n{\n    \n}");
+            await Assert.That(editor.TextArea.Caret.Line).IsEqualTo(3);
+            await Assert.That(editor.TextArea.Caret.Column).IsEqualTo(5);
+
+            // The parameters of a call show while it is written, with the current one emphasized.
+            editor.Text = "void OnRequest(Request request) { request.Respond }";
+            editor.CaretOffset = editor.Text.IndexOf(" }", StringComparison.Ordinal);
+            window.KeyTextInput("(");
+            await WaitUntilAsync(() => view.Signatures.IsOpen, cancellationToken);
+            await Assert.That(view.Signatures.Text).StartsWith("void Request.Respond(int statusCode, ");
+            await Assert.That(view.Signatures.CurrentParameter).IsEqualTo("int statusCode");
+            await WaitUntilAsync(() => DistanceAboveCaretLine() is >= 0 and <= 6, cancellationToken);
+            foreach (var character in "200, null,")
+            {
+                window.KeyTextInput(character.ToString());
+            }
+
+            await WaitUntilAsync(() => view.Signatures.CurrentParameter?.Contains("body", StringComparison.Ordinal) == true, cancellationToken);
+            var overload = view.Signatures.Text;
+            window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+            await Assert.That(view.Signatures.Text).IsNotEqualTo(overload);
+            foreach (var character in " null)")
+            {
+                view.Completion?.Close();
+                window.KeyTextInput(character.ToString());
+            }
+
+            await WaitUntilAsync(() => !view.Signatures.IsOpen, cancellationToken);
+
+            // The description beside the list belongs to the app, so it follows its theme.
+            await CompleteAsync("void OnRequest(Request request) { request| }", ".", "", accept: false);
+            await Assert.That(view.Completion!.GetLogicalChildren().OfType<Avalonia.Controls.Primitives.Popup>().Count()).IsEqualTo(1);
+            view.Completion.Close();
+
+            // How far the parameters' lower edge is above the line being written.
+            double DistanceAboveCaretLine()
+            {
+                window.UpdateLayout();
+                var popup = view.Signatures.Child!;
+                var bottom = popup.TranslatePoint(new Point(0, popup.Bounds.Height), window)!.Value.Y;
+                return CaretLineTop() - bottom;
+            }
+
+            // A popup opens in the window's corner and moves to its place with the next layout.
+            double ListTop()
+            {
+                window.UpdateLayout();
+                return view.Completion!.CompletionList.TranslatePoint(default, window)!.Value.Y;
+            }
+
+            double CaretLineTop()
+            {
+                var textView = editor.TextArea.TextView;
+                var line = textView.GetVisualPosition(editor.TextArea.Caret.Position, AvaloniaEdit.Rendering.VisualYPosition.LineTop) - textView.ScrollOffset;
+                return textView.TranslatePoint(line, window)!.Value.Y;
+            }
+
+            async Task CompleteAsync(string text, string opening, string rest, bool accept)
+            {
+                editor.Text = text.Replace("|", "", StringComparison.Ordinal);
+                editor.CaretOffset = text.IndexOf('|', StringComparison.Ordinal);
+                editor.TextArea.Focus();
+                window.KeyTextInput(opening);
+                await WaitUntilAsync(() => view.Completion is not null, cancellationToken);
+                foreach (var character in rest)
+                {
+                    window.KeyTextInput(character.ToString());
+                }
+
+                await Assert.That(view.Completion).IsNotNull();
+                if (accept)
+                {
+                    window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                }
+            }
 
             // The Rules tab is showing, so the script is checked in the background after a typing pause.
             editor.Text = "void OnRequest(Request request) { request.Nope(); }";

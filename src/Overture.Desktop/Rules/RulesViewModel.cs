@@ -323,8 +323,8 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
         try
         {
             await Task.Delay(AnalysisDelay, cancellationToken);
-            var problems = await Task.Run(() => ScriptAnalyzer.Diagnose(text, cancellationToken), cancellationToken);
-            if (!cancellationToken.IsCancellationRequested)
+            var problems = await ScriptAnalyzer.RunAsync(token => ScriptAnalyzer.Diagnose(text, token), cancellationToken);
+            if (problems is not null && !cancellationToken.IsCancellationRequested)
             {
                 _compilerProblems = problems;
                 RefreshProblems();

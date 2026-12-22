@@ -4,6 +4,17 @@
              xmlns:edit="https://github.com/avaloniaui/avaloniaedit"
              x:Class="Overture.Desktop.Rules.RulesWorkspaceView"
              x:DataType="rules:RulesViewModel">
+  <UserControl.Resources>
+    <!-- A candidate of the completion list, with its type at the right edge. -->
+    <DataTemplate x:Key="CompletionRow" x:DataType="rules:ScriptCompletionData">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Image Source="{Binding Image}" Width="16" Height="16" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding Text}" Margin="6,0,0,0" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Classes="muted" Text="{Binding ValueType}" FontSize="12" MaxWidth="240"
+                   TextTrimming="CharacterEllipsis" Margin="24,0,6,0" VerticalAlignment="Center" />
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
   <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="12,10,12,12">
     <Border Classes="workspace-panel workspace-toolbar" Margin="0,0,0,12">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" VerticalAlignment="Center">
@@ -47,6 +58,7 @@
         <Border DockPanel.Dock="Top" Padding="12,8" BorderBrush="{DynamicResource CaptureDivider}" BorderThickness="0,0,0,1">
           <TextBlock Classes="section-title" Text="{Binding Title}" ToolTip.Tip="{Binding FilePath}" />
         </Border>
+        <rules:SignatureHelp x:Name="SignaturePopup" DockPanel.Dock="Top" />
         <edit:TextEditor x:Name="ScriptEditor" ShowLineNumbers="True" FontSize="13" Padding="4,6,0,6"
                          FontFamily="{StaticResource CaptureEditorMonospace}"
                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"

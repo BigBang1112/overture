@@ -57,6 +57,10 @@
           <SolidColorBrush x:Key="CaptureError" Color="#A8201A" />
           <SolidColorBrush x:Key="SearchMatch" Color="#FFE27A" />
           <SolidColorBrush x:Key="RulesWarning" Color="#8A5300" />
+          <!-- Icons of completion candidates in the rules editor. -->
+          <SolidColorBrush x:Key="CompletionMethod" Color="#7B3FB5" />
+          <SolidColorBrush x:Key="CompletionProperty" Color="#00696B" />
+          <SolidColorBrush x:Key="CompletionType" Color="#8A5300" />
           <!-- Links in About take the accent, visited or not, and a stronger shade under the pointer. -->
           <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#1565C0" />
           <SolidColorBrush x:Key="HyperlinkButtonForegroundVisited" Color="#1565C0" />
@@ -127,6 +131,10 @@
           <SolidColorBrush x:Key="CaptureError" Color="#FFA39C" />
           <SolidColorBrush x:Key="SearchMatch" Color="#7A5F00" />
           <SolidColorBrush x:Key="RulesWarning" Color="#FFC94D" />
+          <!-- Icons of completion candidates in the rules editor. -->
+          <SolidColorBrush x:Key="CompletionMethod" Color="#CFA8FF" />
+          <SolidColorBrush x:Key="CompletionProperty" Color="#5CD1CE" />
+          <SolidColorBrush x:Key="CompletionType" Color="#FFC94D" />
           <!-- Links in About take the accent, visited or not, and a stronger shade under the pointer. -->
           <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#4CB7FF" />
           <SolidColorBrush x:Key="HyperlinkButtonForegroundVisited" Color="#4CB7FF" />
