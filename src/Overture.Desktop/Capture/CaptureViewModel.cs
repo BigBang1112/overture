@@ -38,6 +38,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             OnAdded(capture);
         }
 
+        store.Restored += (_, _) => OnRestored();
         store.Added += (_, capture) => OnAdded(capture);
         store.Updated += (_, capture) => OnUpdated(capture);
         store.Cleared += (_, _) => OnCleared();
@@ -183,11 +184,24 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         }
     }
 
-    public string SummaryTip => _store.Dropped == 0
-        ? "Overture keeps every request and its complete bodies until you clear the list or close the app. " +
-          "Bodies are kept on disk, not in memory."
-        : "Overture keeps every request and its complete bodies until you clear the list or close the app. " +
-          "Dropped requests arrived while the app had stopped reading from the proxy.";
+    public string SummaryTip =>
+        $"Overture keeps every request and its complete bodies until you clear the list{(OutlivesApp ? "" : " or close the app")}. " +
+        (_store.Dropped == 0
+            ? "Bodies are kept on disk, not in memory."
+            : "Dropped requests arrived while the app had stopped reading from the proxy.");
+
+    /// <summary>Whether the captures are kept when the app closes.</summary>
+    public bool OutlivesApp
+    {
+        get;
+        set
+        {
+            if (SetField(ref field, value))
+            {
+                Notify(nameof(SummaryTip));
+            }
+        }
+    }
 
     /// <summary>
     /// The selected requests, oldest first, for actions on several at once; <see cref="SelectedRequest"/> is the one
@@ -257,6 +271,23 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
         NotifyCounts();
         SelectIfResent(capture);
+    }
+
+    private void OnRestored()
+    {
+        foreach (var capture in _store.Captures)
+        {
+            var request = new RequestViewModel(capture);
+            _all.Add(request);
+            _byId.Add(capture.Id, request);
+        }
+
+        Refilter();
+        if (_visible.Count > 0)
+        {
+            // The list scrolls to the newest one.
+            RequestAdded?.Invoke(this, _visible[^1]);
+        }
     }
 
     private void OnUpdated(CapturedExchange capture)

@@ -47,6 +47,9 @@ internal sealed record DesktopSettings
     /// <summary>Whether the request filter also searches headers and bodies.</summary>
     public bool SearchHeadersAndBodies { get; init; }
 
+    /// <summary>Whether captures are kept when the desktop closes, for the next run to show again.</summary>
+    public bool KeepCaptures { get; init; }
+
     /// <summary>Whether an installed copy looks for new releases by itself.</summary>
     public bool CheckForUpdates { get; init; } = true;
 }

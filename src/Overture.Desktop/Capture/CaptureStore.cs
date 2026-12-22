@@ -27,6 +27,9 @@ internal sealed class CaptureStore(ILogger? logger = null)
     /// <summary>Raised when a newer snapshot of an exchange replaces the one before.</summary>
     public event EventHandler<CapturedExchange>? Updated;
 
+    /// <summary>Raised when captures of earlier runs of the desktop joined, all at once.</summary>
+    public event EventHandler? Restored;
+
     /// <summary>Raised when every capture was removed.</summary>
     public event EventHandler? Cleared;
 
@@ -46,6 +49,31 @@ internal sealed class CaptureStore(ILogger? logger = null)
 
     /// <summary>Exchanges the proxy couldn't pass on because the desktop had stopped reading.</summary>
     public long Dropped { get; private set; }
+
+    /// <summary>Adds captures of earlier runs of the desktop. Only for a store that is still empty.</summary>
+    /// <param name="captures">Finished exchanges with rising ids; new ones are numbered after them.</param>
+    public void Restore(IReadOnlyList<CapturedExchange> captures)
+    {
+        if (_lastId != 0)
+        {
+            throw new InvalidOperationException("Captures can only be restored before others are added.");
+        }
+
+        if (captures.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var capture in captures)
+        {
+            _byId.Add(capture.Id, capture);
+            _order.Add(capture.Id);
+            BodyBytes += BodyBytesOf(capture);
+        }
+
+        _lastId = captures[^1].Id;
+        Restored?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Prepares for a new proxy process. Each run numbers its captures from 1, so they follow the earlier ones.</summary>
     public void BeginRun()

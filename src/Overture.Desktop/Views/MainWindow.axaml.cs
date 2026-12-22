@@ -27,7 +27,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly CancellationTokenSource _shutdown = new();
     private readonly CancellationTokenSource _agentsStop = new();
-    private readonly CaptureStorage _storage;
+    private readonly CaptureHistory _history;
     private readonly AgentEndpoint _agentEndpoint;
     private readonly ILogger _logger;
     private readonly string _logFolder;
@@ -53,8 +53,10 @@ public sealed partial class MainWindow : Window
         var app = Application.Current as App;
         _logger = app?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
         _logFolder = app?.LogFolder ?? Logging.LogDirectory.Resolve();
-        _storage = CaptureStorage.ForThisProcess(data.Captures);
         var settings = new SettingsStore(_logger, data.Settings);
+        // Settings that can't be read don't say that the user wants kept captures gone.
+        var storage = CaptureStorage.ForThisProcess(
+            data.Captures, keepSaved: settings.Current.KeepCaptures || settings.LoadFailed);
         InitializeComponent();
 
         Connection = new ProxyConnection(_logger);
@@ -63,8 +65,10 @@ public sealed partial class MainWindow : Window
         var activity = new AgentActivityLog();
         var captures = new CaptureViewModel(store, proxy, _logger)
         {
-            SearchesHeadersAndBodies = settings.Current.SearchHeadersAndBodies
+            SearchesHeadersAndBodies = settings.Current.SearchHeadersAndBodies,
+            OutlivesApp = settings.Current.KeepCaptures
         };
+        settings.Changed += (_, _) => captures.OutlivesApp = settings.Current.KeepCaptures;
         captures.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CaptureViewModel.SearchesHeadersAndBodies))
@@ -81,6 +85,7 @@ public sealed partial class MainWindow : Window
                 () => OpenCertificateFolderAsync().Forget(_logger)),
             new RulesViewModel(settings, new RulesStore(_logger, data.RulesScript), Connection, _logger),
             new ThrottlingViewModel(settings, Connection, ShowThrottlingSettings, _logger),
+            new CaptureHistoryViewModel(settings),
             new SharingSettingsViewModel(settings),
             new AgentSettingsViewModel(settings, activity),
             new UpdatesViewModel(settings, updates, RestartToUpdate, _logger))
@@ -89,8 +94,12 @@ public sealed partial class MainWindow : Window
             OpenLogFolder = new UiCommand(() => OpenLogFolderAsync().Forget(_logger))
         };
 
+        _history = new CaptureHistory(store, storage, settings, _logger, notice => Model.Notice = notice);
         Session = new ProxySession(
-            Model, Connection, store, settings, _storage, data, _logger, app?.ChildDiagnostics ?? (_ => { }));
+            Model, Connection, store, settings, storage, data, _logger, app?.ChildDiagnostics ?? (_ => { }))
+        {
+            Prepare = _history.RestoreAsync
+        };
         ProxyActions = new ProxyActions(this, Model, Session, Connection, _logger, _shutdown.Token);
         CaptureActions = new CaptureActions(this, Model, store, settings, Session, Connection, _logger, _shutdown.Token);
         proxy.Commands = ProxyActions.Commands;
@@ -166,7 +175,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // The window closes once the proxy has exited, so no body file is still open when the storage goes.
+        // The window closes once the proxy has exited, so no body file is still open when captures are kept or deleted.
         if (Session.IsRunning && !e.Cancel)
         {
             e.Cancel = true;
@@ -184,7 +193,7 @@ public sealed partial class MainWindow : Window
         _shutdown.Dispose();
 
         // The proxy has exited by now, so no body file is still open.
-        _storage.Dispose();
+        _history.Close();
 
         // The installer replaces the app's files once this process exits. Not while the system shuts down, which may
         // stop it halfway; the update stays downloaded and installs on the next quit.

@@ -77,4 +77,10 @@ internal static partial class DesktopLog
 
     [LoggerMessage(24, LogLevel.Warning, "Saving a HAR file failed with {ExceptionType}")]
     public static partial void HarExportFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(25, LogLevel.Warning, "Saving, reading or deleting kept captures failed with {ExceptionType}")]
+    public static partial void CaptureHistoryFailed(ILogger logger, string? exceptionType);
+
+    [LoggerMessage(26, LogLevel.Warning, "Skipped {Count} kept captures that could not be read")]
+    public static partial void SavedCapturesSkipped(ILogger logger, int count);
 }

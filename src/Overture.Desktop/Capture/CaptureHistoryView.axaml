@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:capture="using:Overture.Desktop.Capture"
+             x:Class="Overture.Desktop.Capture.CaptureHistoryView"
+             x:DataType="capture:CaptureHistoryViewModel">
+  <Border Classes="workspace-panel" Padding="16">
+    <StackPanel Spacing="8">
+      <TextBlock Classes="pane-title" Text="Captures" />
+      <CheckBox x:Name="KeepCapturesBox" IsChecked="{Binding KeepCaptures}" Content="Keep captures when Overture closes" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Kept captures stay on this computer, unencrypted, until you clear the request list. They can contain passwords and tokens. When this is off, closing Overture deletes all captures, including ones kept earlier." />
+    </StackPanel>
+  </Border>
+</UserControl>

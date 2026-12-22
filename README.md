@@ -10,6 +10,7 @@ Overture is an HTTP debugging proxy for Windows, macOS, and Linux, built with .N
 ## Features
 
 - HTTP/1.1 capture and opt-in HTTPS inspection
+- Optional capture history that survives restarts
 - Capture search with highlighted header and body matches
 - Headers, query parameters, and timings
 - Text, JSON, XML, image, and hex body views

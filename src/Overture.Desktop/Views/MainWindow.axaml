@@ -43,7 +43,7 @@
         <Button Grid.Column="2" x:Name="BannerRestartButton" Classes="accent" Content="Restart"
                 VerticalAlignment="Center" Command="{Binding Updates.Restart}"
                 AutomationProperties.Name="Restart to update"
-                ToolTip.Tip="Restart now to install. This session's captures are cleared." />
+                ToolTip.Tip="{Binding History.RestartTip}" />
         <Button Grid.Column="3" Classes="quiet update-toast-close" VerticalAlignment="Center"
                 Command="{Binding Updates.Dismiss}"
                 AutomationProperties.Name="Install the update when Overture quits"

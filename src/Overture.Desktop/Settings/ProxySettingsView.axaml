@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:agents="using:Overture.Desktop.Agents"
+             xmlns:capture="using:Overture.Desktop.Capture"
              xmlns:inspection="using:Overture.Desktop.Inspection"
              xmlns:settings="using:Overture.Desktop.Settings"
              xmlns:sharing="using:Overture.Desktop.Sharing"
@@ -33,6 +34,8 @@
       <inspection:InspectionSettingsView x:Name="InspectionSection" DataContext="{Binding Inspection}" />
 
       <throttling:ThrottlingSettingsView x:Name="ThrottlingSection" DataContext="{Binding Throttling}" />
+
+      <capture:CaptureHistoryView DataContext="{Binding History}" />
 
       <sharing:SharingSettingsView DataContext="{Binding Sharing}" />
 
