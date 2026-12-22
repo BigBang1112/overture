@@ -27,9 +27,6 @@ internal sealed class SettingsStore
 
     public DesktopSettings Current { get; private set; }
 
-    /// <summary>Whether saved settings exist but couldn't be read, so <see cref="Current"/> isn't what the user chose.</summary>
-    public bool LoadFailed { get; private set; }
-
     public void Update(Func<DesktopSettings, DesktopSettings> change)
     {
         var changed = change(Current);
@@ -62,7 +59,6 @@ internal sealed class SettingsStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            LoadFailed = true;
             DesktopLog.SettingsFailed(_logger, exception.GetType().FullName);
             return new DesktopSettings();
         }

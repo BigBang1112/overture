@@ -14,6 +14,8 @@ public sealed class CaptureHistoryTests
 
     private string Captures => Path.Combine(_data, "captures");
 
+    private string SettingsFile => Path.Combine(_data, "settings.json");
+
     [Test]
     public async Task RestoreAsync_CapturesKeptByAnEarlierRun_BringsThemBackWithTheirBodies()
     {
@@ -174,6 +176,27 @@ public sealed class CaptureHistoryTests
     }
 
     [Test]
+    public async Task Close_SettingsLostAndSavedAfresh_LeavesEarlierCapturesForLater()
+    {
+        // Arrange
+        var first = Start(keep: true);
+        first.Store.Apply(Finished(1));
+        first.History.Close();
+        await File.WriteAllTextAsync(SettingsFile, "{ not json");
+
+        // Act
+        var second = Start();
+        second.Settings.Update(current => current with { SearchHeadersAndBodies = true });
+        second.History.Close();
+        Start().History.Close();
+
+        // Assert
+        var last = Start(keep: true);
+        await last.History.RestoreAsync(CancellationToken.None);
+        await Assert.That(last.Store.Captures.Count).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task Close_NothingCaptured_LeavesNoFolder()
     {
         // Arrange
@@ -236,11 +259,17 @@ public sealed class CaptureHistoryTests
         return left;
     }
 
-    private (CaptureStore Store, CaptureStorage Storage, SettingsStore Settings, CaptureHistory History) Start(bool keep)
+    /// <summary>Starts a run of the desktop.</summary>
+    /// <param name="keep">What the user chose before it started, or null to go by the saved settings.</param>
+    private (CaptureStore Store, CaptureStorage Storage, SettingsStore Settings, CaptureHistory History) Start(bool? keep = null)
     {
-        var settings = new SettingsStore(NullLogger.Instance, Path.Combine(_data, "settings.json"));
-        settings.Update(current => current with { KeepCaptures = keep });
-        var storage = CaptureStorage.ForThisProcess(Captures, keep);
+        var settings = new SettingsStore(NullLogger.Instance, SettingsFile);
+        if (keep is not null)
+        {
+            settings.Update(current => current with { KeepCaptures = keep });
+        }
+
+        var storage = CaptureStorage.ForThisProcess(Captures, keepSaved: settings.Current.KeepCaptures is not false);
         var store = new CaptureStore();
         return (store, storage, settings, new CaptureHistory(store, storage, settings, NullLogger.Instance, _notices.Add));
     }

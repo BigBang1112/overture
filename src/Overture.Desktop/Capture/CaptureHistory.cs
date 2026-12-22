@@ -33,7 +33,7 @@ internal sealed class CaptureHistory
         _settings = settings;
         _logger = logger;
         _notify = notify;
-        _savedFolders = settings.Current.KeepCaptures ? storage.SavedFolders : [];
+        _savedFolders = settings.Current.KeepCaptures is true ? storage.SavedFolders : [];
         store.Added += (_, capture) => Save(capture);
         store.Updated += (_, capture) => Save(capture);
         store.Cleared += (_, _) => OnCleared();
@@ -74,7 +74,7 @@ internal sealed class CaptureHistory
         if (!saves)
         {
             _storage.Dispose();
-            if (!_settings.Current.KeepCaptures)
+            if (_settings.Current.KeepCaptures is false)
             {
                 DeleteSaved();
             }
@@ -96,7 +96,7 @@ internal sealed class CaptureHistory
 
     private void Follow()
     {
-        if (_settings.Current.KeepCaptures == _index is not null)
+        if (_settings.Current.KeepCaptures is true == _index is not null)
         {
             return;
         }

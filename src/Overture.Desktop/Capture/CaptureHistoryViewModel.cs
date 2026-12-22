@@ -18,8 +18,15 @@ internal sealed class CaptureHistoryViewModel : INotifyPropertyChanged
 
     public bool KeepCaptures
     {
-        get => _settings.Current.KeepCaptures;
-        set => _settings.Update(current => current with { KeepCaptures = value });
+        get => _settings.Current.KeepCaptures is true;
+        set
+        {
+            // Showing the box unchecked is not the user's choice to delete kept captures.
+            if (value != KeepCaptures)
+            {
+                _settings.Update(current => current with { KeepCaptures = value });
+            }
+        }
     }
 
     /// <summary>What restarting to update does to the captures.</summary>

@@ -54,9 +54,8 @@ public sealed partial class MainWindow : Window
         _logger = app?.LoggerFactory.CreateLogger("Overture.Desktop") ?? NullLogger.Instance;
         _logFolder = app?.LogFolder ?? Logging.LogDirectory.Resolve();
         var settings = new SettingsStore(_logger, data.Settings);
-        // Settings that can't be read don't say that the user wants kept captures gone.
-        var storage = CaptureStorage.ForThisProcess(
-            data.Captures, keepSaved: settings.Current.KeepCaptures || settings.LoadFailed);
+        // Only the user's own choice deletes kept captures, not settings that were lost.
+        var storage = CaptureStorage.ForThisProcess(data.Captures, keepSaved: settings.Current.KeepCaptures is not false);
         InitializeComponent();
 
         Connection = new ProxyConnection(_logger);
@@ -66,9 +65,9 @@ public sealed partial class MainWindow : Window
         var captures = new CaptureViewModel(store, proxy, _logger)
         {
             SearchesHeadersAndBodies = settings.Current.SearchHeadersAndBodies,
-            OutlivesApp = settings.Current.KeepCaptures
+            OutlivesApp = settings.Current.KeepCaptures is true
         };
-        settings.Changed += (_, _) => captures.OutlivesApp = settings.Current.KeepCaptures;
+        settings.Changed += (_, _) => captures.OutlivesApp = settings.Current.KeepCaptures is true;
         captures.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CaptureViewModel.SearchesHeadersAndBodies))
