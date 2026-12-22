@@ -74,16 +74,18 @@
         <StackPanel Spacing="5">
           <TextBlock Classes="section-title" Text="Recent MCP activity" />
           <TextBlock Classes="muted" Text="No MCP activity yet." IsVisible="{Binding !HasActivity}" />
-          <ItemsControl x:Name="AgentActivityList" ItemsSource="{Binding Activity}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="agents:AgentActivity">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,0,3">
-                  <TextBlock Classes="muted" Text="{Binding TimeText}" FontFamily="{StaticResource CaptureMonospace}" FontSize="13" />
-                  <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <ScrollViewer x:Name="AgentActivityScroller" MaxHeight="180" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="AgentActivityList" ItemsSource="{Binding Activity}" Margin="0,0,16,0">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="agents:AgentActivity">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,0,0,3">
+                    <TextBlock Classes="muted" Text="{Binding TimeText}" FontFamily="{StaticResource CaptureMonospace}" FontSize="13" />
+                    <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
         </StackPanel>
       </Border>
     </StackPanel>
