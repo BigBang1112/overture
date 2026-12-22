@@ -157,12 +157,16 @@
                 <Button DockPanel.Dock="Top" Content="Show large bodies as text" Command="{Binding ShowLargeBodiesCommand}"
                         IsVisible="{Binding HasDeferredBodies}" Margin="0,0,0,12"
                         ToolTip.Tip="Loads every body as text, however large. This can take a while and a lot of memory." />
-                <Grid x:Name="BodyLayout" RowDefinitions="Auto,*,Auto,*" RowSpacing="8">
+                <Grid x:Name="BodyLayout" RowDefinitions="Auto,*,Auto,*">
                   <TextBlock Classes="section-title" Text="Request" />
-                  <inspector:BodyPaneView Grid.Row="1" x:Name="RequestBodyPane" DataContext="{Binding RequestBody}"
+                  <inspector:BodyPaneView Grid.Row="1" Classes="section-content" x:Name="RequestBodyPane" DataContext="{Binding RequestBody}"
                                           AutomationProperties.Name="Request body" />
-                  <TextBlock Grid.Row="2" Classes="section-title next-section" Text="Response" />
-                  <inspector:BodyPaneView Grid.Row="3" x:Name="ResponseBodyPane" DataContext="{Binding ResponseBody}"
+                  <TextBlock Grid.Row="2" Classes="section-title below-splitter" Text="Response" />
+                  <GridSplitter Grid.Row="2" x:Name="BodySplitter" Classes="pane-splitter between-sections"
+                                ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" KeyboardIncrement="16"
+                                ToolTip.Tip="Drag to resize. Double-click to fit the content."
+                                AutomationProperties.Name="Resize request and response" />
+                  <inspector:BodyPaneView Grid.Row="3" Classes="section-content" x:Name="ResponseBodyPane" DataContext="{Binding ResponseBody}"
                                           AutomationProperties.Name="Response body" />
                 </Grid>
               </DockPanel>
@@ -176,9 +180,9 @@
                               VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
                   <!-- Keep both editors reachable when the inspector is too short to show them together. -->
                   <Grid x:Name="RawLayout" Height="{Binding #RawViewport.Bounds.Height}" MinHeight="240"
-                        RowDefinitions="Auto,*,Auto,*" RowSpacing="8">
+                        RowDefinitions="Auto,*,Auto,*">
                     <TextBlock Classes="section-title" Text="Request" />
-                    <DockPanel Grid.Row="1">
+                    <DockPanel Grid.Row="1" Classes="section-content">
                       <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding RequestNote}" TextWrapping="Wrap"
                                  IsVisible="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
                       <inspector:PayloadEditor x:Name="RequestRaw" Payload="{Binding RequestRaw}" WordWrap="True"
@@ -186,8 +190,12 @@
                                                Classes.after-note="{Binding RequestNote, Converter={x:Static ObjectConverters.IsNotNull}}"
                                                AutomationProperties.Name="Raw request" />
                     </DockPanel>
-                    <TextBlock Grid.Row="2" Classes="section-title next-section" Text="Response" />
-                    <DockPanel Grid.Row="3">
+                    <TextBlock Grid.Row="2" Classes="section-title below-splitter" Text="Response" />
+                    <GridSplitter Grid.Row="2" x:Name="RawSplitter" Classes="pane-splitter between-sections"
+                                  ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" KeyboardIncrement="16"
+                                  ToolTip.Tip="Drag to resize. Double-click to fit the content."
+                                  AutomationProperties.Name="Resize request and response" />
+                    <DockPanel Grid.Row="3" Classes="section-content">
                       <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding ResponseNote}" TextWrapping="Wrap"
                                  IsVisible="{Binding ResponseNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
                       <inspector:PayloadEditor x:Name="ResponseRaw" Payload="{Binding ResponseRaw}" WordWrap="True"
@@ -231,11 +239,15 @@
               </ScrollViewer>
             </TabItem>
             <TabItem x:Name="InspectorHexTab" Header="Hex" ToolTip.Tip="Captured bytes, before content decoding.">
-              <Grid x:Name="HexLayout" RowDefinitions="Auto,*,Auto,*" RowSpacing="8">
+              <Grid x:Name="HexLayout" RowDefinitions="Auto,*,Auto,*">
                 <TextBlock Classes="section-title" Text="Request" />
-                <inspector:HexBodyView Grid.Row="1" x:Name="RequestHexPreview" DataContext="{Binding RequestHex}" />
-                <TextBlock Grid.Row="2" Classes="section-title next-section" Text="Response" />
-                <inspector:HexBodyView Grid.Row="3" x:Name="ResponseHexPreview" DataContext="{Binding ResponseHex}" />
+                <inspector:HexBodyView Grid.Row="1" Classes="section-content" x:Name="RequestHexPreview" DataContext="{Binding RequestHex}" />
+                <TextBlock Grid.Row="2" Classes="section-title below-splitter" Text="Response" />
+                <GridSplitter Grid.Row="2" x:Name="HexSplitter" Classes="pane-splitter between-sections"
+                              ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" KeyboardIncrement="16"
+                              ToolTip.Tip="Drag to resize. Double-click to fit the content."
+                              AutomationProperties.Name="Resize request and response" />
+                <inspector:HexBodyView Grid.Row="3" Classes="section-content" x:Name="ResponseHexPreview" DataContext="{Binding ResponseHex}" />
               </Grid>
             </TabItem>
           </TabControl>

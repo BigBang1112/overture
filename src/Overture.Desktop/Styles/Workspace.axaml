@@ -250,6 +250,18 @@
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="Cursor" Value="SizeNorthSouth" />
   </Style>
+  <!-- Sections that a splitter resizes are spaced with margins, not RowSpacing, which makes star rows miss the
+       heights the splitter sets. The splitter is centered in the gap above the second title, in that title's row. -->
+  <Style Selector="TextBlock.section-title.below-splitter">
+    <Setter Property="Margin" Value="0,18,0,0" />
+  </Style>
+  <Style Selector=":is(Control).section-content">
+    <Setter Property="Margin" Value="0,8,0,0" />
+  </Style>
+  <Style Selector="GridSplitter.pane-splitter.between-sections">
+    <Setter Property="Margin" Value="0,5,0,0" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
   <Style Selector="GridSplitter.pane-splitter:pointerover, GridSplitter.pane-splitter:pressed">
     <Setter Property="Background" Value="{DynamicResource CaptureHover}" />
   </Style>

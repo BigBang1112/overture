@@ -9,6 +9,9 @@ namespace Overture.Desktop.Inspector;
 
 public sealed partial class CaptureInspectorView : UserControl
 {
+    private readonly PaneSplit _bodySplit;
+    private readonly PaneSplit _rawSplit;
+    private readonly PaneSplit _hexSplit;
     private InspectorViewModel? _inspector;
 
     /// <summary>The tab the user last chose, shown again for the next request that has it.</summary>
@@ -23,6 +26,9 @@ public sealed partial class CaptureInspectorView : UserControl
     public CaptureInspectorView()
     {
         InitializeComponent();
+        _bodySplit = new PaneSplit(BodyLayout, BodySplitter, RequestBodyPane, ResponseBodyPane, SizeBodyRows);
+        _rawSplit = new PaneSplit(RawLayout, RawSplitter, RequestRaw, ResponseRaw, SizeRawRows);
+        _hexSplit = new PaneSplit(HexLayout, HexSplitter, RequestHexPreview, ResponseHexPreview, SizeHexRows);
         InspectorDetails.DataContextChanged += (_, _) => Watch(InspectorDetails.DataContext as InspectorViewModel);
         Inspector.SelectionChanged += OnTabChanged;
         RequestRaw.DocumentChanged += (_, _) => SizeRawRows();
@@ -146,20 +152,35 @@ public sealed partial class CaptureInspectorView : UserControl
     private void SizeRows()
     {
         SizeBodyRows();
-        Split(HexLayout, 1, _inspector?.RequestHex.HasBytes == true, _inspector?.ResponseHex.HasBytes == true);
+        SizeHexRows();
+    }
+
+    private void SizeHexRows()
+    {
+        var request = _inspector?.RequestHex.HasBytes == true;
+        var response = _inspector?.ResponseHex.HasBytes == true;
+        if (!_hexSplit.Apply(request && response))
+        {
+            Split(HexLayout, 1, request, response);
+        }
     }
 
     /// <summary>
     /// When both bodies show as text, gives the shorter the height it needs, up to half the tab, as the Raw tab does,
-    /// so a short request body doesn't take half the tab from a long response.
+    /// so a short request body doesn't take half the tab from a long response. A split the user dragged comes first.
     /// </summary>
     private void SizeBodyRows()
     {
         var request = _inspector?.RequestBody;
         var response = _inspector?.ResponseBody;
-        Split(BodyLayout, 1, request?.FillsSpace == true, response?.FillsSpace == true);
-        RequestBodyPane.MaxHeight = double.PositiveInfinity;
-        ResponseBodyPane.MaxHeight = double.PositiveInfinity;
+        var requestFills = request?.FillsSpace == true;
+        var responseFills = response?.FillsSpace == true;
+        if (_bodySplit.Apply(requestFills && responseFills))
+        {
+            return;
+        }
+
+        Split(BodyLayout, 1, requestFills, responseFills);
         if (request?.ShowsText != true || response?.ShowsText != true)
         {
             return;
@@ -173,16 +194,21 @@ public sealed partial class CaptureInspectorView : UserControl
 
     /// <summary>
     /// Gives the shorter of the raw request and response the height it needs, up to half the tab, and the other the
-    /// rest, so a short request doesn't leave an empty box while a long response scrolls.
+    /// rest, so a short request doesn't leave an empty box while a long response scrolls. A split the user dragged
+    /// comes first.
     /// </summary>
     private void SizeRawRows()
     {
+        if (_rawSplit.Apply(resizable: true))
+        {
+            return;
+        }
+
         var requestShorter = RequestRaw.Document.LineCount <= ResponseRaw.Document.LineCount;
-        var (shorter, longer) = requestShorter ? (RequestRaw, ResponseRaw) : (ResponseRaw, RequestRaw);
+        var shorter = requestShorter ? RequestRaw : ResponseRaw;
         RawLayout.RowDefinitions[requestShorter ? 1 : 3].Height = GridLength.Auto;
         RawLayout.RowDefinitions[requestShorter ? 3 : 1].Height = GridLength.Star;
         shorter.MaxHeight = Math.Max(RawLayout.Bounds.Height / 2, 80);
-        longer.MaxHeight = double.PositiveInfinity;
     }
 
     /// <param name="requestRow">The request's row; the response's is two rows below.</param>
