@@ -127,6 +127,23 @@ public sealed class CaptureStoreTests
         await Assert.That(finished!.Timings.TotalMilliseconds).IsNull();
     }
 
+    [Test]
+    public async Task EndRun_OpenWebSocket_CompletesIt()
+    {
+        // Arrange
+        var store = new CaptureStore();
+        store.Apply(Capture(1) with { StatusCode = 101 });
+
+        // Act
+        store.EndRun();
+
+        // Assert
+        store.Find(1, out var upgraded);
+        await Assert.That(upgraded!.State).IsEqualTo(CaptureState.Completed);
+        await Assert.That(upgraded.Failure).IsNull();
+        await Assert.That(upgraded.Timings.TotalMilliseconds).IsNotNull();
+    }
+
     private static CapturedExchange Capture(long id)
     {
         return new CapturedExchange

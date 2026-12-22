@@ -92,12 +92,12 @@ internal sealed class CaptureStore(ILogger? logger = null)
                 continue;
             }
 
-            // An open tunnel did its job until then; a request without its whole response did not.
-            var isOpenTunnel = capture is { Kind: CaptureKind.Tunnel, StatusCode: 200 };
+            // An open tunnel or WebSocket did its job until then; a request without its whole response did not.
+            var isOpenRelay = capture is { Kind: CaptureKind.Tunnel, StatusCode: 200 } or { StatusCode: 101 };
             var ended = capture with
             {
-                State = isOpenTunnel ? CaptureState.Completed : CaptureState.Failed,
-                Failure = isOpenTunnel ? null : "Overture's proxy stopped before this request finished.",
+                State = isOpenRelay ? CaptureState.Completed : CaptureState.Failed,
+                Failure = isOpenRelay ? null : "Overture's proxy stopped before this request finished.",
                 RequestBody = Interrupted(capture.RequestBody),
                 ResponseBody = Interrupted(capture.ResponseBody),
                 Timings = capture.Timings with
