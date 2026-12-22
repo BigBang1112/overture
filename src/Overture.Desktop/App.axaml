@@ -145,6 +145,11 @@
       <FontFamily x:Key="ContentControlThemeFontFamily">avares://Overture.Desktop/Assets/Fonts#Rubik</FontFamily>
       <CornerRadius x:Key="CapturePanelRadius">5</CornerRadius>
       <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
+      <!-- The whole expander header reacts to the pointer, so its arrow needs no box of its own. -->
+      <SolidColorBrush x:Key="ExpanderChevronBackgroundPointerOver" Color="Transparent" />
+      <SolidColorBrush x:Key="ExpanderChevronBackgroundPressed" Color="Transparent" />
+      <SolidColorBrush x:Key="ExpanderChevronBorderBrushPointerOver" Color="Transparent" />
+      <SolidColorBrush x:Key="ExpanderChevronBorderBrushPressed" Color="Transparent" />
     </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>

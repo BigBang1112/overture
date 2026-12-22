@@ -1,5 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:edit="using:AvaloniaEdit">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:edit="using:AvaloniaEdit"
+        xmlns:styles="using:Overture.Desktop.Styles">
   <Style Selector="Border.workspace-panel">
     <Setter Property="Background" Value="{DynamicResource CaptureSurface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CaptureDivider}" />
@@ -241,6 +243,52 @@
   </Style>
   <Style Selector="GridSplitter.workspace-splitter:pressed, GridSplitter.workspace-splitter:focus-visible">
     <Setter Property="Foreground" Value="{DynamicResource CaptureAccent}" />
+  </Style>
+
+  <!-- Fluent's expander, but one box that grows and shrinks around the header and content, where Fluent shows and
+       hides a second box at once. -->
+  <Style Selector="Expander">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border MinWidth="{TemplateBinding MinWidth}" MaxWidth="{TemplateBinding MaxWidth}"
+                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" ClipToBounds="True">
+          <DockPanel>
+            <ToggleButton x:Name="ExpanderHeader" DockPanel.Dock="Top" MinHeight="46" BorderThickness="0"
+                          IsEnabled="{TemplateBinding IsEnabled}"
+                          Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                          IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}" />
+            <styles:Reveal IsOpen="{TemplateBinding IsExpanded}">
+              <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,1,0,0"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter x:Name="PART_ContentPresenter"
+                                  Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Foreground="{TemplateBinding Foreground}"
+                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </Border>
+            </styles:Reveal>
+          </DockPanel>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <!-- Fluent turns the arrow by this tag, too fast to see. Without it, the arrow turns as long as the content slides. -->
+  <Style Selector="Expander:expanded /template/ ToggleButton#ExpanderHeader, Expander:not(:expanded) /template/ ToggleButton#ExpanderHeader">
+    <Setter Property="Tag" Value="{x:Null}" />
+  </Style>
+  <Style Selector="Expander /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Expander:not(:expanded) /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
+    <Setter Property="RenderTransform" Value="rotate(0deg)" />
+  </Style>
+  <Style Selector="Expander:expanded /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
+    <Setter Property="RenderTransform" Value="rotate(180deg)" />
   </Style>
 
   <!-- Splits two boxes stacked in a pane; it keeps the usual gap between them and shows on hover. -->
