@@ -158,8 +158,14 @@ void Stop(PosixSignalContext context)
 
 async Task ReadCommandsAsync(CancellationToken cancellationToken)
 {
-    while (await ProxyChannel.ReadCommandAsync(parentInput, cancellationToken) is { } command)
+    while (true)
     {
+        var command = await ProxyChannel.ReadCommandAsync(parentInput, cancellationToken);
+        if (command is null)
+        {
+            break;
+        }
+
         switch (command)
         {
             case SetRecording setRecording:
@@ -212,7 +218,8 @@ async Task ReportEventsAsync()
 {
     await foreach (var message in outbox.ReadAllAsync())
     {
-        if (EventFrames.Serialize(message) is not { } payload)
+        var payload = EventFrames.Serialize(message);
+        if (payload is null)
         {
             ProxyLog.EventTooLarge(logger, message.GetType().Name);
             continue;

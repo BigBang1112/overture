@@ -57,7 +57,8 @@ public sealed class Reveal : Decorator
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        if (Child is not { } child)
+        var child = Child;
+        if (child is null)
         {
             return default;
         }
@@ -75,7 +76,8 @@ public sealed class Reveal : Decorator
 
     private void ShowChild()
     {
-        if (Child is { } child)
+        var child = Child;
+        if (child is not null)
         {
             child.IsVisible = IsOpen || GetValue(ProgressProperty) > 0;
         }

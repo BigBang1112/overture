@@ -82,7 +82,8 @@ internal sealed class AgentEndpoint(
                 }
 
                 await AgentChannel.WriteReplyAsync(pipe, new AgentWelcome(AgentPipe.ProtocolVersion), token).ConfigureAwait(false);
-                if (await AgentChannel.ReadRequestAsync(pipe, token).ConfigureAwait(false) is not { } request)
+                var request = await AgentChannel.ReadRequestAsync(pipe, token).ConfigureAwait(false);
+                if (request is null)
                 {
                     return;
                 }

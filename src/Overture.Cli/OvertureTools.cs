@@ -49,7 +49,7 @@ internal static class OvertureTools
 
     [Description(
         "Lists HTTP requests Overture captured that the user lets agents see, newest first, with redacted URLs. Filter " +
-        "by host, status class, or method; pass newerThan to get only requests after an ID you saw, and before with the " +
+        "by host, status class, or method. Pass newerThan to get only requests after an ID you saw, and before with the " +
         "previous result's nextBefore for the next page. Use get_capture for details. " + AgentResults.Untrusted)]
     private static async Task<CallToolResult> ListCapturesAsync(
         [Description("Only requests to this host, such as api.example.com.")] string? host = null,
@@ -124,7 +124,7 @@ internal static class OvertureTools
 
     [Description(
         "Pauses or resumes recording in Overture, as its Pause and Resume buttons do. Traffic still goes through the " +
-        "proxy while paused; it just isn't captured. Works only when the user allows agent control.")]
+        "proxy while paused, it just isn't captured. Works only when the user allows agent control.")]
     private static async Task<CallToolResult> SetRecordingAsync(
         [Description("True to record requests, false to pause recording.")] bool recording,
         CancellationToken cancellationToken = default)
@@ -158,11 +158,11 @@ internal static class OvertureTools
     [Description(
         "Proposes a new rules script to replace the saved one. Read the current script and the API with get_rules " +
         "first. Overture checks that the script compiles, then shows the user the changes in its Rules tab with your " +
-        "summary; nothing runs until the user applies it. Call get_rules later to see whether the user applied it. " +
+        "summary. Nothing runs until the user applies it. Call get_rules later to see whether the user applied it. " +
         "Works only when the user allows agents to work with rules.")]
     private static async Task<CallToolResult> ProposeRulesAsync(
-        [Description("The whole new script, not a fragment or a diff; at most 256 KB.")] string script,
-        [Description("What the change does and why, in a sentence or two, for the user deciding whether to apply it; at most 1000 characters.")] string summary,
+        [Description("The whole new script, not a fragment or a diff. At most 256 KB.")] string script,
+        [Description("What the change does and why, in a sentence or two, for the user deciding whether to apply it. At most 1000 characters.")] string summary,
         CancellationToken cancellationToken = default)
     {
         return Done(await AgentClient.SendAsync(new ProposeRulesRequest(script, summary), cancellationToken));
@@ -170,19 +170,19 @@ internal static class OvertureTools
 
     [Description(
         "Simulates a slow network in Overture's proxy, to test how an app handles loading states and timeouts. " +
-        "Latency is added to each request before it reaches the server; download and upload limits are shared by all " +
+        "Latency is added to each request before it reaches the server. Download and upload limits are shared by all " +
         "connections, as on a real link. A host in hosts gets its own limits instead of those for all hosts, the first " +
-        "match winning; a host with no limits stays at full speed. Limits for all hosts change only if latencyMs, " +
-        "downloadKbps, or uploadKbps is given, and omitted ones then mean no limit; hosts, if given, replace every saved " +
+        "match winning. A host with no limits stays at full speed. Limits for all hosts change only if latencyMs, " +
+        "downloadKbps, or uploadKbps is given, and omitted ones then mean no limit. Hosts, if given, replace every saved " +
         "host. Changes apply from the next request. Turn it off when done: the user's other traffic through Overture " +
-        "is slowed too. Typical values: slow 3G is 2000 ms and 400 kbit/s each way; fast 3G is 560 ms, 1600 kbit/s " +
+        "is slowed too. Typical values: slow 3G is 2000 ms and 400 kbit/s each way, fast 3G is 560 ms, 1600 kbit/s " +
         "down, 750 up. Works only when the user allows agent control.")]
     private static async Task<CallToolResult> SetSlowNetworkAsync(
         [Description("True to slow traffic down, false to go back to full speed. The limits are kept either way.")] bool on,
         [Description("For all hosts: milliseconds added to each request.")][Range(0, NetworkLimits.MaxLatencyMilliseconds)] int? latencyMs = null,
         [Description("For all hosts: the most kilobits per second servers can send.")][Range(0, NetworkLimits.MaxKbps)] int? downloadKbps = null,
         [Description("For all hosts: the most kilobits per second clients can send.")][Range(0, NetworkLimits.MaxKbps)] int? uploadKbps = null,
-        [Description("Hosts with their own limits, replacing all saved ones; an empty list removes them. At most 100.")] SlowNetworkHost[]? hosts = null,
+        [Description("Hosts with their own limits, replacing all saved ones. An empty list removes them. At most 100.")] SlowNetworkHost[]? hosts = null,
         CancellationToken cancellationToken = default)
     {
         var request = new SetSlowNetworkRequest(on)

@@ -205,11 +205,12 @@ public sealed partial class RulesWorkspaceView : UserControl
     /// <summary>Shows an agent's proposed script as a diff and applies or discards it as the user chooses.</summary>
     internal async Task ReviewProposalAsync()
     {
-        if (_rules?.Proposal is not { } proposal || TopLevel.GetTopLevel(this) is not Window owner)
+        if (_rules?.Proposal is null || TopLevel.GetTopLevel(this) is not Window owner)
         {
             return;
         }
 
+        var proposal = _rules.Proposal;
         var dialog = new RulesProposalDialog(proposal, _rules.SavedText, _rules.IsDirty, _rules.IsEnabled);
         var choice = await dialog.ShowDialog<bool?>(owner);
         if (!ReferenceEquals(_rules.Proposal, proposal))
@@ -373,7 +374,8 @@ public sealed partial class RulesWorkspaceView : UserControl
 
     private void GoToSelectedProblem()
     {
-        if (ProblemList.SelectedItem is not ScriptProblem problem || ScriptEditor.Document is not { } document)
+        var document = ScriptEditor.Document;
+        if (ProblemList.SelectedItem is not ScriptProblem problem || document is null)
         {
             return;
         }

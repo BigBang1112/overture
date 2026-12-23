@@ -88,7 +88,8 @@ internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger, string 
     {
         lock (_gate)
         {
-            if (_snapshot.Authority is { } authority)
+            var authority = _snapshot.Authority;
+            if (authority is not null)
             {
                 _deleted.Add(authority);
             }

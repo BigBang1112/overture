@@ -106,9 +106,9 @@ internal sealed class HarFile(
     private static void WriteEntry(Utf8JsonWriter writer, CapturedExchange capture, RedactedCapture redacted)
     {
         var timings = capture.Timings;
-        var connect = timings.ConnectionReused || timings.ConnectMilliseconds is not { } tcp
+        var connect = timings.ConnectionReused || timings.ConnectMilliseconds is null
             ? -1
-            : tcp + (timings.TlsHandshakeMilliseconds ?? 0);
+            : timings.ConnectMilliseconds.Value + (timings.TlsHandshakeMilliseconds ?? 0);
         var ssl = timings.ConnectionReused ? -1 : timings.TlsHandshakeMilliseconds ?? -1;
         var beforeSending = Math.Max(connect, 0);
 
@@ -133,7 +133,8 @@ internal sealed class HarFile(
         writer.WriteNumber("wait", Round(wait));
         writer.WriteNumber("receive", Round(receive));
         writer.WriteEndObject();
-        if (EntryComment(capture, redacted) is { } comment)
+        var comment = EntryComment(capture, redacted);
+        if (comment is not null)
         {
             writer.WriteString("comment", comment);
         }
@@ -171,12 +172,13 @@ internal sealed class HarFile(
         }
 
         writer.WriteEndArray();
-        if (capture.RequestBody is { } body)
+        if (capture.RequestBody is not null)
         {
             writer.WriteStartObject("postData");
             writer.WriteString("mimeType", BodyFormatter.FindHeader(redacted.RequestHeaders, "Content-Type") ?? string.Empty);
             writer.WriteString("text", redacted.RequestBody.Text ?? string.Empty);
-            if (BodyComment(redacted.RequestBody) is { } comment)
+            var comment = BodyComment(redacted.RequestBody);
+            if (comment is not null)
             {
                 writer.WriteString("comment", comment);
             }
@@ -195,7 +197,7 @@ internal sealed class HarFile(
         var body = redacted.ResponseBody;
         writer.WriteStartObject("response");
         writer.WriteNumber("status", capture.StatusCode ?? 0);
-        writer.WriteString("statusText", capture.StatusCode is { } status ? HttpReasonPhrase.For(status) : string.Empty);
+        writer.WriteString("statusText", capture.StatusCode is not null ? HttpReasonPhrase.For(capture.StatusCode.Value) : string.Empty);
         writer.WriteString("httpVersion", hasResponse ? HttpVersion : string.Empty);
         writer.WriteStartArray("cookies");
         foreach (var header in redacted.ResponseHeaders)
@@ -209,14 +211,15 @@ internal sealed class HarFile(
         writer.WriteEndArray();
         WriteHeaders(writer, redacted.ResponseHeaders);
         writer.WriteStartObject("content");
-        writer.WriteNumber("size", body.Text is { } text ? Encoding.UTF8.GetByteCount(text) : capture.ResponseBody?.Length ?? 0);
+        writer.WriteNumber("size", body.Text is not null ? Encoding.UTF8.GetByteCount(body.Text) : capture.ResponseBody?.Length ?? 0);
         writer.WriteString("mimeType", BodyFormatter.FindHeader(redacted.ResponseHeaders, "Content-Type") ?? string.Empty);
         if (body.Text is not null)
         {
             writer.WriteString("text", body.Text);
         }
 
-        if (BodyComment(body) is { } comment)
+        var comment = BodyComment(body);
+        if (comment is not null)
         {
             writer.WriteString("comment", comment);
         }
@@ -291,9 +294,9 @@ internal sealed class HarFile(
         {
             parts.Add("Left out: " + body.Note);
         }
-        else if (body.Note is { } note)
+        else if (body.Note is not null)
         {
-            parts.Add(note);
+            parts.Add(body.Note);
         }
 
         if (body.IsTruncated)
@@ -312,14 +315,14 @@ internal sealed class HarFile(
             parts.Add("The exchange was still in progress.");
         }
 
-        if (redacted.Failure is { } failure)
+        if (redacted.Failure is not null)
         {
-            parts.Add(failure);
+            parts.Add(redacted.Failure);
         }
 
-        if (capture.Note is { } note)
+        if (capture.Note is not null)
         {
-            parts.Add(note);
+            parts.Add(capture.Note);
         }
 
         if (capture.DetailsOmitted)

@@ -52,8 +52,8 @@ internal sealed class RequestViewModel(CapturedExchange capture) : INotifyProper
     /// </summary>
     public bool IsSecondary => Capture is { Kind: CaptureKind.Tunnel, IsInspected: true } && !IsError;
 
-    public string DurationText => Capture.Timings.TotalMilliseconds is { } total
-        ? InspectorViewModel.FormatDuration(total)
+    public string DurationText => Capture.Timings.TotalMilliseconds is not null
+        ? InspectorViewModel.FormatDuration(Capture.Timings.TotalMilliseconds.Value)
         : "…";
 
     /// <summary>The detail this request is shared with agents in, or null when it isn't shared.</summary>

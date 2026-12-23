@@ -69,14 +69,14 @@ internal sealed class PaneSplit
         _splitter.IsVisible = resizable;
         _request.MaxHeight = double.PositiveInfinity;
         _response.MaxHeight = double.PositiveInfinity;
-        if (!resizable || _requestShare is not { } share)
+        if (!resizable || _requestShare is null)
         {
             _layout.RowDefinitions[RequestRow].MinHeight = 0;
             _layout.RowDefinitions[ResponseRow].MinHeight = 0;
             return false;
         }
 
-        SetStars(share, 1 - share, MinPaneHeight, MinPaneHeight);
+        SetStars(_requestShare.Value, 1 - _requestShare.Value, MinPaneHeight, MinPaneHeight);
         return true;
     }
 

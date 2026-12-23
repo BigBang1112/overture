@@ -77,7 +77,8 @@ public sealed partial class CaptureInspectorView : UserControl
 
     private void Copy(string text)
     {
-        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null)
         {
             clipboard.SetTextAsync(text).Forget(App.CurrentLogger);
         }

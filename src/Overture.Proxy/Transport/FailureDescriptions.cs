@@ -19,7 +19,7 @@ internal static class FailureDescriptions
     {
         return error switch
         {
-            SocketError.ConnectionRefused => "The server refused the connection; nothing is listening on that port.",
+            SocketError.ConnectionRefused => "The server refused the connection. Nothing is listening on that port.",
             SocketError.TimedOut => "Connecting to the server timed out.",
             SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain =>
                 "The proxy could not resolve the server's host name.",
@@ -34,7 +34,8 @@ internal static class FailureDescriptions
     public static string DescribeClientLeft(ExchangeCapture capture)
     {
         var left = capture.ClientLeft ?? capture.Elapsed;
-        var waiting = capture.TimeToFirstByte is not { } firstByte || left < firstByte;
+        var firstByte = capture.TimeToFirstByte;
+        var waiting = firstByte is null || left < firstByte;
         var end = waiting ? "before the server responded" : "before the response finished";
         if (left < ShortestLikelyTimeout)
         {

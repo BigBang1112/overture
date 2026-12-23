@@ -18,7 +18,8 @@ public sealed partial class AgentSettingsView : UserControl
 
     private async Task CopyAsync(string? text)
     {
-        if (text is not null && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (text is not null && clipboard is not null)
         {
             await clipboard.SetTextAsync(text);
         }

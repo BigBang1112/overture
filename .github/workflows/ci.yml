@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
+    branches: [main] # pull requests and release tags run it through their own triggers
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -34,6 +36,8 @@ jobs:
             git diff -- '*packages.lock.json'
           fi
       - run: dotnet tool restore
+      - run: dotnet format whitespace Overture.slnx --verify-no-changes --no-restore
+      - run: dotnet format style Overture.slnx --severity error --verify-no-changes --no-restore
       - run: dotnet build Overture.slnx --configuration Release --no-restore
       # Coverage includes the proxy, which the tests run as a child process.
       - run: >
@@ -55,7 +59,7 @@ jobs:
             Write-Error ("Line coverage is {0:N1}%, below the {1}% minimum." -f $line, $minimum)
             exit 1
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage-${{ runner.os }}

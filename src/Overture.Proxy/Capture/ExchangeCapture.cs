@@ -82,9 +82,10 @@ internal sealed class ExchangeCapture(
 
     public void MarkDownloaded()
     {
-        if (TimeToFirstByte is { } firstByte)
+        var firstByte = TimeToFirstByte;
+        if (firstByte is not null)
         {
-            Download = Elapsed - firstByte;
+            Download = Elapsed - firstByte.Value;
         }
     }
 

@@ -20,7 +20,7 @@ internal sealed class FakeAppUpdates(string? latest = null, string? readyVersion
     public Task<string?> FindAsync(CancellationToken cancellationToken)
     {
         Searches++;
-        return FindFailure is { } failure ? Task.FromException<string?>(failure) : Task.FromResult(latest);
+        return FindFailure is not null ? Task.FromException<string?>(FindFailure) : Task.FromResult(latest);
     }
 
     public Task DownloadAsync(CancellationToken cancellationToken)

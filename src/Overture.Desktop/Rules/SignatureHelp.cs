@@ -80,7 +80,8 @@ internal sealed class SignatureHelp : Popup
     /// <returns>Whether the key was used.</returns>
     public bool HandleKey(Key key)
     {
-        if (!IsOpen || _signatures is not { } signatures)
+        var signatures = _signatures;
+        if (!IsOpen || signatures is null)
         {
             return false;
         }
@@ -141,7 +142,7 @@ internal sealed class SignatureHelp : Popup
         }
 
         // An overload the user chose stays while they write the same call.
-        var sameCall = _signatures is { } shown && shown.Start == found.Start && shown.Items.Count == found.Items.Count;
+        var sameCall = _signatures is not null && _signatures.Start == found.Start && _signatures.Items.Count == found.Items.Count;
         if (!sameCall || !_userSelected)
         {
             _selected = found.Selected;
@@ -186,10 +187,13 @@ internal sealed class SignatureHelp : Popup
 
     private void Place()
     {
-        if (_signatures is not { } signatures || _editor?.Document is not { } document || signatures.Start > document.TextLength)
+        var signatures = _signatures;
+        if (signatures is null || _editor?.Document is null || signatures.Start > _editor.Document.TextLength)
         {
             return;
         }
+
+        var document = _editor.Document;
 
         var view = _editor.TextArea.TextView;
         view.EnsureVisualLines();

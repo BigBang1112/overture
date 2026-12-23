@@ -28,15 +28,15 @@ The CLI connects to the running desktop over current-user-only IPC. Capture acce
 
 ## Build and release
 
-- Target `net11.0` and C# 15. Use central package versions, committed lock files, and a 72-hour NuGet cooldown for automatic version selection. Fail on high and critical dependency advisories.
-- Keep nullable checks and build analyzers enabled. Use one handwritten C# type per file and match namespaces to folders. Use `dotnet format whitespace` for formatting.
-- Run TUnit on Windows, macOS, and Linux. Keep unit tests in-process and use loopback servers and test-only trust for integration tests. CI requires 75% line coverage, including the proxy.
+- Target `net11.0` and C# 15. Use central package versions, committed lock files, and a 72-hour NuGet cooldown for automatic version selection. Builds only warn about dependency advisories, so a new one can't break code nobody touched. A release tag fails on high and critical ones.
+- Keep nullable checks and build analyzers enabled. Use one handwritten C# type per file and match namespaces to folders. CI checks formatting with `dotnet format whitespace` and code style with `dotnet format style`. Git stores LF and checks out the line endings of the OS.
+- Run TUnit on Windows, macOS, and Linux. Keep unit tests in-process and use loopback servers and test-only trust for integration tests. CI runs for pull requests, `main`, and release tags, and requires 75% line coverage, including the proxy.
 - Publish self-contained builds on each OS. Use NativeAOT for the proxy and CLI, and trimming and ReadyToRun for the desktop and rules worker. Smoke-test published builds with [tests/smoke-test.ps1](tests/smoke-test.ps1).
 - Version tags build attested Velopack packages and upload them to a draft GitHub Release for manual publication. Installed builds can use stable releases for updates. Apply updates on exit or when the user chooses to restart.
 
 ## Follow-ups
 
-- Pursue Windows signing through SignPath if the project becomes open source.
+- Pursue Windows signing through SignPath.
 - Add a public API analyzer once the versioned `.csx` API is stable.
 - Defer HTTP/2 and HTTP/3 inspection, WebSocket inspection, and system-wide proxy setup.
 - Consider opt-in loopback MCP over Streamable HTTP if needed, with per-request authentication and host and origin validation.

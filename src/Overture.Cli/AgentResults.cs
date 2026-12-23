@@ -52,7 +52,7 @@ internal static class AgentResults
         };
         return new StringBuilder()
             .Append("Proxy: ").Append(status.Listening)
-            .Append(status.ProxyAddress is { } address ? $" at {address}" : string.Empty).Append('\n')
+            .Append(status.ProxyAddress is not null ? $" at {status.ProxyAddress}" : string.Empty).Append('\n')
             .Append("Recording: ").Append(status.IsRecording ? "on" : "paused").Append('\n')
             .Append("HTTPS inspection: ").Append(status.HttpsInspection ? "on" : "off").Append('\n')
             .Append(SlowNetwork(status.SlowNetwork))
@@ -75,12 +75,12 @@ internal static class AgentResults
             .Append("Status: ").Append(rules.Status).Append('\n');
         if (rules.HasUnsavedEdits)
         {
-            text.Append("The user has unsaved edits in the Rules tab; below is the saved script.\n");
+            text.Append("The user has unsaved edits in the Rules tab. Below is the saved script.\n");
         }
 
-        if (rules.LastProposal is { } proposal)
+        if (rules.LastProposal is not null)
         {
-            text.Append("Your last proposal: ").Append(proposal switch
+            text.Append("Your last proposal: ").Append(rules.LastProposal.Value switch
             {
                 RulesProposalState.Applied => "applied by the user",
                 RulesProposalState.Discarded => "discarded by the user",
@@ -111,16 +111,16 @@ internal static class AgentResults
         foreach (var capture in list.Captures)
         {
             text.Append(CultureInfo.InvariantCulture, $"\n{capture.Id}  {capture.Method} {capture.Url}  ");
-            text.Append(capture.StatusCode is { } code ? code.ToString(CultureInfo.InvariantCulture) : capture.State.ToString());
-            if (capture.DurationMilliseconds is { } duration)
+            text.Append(capture.StatusCode is not null ? capture.StatusCode.Value.ToString(CultureInfo.InvariantCulture) : capture.State.ToString());
+            if (capture.DurationMilliseconds is not null)
             {
-                text.Append(CultureInfo.InvariantCulture, $"  {duration:0} ms");
+                text.Append(CultureInfo.InvariantCulture, $"  {capture.DurationMilliseconds.Value:0} ms");
             }
         }
 
-        if (list.NextBefore is { } next)
+        if (list.NextBefore is not null)
         {
-            text.Append(CultureInfo.InvariantCulture, $"\n\nOlder requests match too; pass before={next} for the next page.");
+            text.Append(CultureInfo.InvariantCulture, $"\n\nOlder requests match too. Pass before={list.NextBefore.Value} for the next page.");
         }
 
         return text.ToString();
@@ -132,10 +132,10 @@ internal static class AgentResults
         var text = new StringBuilder(Untrusted).Append("\n\n")
             .Append(CultureInfo.InvariantCulture, $"Request {capture.Summary.Id}, shared with {Describe(capture.Summary.Detail)}.\n\n")
             .Append(details.Text);
-        if (capture.Throttle is { } throttle)
+        if (capture.Throttle is not null)
         {
-            text.Append("\nSlowed down by the simulated slow network: ").Append(throttle.Limits.Describe())
-                .Append(", the limits for ").Append(throttle.Host ?? "all hosts").Append(".\n");
+            text.Append("\nSlowed down by the simulated slow network: ").Append(capture.Throttle.Limits.Describe())
+                .Append(", the limits for ").Append(capture.Throttle.Host ?? "all hosts").Append(".\n");
         }
 
         AppendRule(text, "Request rule", capture.RequestRule);
@@ -181,19 +181,19 @@ internal static class AgentResults
             text.Append("; headers changed: ").Append(string.Join(", ", run.ChangedHeaders));
         }
 
-        if (run.ReplacedBodyLength is { } length)
+        if (run.ReplacedBodyLength is not null)
         {
-            text.Append(CultureInfo.InvariantCulture, $"; body replaced with {length} bytes");
+            text.Append(CultureInfo.InvariantCulture, $"; body replaced with {run.ReplacedBodyLength.Value} bytes");
         }
 
-        if (run.AnsweredWith is { } status)
+        if (run.AnsweredWith is not null)
         {
-            text.Append(CultureInfo.InvariantCulture, $"; answered with {status} without contacting the server");
+            text.Append(CultureInfo.InvariantCulture, $"; answered with {run.AnsweredWith.Value} without contacting the server");
         }
 
-        if (run.Error is { } error)
+        if (run.Error is not null)
         {
-            text.Append("; ").Append(error);
+            text.Append("; ").Append(run.Error);
         }
 
         text.Append('\n');

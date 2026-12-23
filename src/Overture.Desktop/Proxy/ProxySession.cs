@@ -127,10 +127,10 @@ internal sealed class ProxySession
             return;
         }
 
-        if (port != status.Port && _run is { } run)
+        if (port != status.Port && _run is not null)
         {
             _restartRequested = true;
-            run.Cancel();
+            _run.Cancel();
         }
     }
 

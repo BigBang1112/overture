@@ -252,9 +252,10 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     private void OnAdded(CapturedExchange capture)
     {
         var request = new RequestViewModel(capture);
-        if (_store.SharedDetail(capture.Id) is { } shared)
+        var shared = _store.SharedDetail(capture.Id);
+        if (shared is not null)
         {
-            request.SetShared(shared);
+            request.SetShared(shared.Value);
         }
 
         _all.Insert(PositionOf(_all, request), request);
@@ -355,7 +356,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     private void SelectIfResent(CapturedExchange capture)
     {
-        if (capture.ResendId is { } resendId && resendId == _awaitedResend)
+        if (capture.ResendId is not null && capture.ResendId.Value == _awaitedResend)
         {
             _awaitedResend = null;
             Show(capture.Id);
@@ -442,7 +443,8 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     /// <summary>Searches a request that just finished, while the filter searches bodies and doesn't match it otherwise.</summary>
     private void SearchFinished(RequestViewModel request)
     {
-        if (_bodySearch is { } search && request.Capture.State != CaptureState.InProgress && !IsVisible(request))
+        var search = _bodySearch;
+        if (search is not null && request.Capture.State != CaptureState.InProgress && !IsVisible(request))
         {
             SearchOneAsync(request, FilterText, search.Token).Forget(_logger);
         }

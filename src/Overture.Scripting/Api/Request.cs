@@ -70,7 +70,7 @@ public sealed class Request : Message
         if (body.Length > BodyLimit)
         {
             throw new ArgumentException(
-                $"Rules can answer with bodies of up to {RuleLimits.Describe(BodyLimit)}; raise the body limit in " +
+                $"Rules can answer with bodies of up to {RuleLimits.Describe(BodyLimit)}. Raise the body limit in " +
                 "the Rules workspace for larger ones.", nameof(body));
         }
 

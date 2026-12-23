@@ -48,12 +48,13 @@ internal sealed class GitHubUpdates : IAppUpdates
     public Task DownloadAsync(CancellationToken cancellationToken)
     {
         // Velopack downloads the changes from the installed version when the release has them, else the whole package.
-        return _found is { } found ? _manager.DownloadUpdatesAsync(found, progress: null, cancellationToken) : Task.CompletedTask;
+        return _found is not null ? _manager.DownloadUpdatesAsync(_found, progress: null, cancellationToken) : Task.CompletedTask;
     }
 
     public void InstallAfterExit(bool restart)
     {
-        if (_manager.UpdatePendingRestart is { } ready)
+        var ready = _manager.UpdatePendingRestart;
+        if (ready is not null)
         {
             // On a restart the installer may show its progress; installing on quit stays out of sight.
             _manager.WaitExitThenApplyUpdates(ready, silent: !restart, restart, []);

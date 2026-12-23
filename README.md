@@ -21,6 +21,21 @@ Overture is an HTTP debugging proxy for Windows, macOS, and Linux, built with .N
 - Redacted HAR export with preview
 - MCP capture sharing, optional agent controls, and rule proposals
 
+## Install
+
+Download Overture from the [latest release](https://github.com/BigBang1112/overture/releases/latest):
+
+| Platform | Download |
+| --- | --- |
+| Windows (x64) | `Overture-win-x64-Setup.exe`, or `Overture-win-x64-Portable.zip` to run it without installing |
+| macOS (Apple silicon) | `Overture-osx-arm64-Setup.pkg`, or `Overture-osx-arm64-Portable.zip` |
+| Linux (x64) | `Overture-linux-x64.AppImage`, which needs `chmod +x` before the first start |
+
+> [!NOTE]
+> The builds aren't code-signed yet. Windows can show "Windows protected your PC", where **More info → Run anyway** starts the installer. macOS blocks the first start until you choose **Open Anyway** in **System Settings → Privacy & Security**.
+
+Overture checks for updates automatically (default: on). You can turn that off in **Settings → Updates**.
+
 ## Usage
 
 Set your client's HTTP proxy to `127.0.0.1:8866`, then open **Capture**. To try it without a client, use **Test capture** in **Settings → Diagnostics**.

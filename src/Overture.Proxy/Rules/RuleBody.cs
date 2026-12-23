@@ -111,11 +111,13 @@ internal sealed class RuleBody : IDisposable
     /// <summary>Writes the body to forward, the replacement if there is one and otherwise the original.</summary>
     public async Task WriteToAsync(Stream output, BodyRecorder? recording, CancellationToken cancellationToken)
     {
-        if (_fileReplacement is { } replacement)
+        var replacement = _fileReplacement;
+        var bytes = _inlineReplacement ?? _inlineOriginal;
+        if (replacement is not null)
         {
             await CopyFromFileAsync(replacement.File.SafeFileHandle, replacement.Length, output, recording, cancellationToken);
         }
-        else if ((_inlineReplacement ?? _inlineOriginal) is { } bytes)
+        else if (bytes is not null)
         {
             if (bytes.Length > 0)
             {

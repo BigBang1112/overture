@@ -150,8 +150,14 @@ internal sealed class ProxyProcess : IAsyncDisposable
     private async Task ReadUntilClosedAsync(Action<ProxyEvent> receive)
     {
         var output = _process.StandardOutput.BaseStream;
-        while (await ProxyChannel.ReadEventAsync(output, CancellationToken.None) is { } message)
+        while (true)
         {
+            var message = await ProxyChannel.ReadEventAsync(output, CancellationToken.None);
+            if (message is null)
+            {
+                break;
+            }
+
             receive(message);
         }
     }
@@ -161,8 +167,14 @@ internal sealed class ProxyProcess : IAsyncDisposable
         // Runs off the UI thread; the proxy's stderr must keep draining or the child would block on writes.
         await Task.Yield();
         var error = _process.StandardError;
-        while (await error.ReadLineAsync() is { } line)
+        while (true)
         {
+            var line = await error.ReadLineAsync();
+            if (line is null)
+            {
+                break;
+            }
+
             // Only the proxy's own JSON lines are kept. Anything else, such as a runtime crash report, can
             // contain exception messages with captured URLs.
             if (IsJsonObject(line))

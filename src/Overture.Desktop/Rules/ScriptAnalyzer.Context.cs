@@ -56,7 +56,8 @@ internal static partial class ScriptAnalyzer
 
         string kind;
         IEnumerable<string> values;
-        if (HeaderNamesFor(literal, model, cancellationToken) is { } names)
+        var names = HeaderNamesFor(literal, model, cancellationToken);
+        if (names is not null)
         {
             kind = "Header";
             values = names;
@@ -83,7 +84,7 @@ internal static partial class ScriptAnalyzer
         LiteralExpressionSyntax literal, SemanticModel model, CancellationToken cancellationToken)
     {
         if (literal.Parent is not ArgumentSyntax { Parent: BaseArgumentListSyntax list } argument ||
-            (argument.NameColon is { } name ? name.Name.Identifier.ValueText != "name" : list.Arguments[0] != argument))
+            (argument.NameColon is not null ? argument.NameColon.Name.Identifier.ValueText != "name" : list.Arguments[0] != argument))
         {
             return null;
         }
@@ -198,7 +199,8 @@ internal static partial class ScriptAnalyzer
     /// <summary>The name of an expression's type when it belongs to the rules API.</summary>
     private static string? TypeName(ExpressionSyntax expression, SemanticModel model, CancellationToken cancellationToken)
     {
-        return model.GetTypeInfo(expression, cancellationToken).Type is { } type && IsRuleApi(type) ? type.Name : null;
+        var type = model.GetTypeInfo(expression, cancellationToken).Type;
+        return type is not null && IsRuleApi(type) ? type.Name : null;
     }
 
     private static bool IsRuleApi(ITypeSymbol type)

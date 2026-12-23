@@ -161,13 +161,14 @@ internal sealed class AgentService(
                 AgentErrorCode.InvalidRequest, $"Give at most {SetSlowNetworkRequest.MaxHosts} hosts.");
         }
 
-        if (throttling.Configure(request.On, request.AllHosts, request.Hosts) is { } problem)
+        var problem = throttling.Configure(request.On, request.AllHosts, request.Hosts);
+        if (problem is not null)
         {
             return new AgentError(AgentErrorCode.InvalidRequest, problem);
         }
 
         return new AgentDone(DescribeSlowNetwork(throttling.Snapshot()) +
-            " Changes apply from the next request; requests already under way keep their limits.");
+            " Changes apply from the next request. Requests already under way keep their limits.");
     }
 
     /// <summary>The slow network in a sentence or a few lines, for agents.</summary>
@@ -527,7 +528,7 @@ internal sealed class AgentService(
                 run.Outcome,
                 [.. run.Edits.Select(edit => edit.Name).Distinct(StringComparer.OrdinalIgnoreCase)],
                 run.ReplacedBodyLength,
-                run.Error is { } error ? SecretValues.Redact(error, place, report) : null)
+                run.Error is not null ? SecretValues.Redact(run.Error, place, report) : null)
             {
                 AnsweredWith = run.AnsweredWith
             };
@@ -559,10 +560,10 @@ internal sealed class AgentService(
 
     private static bool Matches(CapturedExchange capture, ListCapturesRequest request)
     {
-        return (request.NewerThan is not { } newer || capture.Id > newer) &&
-            (request.Before is not { } before || capture.Id < before) &&
+        return (request.NewerThan is null || capture.Id > request.NewerThan.Value) &&
+            (request.Before is null || capture.Id < request.Before.Value) &&
             (request.Method is not { Length: > 0 } method || string.Equals(capture.Method, method, StringComparison.OrdinalIgnoreCase)) &&
-            (request.StatusClass is not { } statusClass || capture.StatusCode / 100 == statusClass) &&
+            (request.StatusClass is null || capture.StatusCode / 100 == request.StatusClass.Value) &&
             (request.Host is not { Length: > 0 } host || string.Equals(HostOf(capture), host.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
@@ -580,7 +581,7 @@ internal sealed class AgentService(
         var shared = captures.SharedDetail(capture.Id);
         return current.AgentAccess switch
         {
-            AgentAccess.All => shared is { } detail && detail > current.AgentDetail ? detail : current.AgentDetail,
+            AgentAccess.All => shared is not null && shared.Value > current.AgentDetail ? shared.Value : current.AgentDetail,
             AgentAccess.Shared => shared,
             _ => null
         };

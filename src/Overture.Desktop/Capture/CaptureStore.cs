@@ -164,9 +164,9 @@ internal sealed class CaptureStore(ILogger? logger = null)
                 continue;
             }
 
-            if (detail is { } shared)
+            if (detail is not null)
             {
-                _shared[id] = shared;
+                _shared[id] = detail.Value;
             }
             else
             {

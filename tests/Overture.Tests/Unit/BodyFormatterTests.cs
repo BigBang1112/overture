@@ -60,7 +60,7 @@ public sealed class BodyFormatterTests
         var preview = BodyFormatter.Format(body, text[..40], headers);
 
         // Assert
-        await Assert.That(preview.Note).IsEqualTo("Still transferring; 40 B so far.");
+        await Assert.That(preview.Note).IsEqualTo("Still transferring, 40 B so far.");
         await Assert.That(preview.Json).IsNull();
         await Assert.That(preview.LooksLikeJson).IsTrue();
     }

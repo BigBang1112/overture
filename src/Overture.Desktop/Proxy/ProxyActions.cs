@@ -24,19 +24,22 @@ internal sealed class ProxyActions(
     public async Task TestCaptureAsync()
     {
         var proxy = model.Proxy;
-        if (proxy.ProxyAddress is not { } address || proxy.SamplePort is not { } samplePort)
+        var address = proxy.ProxyAddress;
+        var samplePort = proxy.SamplePort;
+        if (address is null || samplePort is null)
         {
             model.Notice = "The proxy is not listening yet.";
             return;
         }
 
         model.Notice = "Sending a test request…";
-        model.Notice = await TestCapture.SendAsync(new Uri(address), samplePort, proxy.IsRecording, logger, cancellationToken);
+        model.Notice = await TestCapture.SendAsync(new Uri(address), samplePort.Value, proxy.IsRecording, logger, cancellationToken);
     }
 
     private async Task CopyAddressAsync()
     {
-        if (model.Proxy.ProxyAddress is null || window.Clipboard is not { } clipboard)
+        var clipboard = window.Clipboard;
+        if (model.Proxy.ProxyAddress is null || clipboard is null)
         {
             return;
         }

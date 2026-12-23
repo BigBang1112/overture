@@ -35,8 +35,14 @@ internal sealed class HttpForwarder(
         UpstreamConnection? upstream = null;
         try
         {
-            while (await ReadRequestAsync(client, cancellationToken) is { } request)
+            while (true)
             {
+                var request = await ReadRequestAsync(client, cancellationToken);
+                if (request is null)
+                {
+                    break;
+                }
+
                 if (request.Method == "CONNECT" && tunnel is null)
                 {
                     if (upstream is not null)
@@ -414,9 +420,10 @@ internal sealed class HttpForwarder(
             {
                 var uploaded = isUploaded();
                 watch.Look(HasClientLeft(socket, uploaded), uploaded, capture?.Elapsed ?? TimeSpan.Zero);
-                if (watch.LeftAt is { } leftAt)
+                var leftAt = watch.LeftAt;
+                if (leftAt is not null)
                 {
-                    capture?.MarkClientLeft(leftAt);
+                    capture?.MarkClientLeft(leftAt.Value);
                 }
 
                 // A FIN can be a half-close; give any outstanding response time to drain.

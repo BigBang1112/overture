@@ -291,7 +291,8 @@ public sealed partial class MainWindow : Window
 
     private async Task OpenCertificateFolderAsync()
     {
-        if (Model.Inspection.CertificatePath is not { } path || Path.GetDirectoryName(path) is not { } folder)
+        var folder = Path.GetDirectoryName(Model.Inspection.CertificatePath);
+        if (folder is null)
         {
             return;
         }
