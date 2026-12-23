@@ -1,3 +1,4 @@
+using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
@@ -37,32 +38,38 @@ public sealed class ExpanderTests
             await Assert.That(reveal.Bounds.Height).IsEqualTo(0);
             await Assert.That(reveal.Child!.IsVisible).IsFalse();
 
+            var transition = reveal.Transitions!.OfType<DoubleTransition>().Single();
+
+            // Too slow to finish, so a busy machine can't skip the heights in between
+            transition.Duration = TimeSpan.FromMinutes(1);
             expander.IsExpanded = true;
-            await Assert.That(await SlidesAsync()).IsTrue();
-            await Assert.That(reveal.Bounds.Height).IsGreaterThan(200);
+            await WaitUntilAsync(() => reveal.Bounds.Height is > 1 and < 199);
             await Assert.That(reveal.Child.IsVisible).IsTrue();
 
+            transition.Duration = Reveal.Duration;
             expander.IsExpanded = false;
-            await Assert.That(reveal.Child.IsVisible).IsTrue();
-            await Assert.That(await SlidesAsync()).IsTrue();
-            await Assert.That(reveal.Bounds.Height).IsEqualTo(0);
-            await Assert.That(reveal.Child.IsVisible).IsFalse();
+            await WaitUntilAsync(() => reveal.Bounds.Height == 0 && !reveal.Child.IsVisible);
 
-            // Lets the animation run well past its end, and returns whether it passed through heights in between.
-            async Task<bool> SlidesAsync()
+            expander.IsExpanded = true;
+            await WaitUntilAsync(() => reveal.Bounds.Height > 200);
+            await Assert.That(reveal.Child.IsVisible).IsTrue();
+
+            transition.Duration = TimeSpan.FromMinutes(1);
+            expander.IsExpanded = false;
+            await WaitUntilAsync(() => reveal.Bounds.Height is > 1 and < 199);
+            await Assert.That(reveal.Child.IsVisible).IsTrue();
+
+            async Task WaitUntilAsync(Func<bool> condition)
             {
-                var slid = false;
-                var end = DateTime.UtcNow + Reveal.Duration * 3;
-                while (DateTime.UtcNow < end)
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                while (!condition())
                 {
                     AvaloniaHeadlessPlatform.ForceRenderTimerTick();
                     Dispatcher.UIThread.RunJobs();
                     window.UpdateLayout();
-                    slid |= reveal.Bounds.Height is > 1 and < 199;
-                    await Task.Delay(5, cancellationToken);
+                    await Task.Delay(5, timeout.Token);
                 }
-
-                return slid;
             }
         }
         finally
