@@ -1,8 +1,8 @@
 name: Publish
 
 # Builds what users get on each platform, checks that it runs, and packs it with Velopack. NativeAOT can't build for
-# another platform, so each one publishes on its own runner. A version tag, such as v0.1.0 or v0.2.0-beta.1, also
-# uploads every platform's packages to a draft GitHub Release, which a person publishes.
+# another platform, so each one publishes on its own runner. A push to main leaves out macOS. A version tag, such as v0.1.0
+# or v0.2.0-beta.1, also uploads every platform's packages to a draft GitHub Release, which a person publishes.
 on:
   push:
     branches: [main]
@@ -24,20 +24,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            rid: win-x64
-            exe: Overture.Desktop.exe
-            icon: src/Overture.Desktop/Assets/Overture.ico
-          - os: macos-latest
-            rid: osx-arm64
-            exe: Overture.Desktop
-            icon: Overture.icns
-          - os: ubuntu-latest
-            rid: linux-x64
-            exe: Overture.Desktop
-            icon: src/Overture.Desktop/Assets/Overture.png
+        # macOS only runs for release tags and manual runs, as in CI
+        os: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+          && '["windows-latest", "macos-latest", "ubuntu-latest"]' || '["windows-latest", "ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
+    env:
+      PACKAGE_RID: ${{ fromJSON('{"windows-latest":"win-x64","macos-latest":"osx-arm64","ubuntu-latest":"linux-x64"}')[matrix.os] }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
@@ -62,7 +54,7 @@ jobs:
             echo "version=0.0.1-ci.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           fi
       - run: >
-          dotnet publish src/Overture.Desktop --configuration Release --runtime ${{ matrix.rid }} --output publish
+          dotnet publish src/Overture.Desktop --configuration Release --runtime ${{ env.PACKAGE_RID }} --output publish
           -p:Version=${{ steps.version.outputs.version }}
       - name: Smoke-test the publish
         shell: bash
@@ -85,18 +77,24 @@ jobs:
         shell: bash
         run: >
           dotnet vpk download github --repoUrl "${{ github.server_url }}/${{ github.repository }}"
-          --token "${{ github.token }}" --channel ${{ matrix.rid }} --outputDir releases
+          --token "${{ github.token }}" --channel ${{ env.PACKAGE_RID }} --outputDir releases
           || echo "There is no earlier release to make delta packages from."
       - name: Pack with Velopack
         shell: bash
+        env:
+          ICON: >-
+            ${{ runner.os == 'Windows' && 'src/Overture.Desktop/Assets/Overture.ico'
+            || runner.os == 'macOS' && 'Overture.icns' || 'src/Overture.Desktop/Assets/Overture.png' }}
         run: >
           dotnet vpk pack --packId Overture --packTitle Overture --packAuthors Overture
-          --packVersion ${{ steps.version.outputs.version }} --packDir publish --mainExe ${{ matrix.exe }}
-          --icon ${{ matrix.icon }} --channel ${{ matrix.rid }} --runtime ${{ matrix.rid }} --outputDir releases
+          --packVersion ${{ steps.version.outputs.version }} --packDir publish
+          --mainExe ${{ runner.os == 'Windows' && 'Overture.Desktop.exe' || 'Overture.Desktop' }}
+          --icon ${{ env.ICON }}
+          --channel ${{ env.PACKAGE_RID }} --runtime ${{ env.PACKAGE_RID }} --outputDir releases
           ${{ runner.os == 'Linux' && '--categories "Development;Network;"' || '' }}
       - uses: actions/upload-artifact@v7
         with:
-          name: packages-${{ matrix.rid }}
+          name: packages-${{ env.PACKAGE_RID }}
           path: releases
           retention-days: 7
 
