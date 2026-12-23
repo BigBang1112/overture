@@ -6,5 +6,6 @@ namespace Overture.Contracts.Ipc.Events;
 public sealed record InspectionChanged(
     bool Enabled,
     IReadOnlyList<string> ExcludedHosts,
+    IReadOnlyList<string> InvalidCertificateHosts,
     CertificateAuthorityInfo? Authority,
     string? Error) : ProxyEvent;

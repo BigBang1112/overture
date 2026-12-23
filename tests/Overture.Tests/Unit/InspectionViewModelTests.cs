@@ -11,6 +11,21 @@ namespace Overture.Tests.Unit;
 public sealed class InspectionViewModelTests
 {
     [Test]
+    public async Task SaveInvalidCertificateHostsAsync_Wildcard_KeepsTheTextAndAsksForFullNames(CancellationToken cancellationToken)
+    {
+        // Arrange
+        var view = CreateView(new FakeCertificateTrust(), cancellationToken);
+        view.InvalidCertificateHostsText = "*.example.com";
+
+        // Act
+        await view.SaveInvalidCertificateHostsAsync();
+
+        // Assert
+        await Assert.That(view.Message).Contains("can't use wildcards");
+        await Assert.That(view.InvalidCertificateHostsText).IsEqualTo("*.example.com");
+    }
+
+    [Test]
     public async Task ApplyAsync_SameCertificateReportedAgain_KeepsTheTrustCheck(CancellationToken cancellationToken)
     {
         // Arrange
@@ -19,12 +34,12 @@ public sealed class InspectionViewModelTests
         var view = CreateView(new FakeCertificateTrust { CheckTrust = (_, _) => result.Task }, cancellationToken);
 #pragma warning restore VSTHRD003
         var authority = CreateAuthority("first");
-        var checking = view.ApplyAsync(new InspectionChanged(false, [], authority, null));
+        var checking = view.ApplyAsync(new InspectionChanged(false, [], [], authority, null));
         await Assert.That(view.TrustText).IsEqualTo("Checking trust…");
         await Assert.That(view.CanCheckTrust).IsFalse();
 
         // Act
-        await view.ApplyAsync(new InspectionChanged(true, ["example.test"], authority with { }, null));
+        await view.ApplyAsync(new InspectionChanged(true, ["example.test"], [], authority with { }, null));
         result.SetResult(true);
         await checking.WaitAsync(cancellationToken);
 
@@ -44,7 +59,7 @@ public sealed class InspectionViewModelTests
 #pragma warning restore VSTHRD003
 
         // Act
-        await view.ApplyAsync(new InspectionChanged(false, [], CreateAuthority("first"), null))
+        await view.ApplyAsync(new InspectionChanged(false, [], [], CreateAuthority("first"), null))
             .WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
 
         // Assert
@@ -63,7 +78,7 @@ public sealed class InspectionViewModelTests
         {
             CheckTrust = (_, _) => ++checks == 1 ? blocked.Task : Task.FromResult(true)
         }, cancellationToken);
-        await view.ApplyAsync(new InspectionChanged(false, [], CreateAuthority("first"), null))
+        await view.ApplyAsync(new InspectionChanged(false, [], [], CreateAuthority("first"), null))
             .WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
 
         // Act
@@ -84,10 +99,10 @@ public sealed class InspectionViewModelTests
         {
             CheckTrust = (authority, _) => authority == first ? obsolete.Task : Task.FromResult(false)
         }, cancellationToken);
-        var checking = view.ApplyAsync(new InspectionChanged(false, [], first, null));
+        var checking = view.ApplyAsync(new InspectionChanged(false, [], [], first, null));
 
         // Act
-        await view.ApplyAsync(new InspectionChanged(false, [], CreateAuthority("replacement"), null));
+        await view.ApplyAsync(new InspectionChanged(false, [], [], CreateAuthority("replacement"), null));
         await checking.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken);
         obsolete.SetResult(true);
 

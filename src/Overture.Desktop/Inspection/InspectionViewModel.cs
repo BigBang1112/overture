@@ -64,12 +64,14 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         _connection = connection;
         _logger = logger;
         ExcludedHostsText = string.Join('\n', store.Current.ExcludedHosts);
+        InvalidCertificateHostsText = string.Join('\n', store.Current.InvalidCertificateHosts);
         SetUpCommand = new UiCommand(() => SetUpAsync().Forget(_logger));
         DismissSetupCommand = new UiCommand(DismissSetup);
         ToggleCommand = new UiCommand(() => SetEnabledAsync(!IsEnabled).Forget(_logger));
         TrustCommand = new UiCommand(() => TrustAsync().Forget(_logger));
         CheckTrustCommand = new UiCommand(() => CheckTrustAsync().Forget(_logger));
         SaveExclusionsCommand = new UiCommand(() => SaveExclusionsAsync().Forget(_logger));
+        SaveInvalidCertificateHostsCommand = new UiCommand(() => SaveInvalidCertificateHostsAsync().Forget(_logger));
         RemoveCommand = new UiCommand(() => RemoveAsync().Forget(_logger));
         OpenCertificateFolderCommand = openCertificateFolder is null ? null : new UiCommand(openCertificateFolder);
         connection.Disconnected += (_, _) => OnDisconnected();
@@ -92,6 +94,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     public ICommand TrustCommand { get; }
     public ICommand CheckTrustCommand { get; }
     public ICommand SaveExclusionsCommand { get; }
+    public ICommand SaveInvalidCertificateHostsCommand { get; }
     public ICommand RemoveCommand { get; }
     public ICommand? OpenCertificateFolderCommand { get; }
 
@@ -102,6 +105,12 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     }
 
     public string ExcludedHostsText
+    {
+        get;
+        set => SetField(ref field, value ?? string.Empty);
+    }
+
+    public string InvalidCertificateHostsText
     {
         get;
         set => SetField(ref field, value ?? string.Empty);
@@ -192,8 +201,14 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         }
 
         Changed();
-        _store.Update(settings => settings with { InspectionEnabled = changed.Enabled, ExcludedHosts = changed.ExcludedHosts });
+        _store.Update(settings => settings with
+        {
+            InspectionEnabled = changed.Enabled,
+            ExcludedHosts = changed.ExcludedHosts,
+            InvalidCertificateHosts = changed.InvalidCertificateHosts
+        });
         ExcludedHostsText = string.Join('\n', changed.ExcludedHosts);
+        InvalidCertificateHostsText = string.Join('\n', changed.InvalidCertificateHosts);
 
         if (_setUpRequested)
         {
@@ -234,7 +249,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
     public async Task SetEnabledAsync(bool enabled)
     {
-        if (!await SendAsync(new ConfigureInspection(enabled, ParseHosts(ExcludedHostsText))))
+        if (!await ConfigureAsync(enabled))
         {
             return;
         }
@@ -246,9 +261,17 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
     public async Task SaveExclusionsAsync()
     {
-        if (await SendAsync(new ConfigureInspection(_isEnabled, ParseHosts(ExcludedHostsText))))
+        if (await ConfigureAsync(_isEnabled))
         {
             Message = "Exclusions saved.";
+        }
+    }
+
+    public async Task SaveInvalidCertificateHostsAsync()
+    {
+        if (await ConfigureAsync(_isEnabled))
+        {
+            Message = "Allowed invalid certificates saved.";
         }
     }
 
@@ -331,6 +354,19 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         return text.Split(['\n', '\r', ',', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
     }
 
+    /// <summary>Sends the inspection state with both host lists as they are in the settings.</summary>
+    private async Task<bool> ConfigureAsync(bool enabled)
+    {
+        var invalidCertificateHosts = ParseHosts(InvalidCertificateHostsText);
+        if (invalidCertificateHosts.Any(host => host.Contains('*')))
+        {
+            Message = "Allowed invalid certificates can't use wildcards. Enter each full host name.";
+            return false;
+        }
+
+        return await SendAsync(new ConfigureInspection(enabled, ParseHosts(ExcludedHostsText), invalidCertificateHosts));
+    }
+
     private void OnDisconnected()
     {
         _initialized = false;
@@ -360,9 +396,10 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
         _offeredSetup = true;
         var checkingTrust = RefreshTrustAsync();
-        if (enable || settings.ExcludedHosts.Count > 0)
+        if (enable || settings.ExcludedHosts.Count > 0 || settings.InvalidCertificateHosts.Count > 0)
         {
-            await SendAsync(new ConfigureInspection(enable, settings.ExcludedHosts));
+            await SendAsync(new ConfigureInspection(
+                enable, settings.ExcludedHosts, settings.InvalidCertificateHosts));
         }
 
         await checkingTrust;
@@ -416,7 +453,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
             return;
         }
 
-        if (await SendAsync(new ConfigureInspection(true, ParseHosts(ExcludedHostsText))))
+        if (await ConfigureAsync(true))
         {
             Message = RestartClientsHint;
         }

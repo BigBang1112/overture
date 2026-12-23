@@ -16,7 +16,7 @@ Overture is a Fiddler alternative for Windows, macOS, and Linux. It uses .NET 11
 
 The desktop starts the proxy, which starts the worker when rules are enabled. Child processes use framed stdin/stdout messages and send diagnostics to stderr. Keep captured traffic and credentials out of logs. Stream bodies to per-run files and load them on demand. Keep finished captures across runs only if the user opts in, in the same folders, and delete them when the user clears the list or opts out. If the event queue fills, report dropped events and keep forwarding traffic.
 
-Keep HTTPS inspection opt-in, validate upstream certificates normally, and tunnel excluded hosts. Let the platform TLS provider negotiate each side independently. Report the protocol and cipher suite. Report the negotiated key exchange group only if it can be verified.
+Keep HTTPS inspection opt-in, validate upstream certificates normally, and tunnel excluded hosts. The user can list exact host names, without wildcards, whose invalid certificates are accepted. Show the certificate's problem on each of their requests. Let the platform TLS provider negotiate each side independently. Report the protocol and cipher suite. Report the negotiated key exchange group only if it can be verified.
 
 Validate rule edits before applying them. On failure or timeout, forward the original message and show the outcome in the capture's rule trace.
 

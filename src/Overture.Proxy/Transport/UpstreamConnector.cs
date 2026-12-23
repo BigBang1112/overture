@@ -46,7 +46,8 @@ internal static class UpstreamConnector
 
     /// <exception cref="TimeoutException">Connecting or the TLS handshake took too long.</exception>
     public static async Task<UpstreamConnection> OpenAsync(
-        Uri address, InspectedTunnel? tunnel, ExchangeCapture? capture, CancellationToken cancellationToken)
+        Uri address, InspectedTunnel? tunnel, bool allowInvalidCertificate, ExchangeCapture? capture,
+        CancellationToken cancellationToken)
     {
         var initial = tunnel?.TakeSocket();
         var (socket, elapsed) = initial is null
@@ -76,7 +77,7 @@ internal static class UpstreamConnector
                 var started = Stopwatch.GetTimestamp();
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(ConnectTimeout);
-                string? rejected = null;
+                string? certificateProblem = null;
                 try
                 {
                     await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
@@ -84,12 +85,13 @@ internal static class UpstreamConnector
                         TargetHost = tunnel.Host,
                         ApplicationProtocols = [SslApplicationProtocol.Http11],
                         RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
-                            UpstreamTrust.Validate(tunnel.Host, certificate, chain, errors, out rejected)
+                            UpstreamTrust.Validate(
+                                tunnel.Host, allowInvalidCertificate, certificate, chain, errors, out certificateProblem)
                     }, timeout.Token);
                 }
-                catch (AuthenticationException) when (rejected is not null)
+                catch (AuthenticationException) when (certificateProblem is not null)
                 {
-                    throw new HttpWireException(rejected);
+                    throw new HttpWireException(certificateProblem);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -97,7 +99,8 @@ internal static class UpstreamConnector
                         $"The TLS handshake with the server timed out after {ConnectTimeout.TotalSeconds:0} s.");
                 }
 
-                tlsInfo = new CapturedTls(tls.SslProtocol.ToString(), tls.NegotiatedCipherSuite.ToString());
+                tlsInfo = new CapturedTls(
+                    tls.SslProtocol.ToString(), tls.NegotiatedCipherSuite.ToString(), certificateProblem);
                 if (capture is not null)
                 {
                     capture.TlsTime = Stopwatch.GetElapsedTime(started);

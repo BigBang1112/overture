@@ -173,7 +173,8 @@ async Task ReadCommandsAsync(CancellationToken cancellationToken)
                 ProxyLog.RecordingChanged(logger, setRecording.IsRecording ? "resumed" : "paused");
                 break;
             case ConfigureInspection configure:
-                outbox.Enqueue(inspection.Configure(configure.Enabled, configure.ExcludedHosts));
+                outbox.Enqueue(inspection.Configure(
+                    configure.Enabled, configure.ExcludedHosts, configure.InvalidCertificateHosts));
                 break;
             case PrepareCertificateAuthority:
                 outbox.Enqueue(inspection.Prepare());

@@ -136,6 +136,32 @@ public sealed class HttpsInspectionTests
     }
 
     [Test]
+    public async Task InvalidServerCertificatesAreAcceptedOnlyWhileTheirHostIsAllowed(CancellationToken cancellationToken)
+    {
+        using var timeout = Timeout(cancellationToken);
+        await using var origin = await LoopbackOrigin.StartAsync(timeout.Token, TestCertificate.CreateUntrusted());
+        await using var proxy = await ProxyHarness.StartAsync(timeout.Token);
+        using var overtureRoot = await proxy.EnableInspectionAsync(timeout.Token);
+        using var client = proxy.CreateClient(overtureRoot);
+
+        await proxy.SendAsync(new ConfigureInspection(true, [], ["127.0.0.1", "*.example.com"]), timeout.Token);
+        var allowed = await proxy.NextAsync<InspectionChanged>(_ => true, timeout.Token);
+        await Assert.That(allowed.InvalidCertificateHosts).IsEquivalentTo(new[] { "127.0.0.1" });
+        await Assert.That(await client.GetStringAsync(origin.Https("/json"), timeout.Token)).Contains("hello");
+        var capture = await proxy.WaitForCaptureAsync(
+            item => item.Kind == CaptureKind.Http && item.State == CaptureState.Completed, timeout.Token);
+        await Assert.That(capture.UpstreamTls!.CertificateProblem).StartsWith("The server's certificate is not trusted");
+
+        // The client's tunnel is still open, but its server connection isn't used again.
+        await proxy.SendAsync(new ConfigureInspection(true, [], []), timeout.Token);
+        await proxy.NextAsync<InspectionChanged>(_ => true, timeout.Token);
+        using var response = await client.GetAsync(origin.Https("/json"), timeout.Token);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadGateway);
+        await Assert.That(await response.Content.ReadAsStringAsync(timeout.Token))
+            .Contains("add 127.0.0.1 to Allowed invalid certificates");
+    }
+
+    [Test]
     public async Task ClientsThatDoNotTrustOvertureSeeAnExplainedFailure(CancellationToken cancellationToken)
     {
         using var timeout = Timeout(cancellationToken);
@@ -325,7 +351,7 @@ public sealed class HttpsInspectionTests
         await using var proxy = ProxyHarness.Launch(port: 0, blocked);
         await proxy.NextAsync<ProxyListening>(_ => true, timeout.Token);
 
-        await proxy.SendAsync(new ConfigureInspection(true, []), timeout.Token);
+        await proxy.SendAsync(new ConfigureInspection(true, [], []), timeout.Token);
         var changed = await proxy.NextAsync<InspectionChanged>(change => change.Error is not null, timeout.Token);
         await Assert.That(changed.Enabled).IsFalse();
         await Assert.That(changed.Authority).IsNull();

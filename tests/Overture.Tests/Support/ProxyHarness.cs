@@ -105,7 +105,7 @@ internal sealed class ProxyHarness : IAsyncDisposable
     public async Task<X509Certificate2> EnableInspectionAsync(
         CancellationToken cancellationToken, params IReadOnlyList<string> excludedHosts)
     {
-        await SendAsync(new ConfigureInspection(true, excludedHosts), cancellationToken);
+        await SendAsync(new ConfigureInspection(true, excludedHosts, []), cancellationToken);
         var changed = await NextAsync<InspectionChanged>(change => change.Enabled || change.Error is not null, cancellationToken);
         var authority = changed.Authority ?? throw new InvalidOperationException(changed.Error);
         return X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(authority.CertificatePath, cancellationToken));

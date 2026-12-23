@@ -13,10 +13,13 @@ internal static class UpstreamTrust
 
     private static readonly Lazy<X509Certificate2Collection> ExtraRoots = new(LoadExtraRoots);
 
+    /// <param name="allowInvalid">Whether the user accepts an invalid certificate from this host.</param>
+    /// <param name="problem">What is wrong with the certificate, also when it is accepted anyway.</param>
     public static bool Validate(
-        string host, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors, out string? failure)
+        string host, bool allowInvalid, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors,
+        out string? problem)
     {
-        failure = null;
+        problem = null;
         if (errors == SslPolicyErrors.None)
         {
             return true;
@@ -24,25 +27,32 @@ internal static class UpstreamTrust
 
         if (certificate is null || errors.HasFlag(SslPolicyErrors.RemoteCertificateNotAvailable))
         {
-            failure = "The server did not send a certificate.";
+            problem = "The server did not send a certificate.";
             return false;
         }
 
         if (errors.HasFlag(SslPolicyErrors.RemoteCertificateNameMismatch))
         {
-            failure = $"The server's certificate is not valid for {host}.";
-            return false;
+            problem = $"The server's certificate is not valid for {host}.";
+        }
+        else if (TrustedByExtraRoots(certificate, chain))
+        {
+            return true;
+        }
+        else
+        {
+            var statuses = chain?.ChainStatus.Select(status => status.Status.ToString()).Distinct().ToArray() ?? [];
+            problem = statuses.Length == 0
+                ? "The server's certificate is not trusted."
+                : $"The server's certificate is not trusted ({string.Join(", ", statuses)}).";
         }
 
-        if (TrustedByExtraRoots(certificate, chain))
+        if (allowInvalid)
         {
             return true;
         }
 
-        var problems = chain?.ChainStatus.Select(status => status.Status.ToString()).Distinct().ToArray() ?? [];
-        failure = problems.Length == 0
-            ? "The server's certificate is not trusted."
-            : $"The server's certificate is not trusted ({string.Join(", ", problems)}).";
+        problem += $" To accept it anyway, add {host} to Allowed invalid certificates in Settings.";
         return false;
     }
 

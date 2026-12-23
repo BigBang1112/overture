@@ -152,7 +152,9 @@ internal sealed class HttpForwarder(
                 capture?.Publish(CaptureState.InProgress);
                 try
                 {
-                    if (upstream is not null && !upstream.CanReuseFor(address))
+                    var allowInvalidCertificate = tunnel is not null && inspection.Current.AllowsInvalidCertificate(tunnel.Host);
+                    if (upstream is not null && (!upstream.CanReuseFor(address) ||
+                        (upstream.Tls?.CertificateProblem is not null && !allowInvalidCertificate)))
                     {
                         await upstream.DisposeAsync();
                         upstream = null;
@@ -162,7 +164,8 @@ internal sealed class HttpForwarder(
                     {
                         // The connection stays open across exchanges and is disposed in the enclosing finally.
 #pragma warning disable CA2000
-                        upstream = await UpstreamConnector.OpenAsync(address, tunnel, capture, cancellationToken);
+                        upstream = await UpstreamConnector.OpenAsync(
+                            address, tunnel, allowInvalidCertificate, capture, cancellationToken);
 #pragma warning restore CA2000
                     }
                     else if (capture is not null)

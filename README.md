@@ -40,7 +40,7 @@ Overture checks for updates automatically (default: on). You can turn that off i
 
 Set your client's HTTP proxy to `127.0.0.1:8866`, then open **Capture**. To try it without a client, use **Test capture** in **Settings → Diagnostics**.
 
-HTTPS is tunneled by default. To inspect it, follow the certificate trust instructions in **Settings → HTTPS inspection**. For MCP client setup, open **Settings → Agents**.
+HTTPS is tunneled by default. To inspect it, follow the certificate trust instructions in **Settings → HTTPS inspection**. If a server's own certificate is expired or wrong, add its host under **Allowed invalid certificates** there. For MCP client setup, open **Settings → Agents**.
 
 Run only `.csx` scripts you trust.
 

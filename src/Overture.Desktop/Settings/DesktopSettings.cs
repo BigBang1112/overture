@@ -14,6 +14,9 @@ internal sealed record DesktopSettings
 
     public IReadOnlyList<string> ExcludedHosts { get; init; } = [];
 
+    /// <summary>Exact host names whose invalid certificates HTTPS inspection accepts.</summary>
+    public IReadOnlyList<string> InvalidCertificateHosts { get; init; } = [];
+
     /// <summary>Whether the user chose not to set up HTTPS inspection when first asked.</summary>
     public bool InspectionSetupDismissed { get; init; }
 

@@ -135,6 +135,11 @@ public sealed class InspectionSetupTests
             await WaitUntilAsync(() => inspection.CanAct && inspection.Message?.StartsWith("Exclusions saved", StringComparison.Ordinal) == true, cancellationToken);
             await Assert.That(inspection.ExcludedHostsText).IsEqualTo("*.internal.test\nlocalhost");
 
+            inspection.InvalidCertificateHostsText = "Old.Example.test";
+            DesktopTests.Click(window, "SaveInvalidCertificateHostsButton");
+            await WaitUntilAsync(() => inspection.CanAct && inspection.InvalidCertificateHostsText == "old.example.test", cancellationToken);
+            await Assert.That(inspection.ExcludedHostsText).IsEqualTo("*.internal.test\nlocalhost");
+
             // Removing stops trusting the authority first, then deletes it and turns inspection off.
             DesktopTests.Click(window, "RemoveCertificateButton");
             await WaitUntilAsync(() => inspection.NeedsSetup && inspection.CanAct, cancellationToken);

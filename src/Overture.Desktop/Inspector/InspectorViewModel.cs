@@ -423,6 +423,12 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
             fields.Add(new InspectorField("TLS with server", DescribeTls(capture.UpstreamTls)));
         }
 
+        if (capture.UpstreamTls?.CertificateProblem is not null)
+        {
+            fields.Add(new InspectorField(
+                "Server certificate", "Invalid, but allowed in Settings. " + capture.UpstreamTls.CertificateProblem));
+        }
+
         // No key exchange field: the platform doesn't report the negotiated group, and a field that always says so
         // tells nothing about this capture.
         return fields;

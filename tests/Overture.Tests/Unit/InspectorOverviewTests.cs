@@ -33,6 +33,24 @@ public sealed class InspectorOverviewTests
     }
 
     [Test]
+    public async Task Fields_AllowedInvalidCertificate_SaysWhatIsWrongWithIt()
+    {
+        // Arrange
+        var capture = Capture(CaptureKind.Http) with
+        {
+            UpstreamTls = Tls with { CertificateProblem = "The server's certificate is not valid for api.example.com." }
+        };
+
+        // Act
+        var inspector = InspectorViewModel.Create(capture);
+        await inspector.StartLoading(CancellationToken.None);
+
+        // Assert
+        await Assert.That(inspector.Fields.Single(field => field.Label == "Server certificate").Value)
+            .IsEqualTo("Invalid, but allowed in Settings. The server's certificate is not valid for api.example.com.");
+    }
+
+    [Test]
     public async Task Fields_ClientLeftBeforeTheResponse_SaysSoAndStopsWaiting()
     {
         // Arrange

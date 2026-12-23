@@ -14,7 +14,7 @@ internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger, string 
     /// <summary>Deleted authorities, which tunnels opened before the delete may still use until the proxy stops.</summary>
     private readonly List<CertificateAuthority> _deleted = [];
 
-    private volatile InspectionSnapshot _snapshot = new(false, null, []);
+    private volatile InspectionSnapshot _snapshot = new(false, null, [], []);
 
     public InspectionSnapshot Current => _snapshot;
 
@@ -25,6 +25,12 @@ internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger, string 
             .Where(host => host.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+    }
+
+    /// <summary>Normalizes exact host names and drops wildcards, which would accept invalid certificates too widely.</summary>
+    public static IReadOnlyList<string> NormalizeExactHosts(IEnumerable<string> hosts)
+    {
+        return NormalizeHosts(hosts.Where(host => !host.Contains('*')));
     }
 
     public static bool IsExcluded(IReadOnlyList<string> patterns, string host)
@@ -51,25 +57,32 @@ internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger, string 
         }
     }
 
-    public InspectionChanged Configure(bool enabled, IReadOnlyList<string> excludedHosts)
+    public InspectionChanged Configure(
+        bool enabled, IReadOnlyList<string> excludedHosts, IReadOnlyList<string> invalidCertificateHosts)
     {
         lock (_gate)
         {
             var hosts = NormalizeHosts(excludedHosts);
+            _snapshot = _snapshot with
+            {
+                ExcludedHosts = hosts,
+                InvalidCertificateHosts = NormalizeExactHosts(invalidCertificateHosts)
+            };
+
             if (!enabled)
             {
-                _snapshot = _snapshot with { Enabled = false, ExcludedHosts = hosts };
+                _snapshot = _snapshot with { Enabled = false };
                 ProxyLog.InspectionChanged(logger, "disabled", hosts.Count);
                 return Describe(null);
             }
 
             if (!TryEnsureAuthority(out var authority, out var error))
             {
-                _snapshot = _snapshot with { Enabled = false, ExcludedHosts = hosts };
+                _snapshot = _snapshot with { Enabled = false };
                 return Describe(error);
             }
 
-            _snapshot = new InspectionSnapshot(true, authority, hosts);
+            _snapshot = _snapshot with { Enabled = true, Authority = authority };
             ProxyLog.InspectionChanged(logger, "enabled", hosts.Count);
             return Describe(null);
         }
@@ -167,6 +180,7 @@ internal sealed class InspectionPolicy(ILogger<InspectionPolicy> logger, string 
     private InspectionChanged Describe(string? error)
     {
         var snapshot = _snapshot;
-        return new InspectionChanged(snapshot.Enabled, snapshot.ExcludedHosts, snapshot.Authority?.Info, error);
+        return new InspectionChanged(
+            snapshot.Enabled, snapshot.ExcludedHosts, snapshot.InvalidCertificateHosts, snapshot.Authority?.Info, error);
     }
 }
