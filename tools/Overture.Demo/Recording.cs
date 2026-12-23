@@ -17,7 +17,6 @@ internal sealed class Recording(Window window, string folder)
     /// <summary>The time each frame of a pointer move is shown: 25 frames a second.</summary>
     private const int MoveStep = 40;
 
-    // Brushes and geometry belong to the UI thread, which is new for each theme's session.
     private readonly Geometry _pointerShape = Geometry.Parse("M0,0 L0,17 L4,13.2 L7,19.5 L9.6,18.4 L6.8,12.2 L12,12 Z");
     private readonly IPen _pointerOutline = new Pen(Brushes.Black, 1.2, lineJoin: PenLineJoin.Round);
     private readonly IBrush _pressFill = new SolidColorBrush(Color.FromArgb(70, 0, 103, 192));
@@ -72,7 +71,7 @@ internal sealed class Recording(Window window, string folder)
             var t = (double)step / steps;
             var eased = t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
             _pointer = start + (target - start) * eased;
-            window.MouseMove(_pointer);
+            window.MouseMove(_pointer, _pressed ? RawInputModifiers.LeftMouseButton : RawInputModifiers.None);
             Shot(MoveStep);
         }
     }
@@ -84,6 +83,12 @@ internal sealed class Recording(Window window, string folder)
         var size = target.Bounds.Size;
         var point = target.TranslatePoint(new Point(size.Width * (0.5 - shiftLeft), size.Height / 2), window) ??
             throw new InvalidOperationException($"{target.Name ?? target.GetType().Name} is not in the window.");
+        await ClickAsync(point, hold);
+    }
+
+    /// <summary>Moves to <paramref name="point"/> of the window and clicks.</summary>
+    public async Task ClickAsync(Point point, int hold)
+    {
         MoveTo(point, 520);
         Shot(140);
         _pressed = true;
@@ -95,6 +100,28 @@ internal sealed class Recording(Window window, string folder)
         // Inspector bodies load in the background.
         await Task.Delay(300);
         Shot(hold);
+    }
+
+    /// <summary>Moves to the middle of <paramref name="target"/> and drags it by <paramref name="offset"/>.</summary>
+    public void Drag(Control target, Vector offset, int hold)
+    {
+        Settle();
+        var point = target.TranslatePoint(new Rect(target.Bounds.Size).Center, window) ??
+            throw new InvalidOperationException($"{target.Name ?? target.GetType().Name} is not in the window.");
+        MoveTo(point, 520);
+        Shot(140);
+        _pressed = true;
+        window.MouseDown(point, MouseButton.Left);
+        MoveTo(point + offset, 600);
+        window.MouseUp(_pointer, MouseButton.Left);
+        _pressed = false;
+        Shot(hold);
+    }
+
+    public void PressEnter()
+    {
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
     }
 
     /// <summary>Types <paramref name="text"/> into the focused control, a character at a time.</summary>

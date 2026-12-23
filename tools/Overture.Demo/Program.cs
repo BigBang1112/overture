@@ -35,38 +35,22 @@ internal static class Program
         Environment.SetEnvironmentVariable(LogDirectory.OverrideVariable, Path.Combine(work.FullName, "logs"));
 
         await using var backend = await GameBackend.StartAsync();
-        foreach (var (theme, name) in new[] { (ThemeVariant.Light, "demo-light.gif"), (ThemeVariant.Dark, "demo-dark.gif") })
+        // One session for both themes, because the script editor's key bindings belong to the first UI thread
+        var session = HeadlessUnitTestSession.StartNew(typeof(Program));
+        try
         {
-            var frames = Directory.CreateDirectory(Path.Combine(work.FullName, $"frames-{theme}"));
-            var data = new DataFolder(Path.Combine(work.FullName, $"data-{theme}"));
-            Walkthrough.PrepareData(data);
-
-            var session = HeadlessUnitTestSession.StartNew(typeof(Program));
-            IReadOnlyList<Frame> recorded;
-            try
-            {
-                recorded = await session.Dispatch(
-                    async () =>
-                    {
-                        var walkthrough = await Walkthrough.RecordAsync(data, theme, frames.FullName);
-                        if (theme == ThemeVariant.Dark)
-                        {
-                            SocialPreview.Render(
-                                Path.Combine(frames.FullName, Walkthrough.StillName), Path.Combine(output, SocialPreview.FileName));
-                        }
-
-                        return walkthrough;
-                    },
-                    CancellationToken.None);
-            }
-            finally
-            {
-                await Task.Run(session.Dispose);
-            }
-
-            var gif = Path.Combine(output, name);
-            await Gif.EncodeAsync(recorded, gif);
-            Console.WriteLine($"{gif}: {recorded.Count} frames, {recorded.Sum(frame => frame.Milliseconds) / 1000.0:0.0} s");
+            await session.Dispatch(
+                async () =>
+                {
+                    await RecordAsync(ThemeVariant.Light, "demo-light.gif");
+                    await RecordAsync(ThemeVariant.Dark, "demo-dark.gif");
+                    return true;
+                },
+                CancellationToken.None);
+        }
+        finally
+        {
+            await Task.Run(session.Dispose);
         }
 
         try
@@ -79,5 +63,22 @@ internal static class Program
         }
 
         return 0;
+
+        async Task RecordAsync(ThemeVariant theme, string name)
+        {
+            var frames = Directory.CreateDirectory(Path.Combine(work.FullName, $"frames-{theme}"));
+            var data = new DataFolder(Path.Combine(work.FullName, $"data-{theme}"));
+            Walkthrough.PrepareData(data);
+            var recorded = await Walkthrough.RecordAsync(data, theme, frames.FullName);
+            if (theme == ThemeVariant.Dark)
+            {
+                SocialPreview.Render(
+                    Path.Combine(frames.FullName, Walkthrough.StillName), Path.Combine(output, SocialPreview.FileName));
+            }
+
+            var gif = Path.Combine(output, name);
+            await Gif.EncodeAsync(recorded, gif);
+            Console.WriteLine($"{gif}: {recorded.Count} frames, {recorded.Sum(frame => frame.Milliseconds) / 1000.0:0.0} s");
+        }
     }
 }

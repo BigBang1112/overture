@@ -4,7 +4,7 @@ Overture is an HTTP debugging proxy for Windows, macOS, and Linux, built with .N
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.gif">
-  <img src="docs/demo-light.gif" alt="Overture capturing a game backend's API traffic, inspecting headers, JSON and image bodies, showing a response answered by a C# rule, filtering requests, and opening the rules script.">
+  <img src="docs/demo-light.gif" alt="Overture capturing a game backend's API traffic, inspecting headers, JSON and image bodies, showing a response answered by a C# rule, filtering requests, and writing a rule with suggestions.">
 </picture>
 
 ## Features
@@ -15,7 +15,7 @@ Overture is an HTTP debugging proxy for Windows, macOS, and Linux, built with .N
 - Headers, query parameters, and timings
 - Text, JSON, XML, image, and hex body views
 - Edit and resend requests
-- C# `.csx` rules for traffic edits and mock responses
+- C# `.csx` rules for traffic edits and mock responses, with code completion and parameter hints
 - Global and per-host latency and bandwidth limits
 - Copy raw traffic, cURL commands, or redacted summaries
 - Redacted HAR export with preview
