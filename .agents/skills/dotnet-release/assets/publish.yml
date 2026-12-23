@@ -1,0 +1,69 @@
+name: Publish
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  pack:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Pack
+        run: >
+          dotnet pack src/My.Library --configuration Release --output artifacts
+          -p:Version="${GITHUB_REF_NAME#v}" -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg
+      - name: Smoke-test the package
+        run: |
+          mkdir "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke"
+          dotnet new console --name Smoke --output .
+          dotnet new nugetconfig
+          dotnet nuget add source "$GITHUB_WORKSPACE/artifacts" --name local --configfile nuget.config
+          dotnet add package My.Library --version "${GITHUB_REF_NAME#v}"
+          # Replace with a call that uses the library
+          echo 'Console.WriteLine(typeof(My.Library.ExampleClient).Assembly.FullName);' > Program.cs
+          dotnet run
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: artifacts
+          if-no-files-found: error
+
+  # Separate from pack, so that the build never sees the publishing permissions
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # sign in to NuGet.org and sign the attestation
+      attestations: write
+    steps:
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: artifacts
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: artifacts/*.nupkg
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push packages and symbols
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: >
+          dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY"
+          --source https://api.nuget.org/v3/index.json

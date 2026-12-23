@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="TUnit" Version="1.91.1" />
+    <PackageVersion Include="TUnit.Mocks" Version="1.91.1" />
+    <PackageVersion Include="TUnit.Mocks.Http" Version="1.91.1" />
+    <GlobalPackageReference Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4"
+                            IncludeAssets="analyzers" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
