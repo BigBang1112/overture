@@ -63,7 +63,7 @@ internal sealed partial class Redactor(SecretNames names)
         var request = RedactBody(requestBody, RequestBodyPlace, report, bodyLength);
         var responseHeaders = RedactHeaders(capture.ResponseHeaders, ResponseHeadersPlace, report);
         var response = RedactBody(responseBody, ResponseBodyPlace, report, bodyLength);
-        var failure = capture.Failure is { } text ? SecretValues.Redact(text, FailurePlace, report) : null;
+        var failure = capture.Failure is not null ? SecretValues.Redact(capture.Failure, FailurePlace, report) : null;
         return new RedactedCapture(url, requestHeaders, responseHeaders, request, response, failure, report);
     }
 
@@ -118,14 +118,14 @@ internal sealed partial class Redactor(SecretNames names)
     /// <summary>Redacts body text by its media type, then cuts it to <paramref name="length"/> characters.</summary>
     public RedactedBody RedactBody(DecodedBody body, string place, RedactionReport report, int length = SharedBodyLength)
     {
-        if (body.Text is not { } text)
+        if (body.Text is null)
         {
             return new RedactedBody(null, IsTruncated: false, body.Note);
         }
 
-        var source = text.Length <= Math.Max(length, WholeBodyLength) ? text : Cut(text, length + CutMargin);
+        var source = body.Text.Length <= Math.Max(length, WholeBodyLength) ? body.Text : Cut(body.Text, length + CutMargin);
         var redacted = RedactText(source, body.MediaType, place, report);
-        return redacted.Length <= length && source.Length == text.Length
+        return redacted.Length <= length && source.Length == body.Text.Length
             ? new RedactedBody(redacted, IsTruncated: false, body.Note)
             : new RedactedBody(Cut(redacted, length), IsTruncated: true, body.Note);
     }
@@ -327,7 +327,8 @@ internal sealed partial class Redactor(SecretNames names)
     /// <summary>Redacts a JSON string value, including JSON written inside it, such as a logged request body.</summary>
     private string RedactString(string value, string place, RedactionReport report)
     {
-        if (value.TrimStart() is ['{' or '[', ..] && TryRedactJson(value, CompactJson, place, report) is { } json)
+        var json = value.TrimStart() is ['{' or '[', ..] ? TryRedactJson(value, CompactJson, place, report) : null;
+        if (json is not null)
         {
             return json;
         }

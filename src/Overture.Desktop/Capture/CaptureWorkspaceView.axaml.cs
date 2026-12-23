@@ -59,9 +59,9 @@ public sealed partial class CaptureWorkspaceView : UserControl
 
     private void OnCompactPaneChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (sender is TabStrip tabs && CapturePanes is { } panes)
+        if (sender is TabStrip tabs && CapturePanes is not null)
         {
-            panes.Classes.Set("inspector-active", tabs.SelectedIndex == 1);
+            CapturePanes.Classes.Set("inspector-active", tabs.SelectedIndex == 1);
         }
     }
 }

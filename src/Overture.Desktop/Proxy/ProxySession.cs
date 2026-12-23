@@ -31,6 +31,7 @@ internal sealed class ProxySession
     private ProxyProcess? _proxy;
     private CancellationTokenSource? _run;
     private bool _restartRequested;
+    private bool _prepared;
 
     /// <param name="model">The window's view models, which show the proxy's status.</param>
     /// <param name="connection">Each proxy process is attached to it while it runs.</param>
@@ -69,6 +70,9 @@ internal sealed class ProxySession
             model.Notice = failed.Reason;
         });
     }
+
+    /// <summary>What to finish before the first proxy process starts, such as restoring earlier captures.</summary>
+    public Func<CancellationToken, Task>? Prepare { get; init; }
 
     /// <summary>Whether a proxy process is running or starting, or the session is restarting it.</summary>
     public bool IsRunning => !_running.IsCompleted;
@@ -123,15 +127,25 @@ internal sealed class ProxySession
             return;
         }
 
-        if (port != status.Port && _run is { } run)
+        if (port != status.Port && _run is not null)
         {
             _restartRequested = true;
-            run.Cancel();
+            _run.Cancel();
         }
     }
 
     private async Task RunAsync(CancellationToken cancellationToken)
     {
+        if (!_prepared && Prepare is not null)
+        {
+            _prepared = true;
+            await Prepare(cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+        }
+
         do
         {
             _restartRequested = false;
@@ -190,6 +204,7 @@ internal sealed class ProxySession
             _proxy = null;
             _run = null;
             _connection.Detach();
+            _captures.EndRun();
         }
     }
 }

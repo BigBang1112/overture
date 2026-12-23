@@ -7,17 +7,25 @@ namespace Overture.Proxy.Http;
 
 internal static class HttpErrorResponse
 {
-    public static void Fail(ExchangeCapture? capture, string failure)
+    public static void Fail(ExchangeCapture? capture, string failure, FailureKind? kind = null)
     {
         if (capture is not null)
         {
             capture.Failure = failure;
+            capture.FailureKind = kind;
             capture.Publish(CaptureState.Failed);
         }
     }
 
+    /// <summary>Ends an exchange that the proxy stopping cut short, which is neither side's fault.</summary>
+    public static void FailProxyStopped(ExchangeCapture? capture)
+    {
+        Fail(capture, CapturedExchange.ProxyStoppedFailure);
+    }
+
     public static async Task WriteAsync(
-        Stream output, ExchangeCapture? capture, int statusCode, string failure, CancellationToken cancellationToken)
+        Stream output, ExchangeCapture? capture, int statusCode, string failure, CancellationToken cancellationToken,
+        FailureKind? kind = null)
     {
         if (capture is not null)
         {
@@ -25,7 +33,7 @@ internal static class HttpErrorResponse
             capture.ResponseHeaders = [new CapturedHeader("Content-Type", "text/plain; charset=utf-8")];
         }
 
-        Fail(capture, failure);
+        Fail(capture, failure, kind);
         var reason = statusCode switch
         {
             502 => "Bad Gateway",

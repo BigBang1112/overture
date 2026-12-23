@@ -49,7 +49,8 @@ internal sealed class ProxyConnection(ILogger? logger = null)
     /// <param name="cancellationToken">Cancels the send, as stopping the proxy does too.</param>
     public async Task<bool> SendAsync(ProxyCommand command, CancellationToken cancellationToken = default)
     {
-        if (_send is not { } send)
+        var send = _send;
+        if (send is null)
         {
             return false;
         }

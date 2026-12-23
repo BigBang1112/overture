@@ -135,7 +135,7 @@ internal sealed class HttpWireHead
             }
         }
 
-        if (contentLength is { } length)
+        if (contentLength is not null)
         {
             if (IsChunked)
             {
@@ -144,7 +144,7 @@ internal sealed class HttpWireHead
 
             var index = headers.FindIndex(header => string.Equals(header.Name, "Content-Length", StringComparison.OrdinalIgnoreCase));
             var field = HttpWireHeader.Parse(Encoding.ASCII.GetBytes(
-                string.Create(CultureInfo.InvariantCulture, $"Content-Length: {length}\r\n")));
+                string.Create(CultureInfo.InvariantCulture, $"Content-Length: {contentLength.Value}\r\n")));
             if (index < 0)
             {
                 headers.Add(field);
@@ -183,7 +183,7 @@ internal sealed class HttpWireHead
             if (ProtectedFields.Contains(field.Name))
             {
                 throw new HttpWireException(
-                    $"Rules cannot set the {field.Name} field in an answer; Overture manages it.");
+                    $"Rules cannot set the {field.Name} field in an answer, because Overture manages it.");
             }
 
             headers.Add(CreateField(new HeaderEdit(HeaderEditKind.Add, field.Name, field.Value)));

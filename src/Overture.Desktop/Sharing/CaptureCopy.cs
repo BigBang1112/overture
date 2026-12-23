@@ -61,8 +61,8 @@ internal static class CaptureCopy
 
     private static string Describe(string what, DecodedBody body)
     {
-        return body.Text is null && body.Note is { } note
-            ? $"Copied {what} without its body. {note} {NotRedacted}"
+        return body.Text is null && body.Note is not null
+            ? $"Copied {what} without its body. {body.Note} {NotRedacted}"
             : $"Copied {what}. {NotRedacted}";
     }
 }

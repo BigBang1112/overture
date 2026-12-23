@@ -194,10 +194,10 @@ internal sealed class PayloadEditor : TextEditor
 
     private void Highlight()
     {
-        var scope = Syntax is { } extension && _display.Text.Length <= HighlightLimit &&
-            Grammars.GetLanguageByExtension(extension) is { } language
-                ? Grammars.GetScopeByLanguageId(language.Id)
-                : null;
+        var language = Syntax is not null && _display.Text.Length <= HighlightLimit
+            ? Grammars.GetLanguageByExtension(Syntax)
+            : null;
+        var scope = language is not null ? Grammars.GetScopeByLanguageId(language.Id) : null;
         if (scope == HighlightedScope)
         {
             return;
@@ -238,8 +238,8 @@ internal sealed class PayloadEditor : TextEditor
     /// </summary>
     private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
     {
-        if (!_display.HasBreaks || TextArea.Selection.IsEmpty ||
-            TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard ||
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (!_display.HasBreaks || TextArea.Selection.IsEmpty || clipboard is null ||
             Application.Current?.PlatformSettings?.HotkeyConfiguration.Copy.Any(gesture => gesture.Matches(e)) != true)
         {
             return;

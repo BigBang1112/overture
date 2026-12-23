@@ -25,14 +25,14 @@ internal sealed record RuleTrace(
     public static RuleTrace Create(CapturedRuleRun run, string side, string hook, CapturedBody? body)
     {
         var changes = run.Edits.Select(Describe).ToList();
-        if (run.ReplacedBodyLength is { } length)
+        if (run.ReplacedBodyLength is not null)
         {
-            changes.Add($"Replaced the body ({BodyFormatter.FormatSize(length)})");
+            changes.Add($"Replaced the body ({BodyFormatter.FormatSize(run.ReplacedBodyLength.Value)})");
         }
 
-        if (run.AnsweredWith is { } status)
+        if (run.AnsweredWith is not null)
         {
-            changes.Add($"Answered with {Status(status)} instead of sending the request to the server");
+            changes.Add($"Answered with {Status(run.AnsweredWith.Value)} instead of sending the request to the server");
         }
 
         var applied = run.Outcome == RuleOutcome.Applied;
@@ -71,7 +71,7 @@ internal sealed record RuleTrace(
         var forwarded = side is null ? string.Empty : $", so the original {side} was forwarded";
         return run.Outcome switch
         {
-            RuleOutcome.Applied when run.AnsweredWith is { } status => $"answered with {Status(status)}",
+            RuleOutcome.Applied when run.AnsweredWith is not null => $"answered with {Status(run.AnsweredWith.Value)}",
             RuleOutcome.Applied when changes == 0 => "ran without changes",
             RuleOutcome.Applied => changes == 1 ? "applied 1 change" : $"applied {changes} changes",
             RuleOutcome.Failed => "failed" + forwarded,

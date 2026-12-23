@@ -6,6 +6,11 @@ namespace Overture.Proxy.Throttling;
 /// </summary>
 internal sealed class ThrottledStream(Stream inner, BandwidthPacer? pacer) : Stream
 {
+    /// <summary>
+    /// Whether an asynchronous write or flush failed, which tells a lost receiver from a lost sender when copying.
+    /// </summary>
+    public bool WriteFailed { get; private set; }
+
     public override bool CanRead => inner.CanRead;
 
     public override bool CanSeek => false;
@@ -25,9 +30,17 @@ internal sealed class ThrottledStream(Stream inner, BandwidthPacer? pacer) : Str
         inner.Flush();
     }
 
-    public override Task FlushAsync(CancellationToken cancellationToken)
+    public override async Task FlushAsync(CancellationToken cancellationToken)
     {
-        return inner.FlushAsync(cancellationToken);
+        try
+        {
+            await inner.FlushAsync(cancellationToken);
+        }
+        catch (IOException)
+        {
+            WriteFailed = true;
+            throw;
+        }
     }
 
     public override int Read(byte[] buffer, int offset, int count)
@@ -96,7 +109,7 @@ internal sealed class ThrottledStream(Stream inner, BandwidthPacer? pacer) : Str
     {
         if (pacer is null)
         {
-            await inner.WriteAsync(buffer, cancellationToken);
+            await WriteInnerAsync(buffer, cancellationToken);
             return;
         }
 
@@ -109,8 +122,21 @@ internal sealed class ThrottledStream(Stream inner, BandwidthPacer? pacer) : Str
                 await Task.Delay(wait, cancellationToken);
             }
 
-            await inner.WriteAsync(chunk, cancellationToken);
+            await WriteInnerAsync(chunk, cancellationToken);
             buffer = buffer[chunk.Length..];
+        }
+    }
+
+    private async ValueTask WriteInnerAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await inner.WriteAsync(buffer, cancellationToken);
+        }
+        catch (IOException)
+        {
+            WriteFailed = true;
+            throw;
         }
     }
 }

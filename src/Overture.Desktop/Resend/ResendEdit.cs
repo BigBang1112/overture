@@ -39,7 +39,8 @@ internal sealed record ResendEdit(
             return "The URL can't include a user name or password. Send credentials in a header instead.";
         }
 
-        if (TryParseHeaders(headersText, out var headers) is { } failure)
+        var failure = TryParseHeaders(headersText, out var headers);
+        if (failure is not null)
         {
             return failure;
         }

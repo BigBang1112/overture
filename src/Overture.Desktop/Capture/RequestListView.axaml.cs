@@ -42,7 +42,7 @@ public sealed partial class RequestListView : UserControl
             ScrollToLatestIfFollowing();
         };
 
-        MethodHeader.SizeChanged +=(_, e) => MethodWidth = e.NewSize.Width;
+        MethodHeader.SizeChanged += (_, e) => MethodWidth = e.NewSize.Width;
         RequestList.TemplateApplied += (_, e) =>
         {
             _viewer = e.NameScope.Find<ScrollViewer>("PART_ScrollViewer");
@@ -122,8 +122,10 @@ public sealed partial class RequestListView : UserControl
 
     private void OnCapturesChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CaptureViewModel.SelectedRequest) && _captures?.SelectedRequest is { } shown)
+        if (e.PropertyName == nameof(CaptureViewModel.SelectedRequest) && _captures?.SelectedRequest is not null)
         {
+            var shown = _captures.SelectedRequest;
+
             // A request selected from outside the list, such as by an agent, scrolls into view.
             Dispatcher.UIThread.Post(() => RequestList.ScrollIntoView(shown), DispatcherPriority.Background);
             return;
@@ -135,7 +137,8 @@ public sealed partial class RequestListView : UserControl
         }
 
         // A new filter rebuilds the list: keep the selected request in view, or else the newest when following.
-        if (_captures.SelectedRequest is { } selected)
+        var selected = _captures.SelectedRequest;
+        if (selected is not null)
         {
             Dispatcher.UIThread.Post(() => RequestList.ScrollIntoView(selected), DispatcherPriority.Background);
         }
@@ -264,9 +267,9 @@ public sealed partial class RequestListView : UserControl
         }
 
         // While the pointer is moving over the list, the rows hold still so a click lands on the row it was aimed at.
-        if (RequestList.IsPointerOver && _lastPointerMove is { } moved)
+        if (RequestList.IsPointerOver && _lastPointerMove is not null)
         {
-            var sinceMove = TimeSpan.FromMilliseconds(Environment.TickCount64 - moved);
+            var sinceMove = TimeSpan.FromMilliseconds(Environment.TickCount64 - _lastPointerMove.Value);
             if (sinceMove < AimingPause)
             {
                 _aimingTimer.Stop();

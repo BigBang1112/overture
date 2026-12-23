@@ -20,9 +20,9 @@ internal static class HttpPipe
             var result = await input.ReadAsync(cancellationToken);
             var buffer = result.Buffer;
             var newline = buffer.Slice(scanned).PositionOf((byte)'\n');
-            if (newline is { } position)
+            if (newline is not null)
             {
-                var end = buffer.GetPosition(1, position);
+                var end = buffer.GetPosition(1, newline.Value);
                 var line = buffer.Slice(0, end);
                 if (line.Length > limit)
                 {
@@ -69,7 +69,7 @@ internal static class HttpPipe
         {
             var result = await input.ReadAsync(cancellationToken);
             var buffer = result.Buffer;
-            var bytes = length is { } remaining ? buffer.Slice(0, Math.Min(remaining, buffer.Length)) : buffer;
+            var bytes = length is not null ? buffer.Slice(0, Math.Min(length.Value, buffer.Length)) : buffer;
             var copied = bytes.Length;
             var consumed = buffer.Start;
 

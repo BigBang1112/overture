@@ -51,7 +51,7 @@ public static class AgentPipeClient
         {
             return new AgentError(
                 AgentErrorCode.NoAnswer,
-                "The Overture app accepted the connection but didn't answer in time. It may be busy; try again, or ask the user to check that Overture is responding.");
+                "The Overture app accepted the connection but didn't answer in time. It may be busy. Try again, or ask the user to check that Overture is responding.");
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or JsonException)
         {

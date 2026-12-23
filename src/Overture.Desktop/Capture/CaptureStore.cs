@@ -27,6 +27,9 @@ internal sealed class CaptureStore(ILogger? logger = null)
     /// <summary>Raised when a newer snapshot of an exchange replaces the one before.</summary>
     public event EventHandler<CapturedExchange>? Updated;
 
+    /// <summary>Raised when captures of earlier runs of the desktop joined, all at once.</summary>
+    public event EventHandler? Restored;
+
     /// <summary>Raised when every capture was removed.</summary>
     public event EventHandler? Cleared;
 
@@ -47,10 +50,64 @@ internal sealed class CaptureStore(ILogger? logger = null)
     /// <summary>Exchanges the proxy couldn't pass on because the desktop had stopped reading.</summary>
     public long Dropped { get; private set; }
 
+    /// <summary>Adds captures of earlier runs of the desktop. Only for a store that is still empty.</summary>
+    /// <param name="captures">Finished exchanges with rising ids; new ones are numbered after them.</param>
+    public void Restore(IReadOnlyList<CapturedExchange> captures)
+    {
+        if (_lastId != 0)
+        {
+            throw new InvalidOperationException("Captures can only be restored before others are added.");
+        }
+
+        if (captures.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var capture in captures)
+        {
+            _byId.Add(capture.Id, capture);
+            _order.Add(capture.Id);
+            BodyBytes += BodyBytesOf(capture);
+        }
+
+        _lastId = captures[^1].Id;
+        Restored?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Prepares for a new proxy process. Each run numbers its captures from 1, so they follow the earlier ones.</summary>
     public void BeginRun()
     {
         _idOffset = _lastId;
+    }
+
+    /// <summary>Ends every exchange still in progress, since a proxy process that exited won't report on them again.</summary>
+    public void EndRun()
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var id in _order.ToArray())
+        {
+            if (!_byId.TryGetValue(id, out var capture) || capture.State != CaptureState.InProgress)
+            {
+                continue;
+            }
+
+            // An open tunnel or WebSocket did its job until then; a request without its whole response did not.
+            var isOpenRelay = capture is { Kind: CaptureKind.Tunnel, StatusCode: 200 } or { StatusCode: 101 };
+            var ended = capture with
+            {
+                State = isOpenRelay ? CaptureState.Completed : CaptureState.Failed,
+                Failure = isOpenRelay ? null : CapturedExchange.ProxyStoppedFailure,
+                RequestBody = Interrupted(capture.RequestBody),
+                ResponseBody = Interrupted(capture.ResponseBody),
+                Timings = capture.Timings with
+                {
+                    TotalMilliseconds = Math.Max(0, (now - capture.StartedAt).TotalMilliseconds)
+                }
+            };
+            _byId[id] = ended;
+            Updated?.Invoke(this, ended);
+        }
     }
 
     /// <summary>Adds an exchange or replaces its snapshot. Snapshots of exchanges cleared earlier are ignored.</summary>
@@ -107,9 +164,9 @@ internal sealed class CaptureStore(ILogger? logger = null)
                 continue;
             }
 
-            if (detail is { } shared)
+            if (detail is not null)
             {
-                _shared[id] = shared;
+                _shared[id] = detail.Value;
             }
             else
             {
@@ -146,6 +203,11 @@ internal sealed class CaptureStore(ILogger? logger = null)
         Dropped = 0;
         Cleared?.Invoke(this, EventArgs.Empty);
         CaptureStorage.DeleteBodiesAsync(cleared).Forget(_logger);
+    }
+
+    private static CapturedBody? Interrupted(CapturedBody? body)
+    {
+        return body is { IsComplete: false } ? body with { IsInterrupted = true } : body;
     }
 
     private static long BodyBytesOf(CapturedExchange capture)

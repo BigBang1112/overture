@@ -33,18 +33,21 @@ internal static class XmlBodyFormatter
         }
 
         var text = encoding.GetString(bytes);
-        if (LoadDocument(text) is { } document && bytes.SequenceEqual(encoding.GetBytes(text)))
+        var document = LoadDocument(text);
+        if (document is not null && bytes.SequenceEqual(encoding.GetBytes(text)))
         {
             return new XmlBodyPreview(text, Format(document));
         }
 
         // A complete XML document can be followed by application data. Stop reading at the
         // root's closing tag, before the parser tries to interpret those bytes as XML.
-        if (FindRootEnd(text) is { } end)
+        var end = FindRootEnd(text);
+        if (end is not null)
         {
-            var root = text[..end];
+            var root = text[..end.Value];
             var prefix = encoding.GetBytes(root);
-            if (bytes.StartsWith(prefix) && prefix.Length < bytes.Length && LoadDocument(root) is { } rootDocument)
+            var rootDocument = bytes.StartsWith(prefix) && prefix.Length < bytes.Length ? LoadDocument(root) : null;
+            if (rootDocument is not null)
             {
                 var trailing = bytes[prefix.Length..];
                 var trailingText = encoding.GetString(trailing);
@@ -104,7 +107,8 @@ internal static class XmlBodyFormatter
             using var reader = XmlReader.Create(source, ReaderSettings);
             try
             {
-                if (reader.Read() && reader.NodeType == XmlNodeType.XmlDeclaration && reader.GetAttribute("encoding") is { } name)
+                var name = reader.Read() && reader.NodeType == XmlNodeType.XmlDeclaration ? reader.GetAttribute("encoding") : null;
+                if (name is not null)
                 {
                     return Encoding.GetEncoding(name);
                 }
@@ -198,8 +202,8 @@ internal static class XmlBodyFormatter
 
     private static string Format(XDocument document)
     {
-        return document.Declaration is { } declaration
-            ? $"{declaration}{Environment.NewLine}{document}"
+        return document.Declaration is not null
+            ? $"{document.Declaration}{Environment.NewLine}{document}"
             : document.ToString();
     }
 

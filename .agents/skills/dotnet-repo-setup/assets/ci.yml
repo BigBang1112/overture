@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main] # pull requests and release tags run it through their own triggers
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest] # only the platforms the project supports
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet restore App.slnx
+      - run: dotnet tool restore
+      - run: dotnet format whitespace App.slnx --verify-no-changes --no-restore
+      - run: dotnet format style App.slnx --severity error --verify-no-changes --no-restore
+      - run: dotnet build App.slnx --configuration Release --no-restore
+      - run: >
+          dotnet test --solution App.slnx --configuration Release --no-build
+          --coverage --coverage-output-format cobertura --results-directory TestResults
+      - run: >
+          dotnet tool run reportgenerator -reports:"TestResults/**/*.cobertura.xml"
+          -targetdir:TestResults/report -reporttypes:MarkdownSummaryGithub
+      - name: Show coverage
+        shell: bash
+        run: cat TestResults/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"

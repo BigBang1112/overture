@@ -9,6 +9,9 @@ namespace Overture.Contracts.Captures;
 /// </summary>
 public sealed record CapturedExchange : ProxyEvent
 {
+    /// <summary>The <see cref="Failure"/> of an exchange that the proxy stopping cut short.</summary>
+    public const string ProxyStoppedFailure = "Overture's proxy stopped before this request finished.";
+
     public required long Id { get; init; }
 
     public required CaptureKind Kind { get; init; }
@@ -42,6 +45,9 @@ public sealed record CapturedExchange : ProxyEvent
 
     /// <summary>Why the exchange failed, in words suitable for the inspector.</summary>
     public string? Failure { get; init; }
+
+    /// <summary>What ended a failed exchange, or null for failures of any other kind.</summary>
+    public FailureKind? FailureKind { get; init; }
 
     /// <summary>Why a connection was relayed without decryption.</summary>
     public string? TunnelReason { get; init; }

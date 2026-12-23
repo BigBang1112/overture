@@ -11,6 +11,7 @@ internal sealed class ExchangeCapture(
     private readonly long _id = outbox.NextId();
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly long _startedTimestamp = Stopwatch.GetTimestamp();
+    private long _clientLeftTicks;
 
     public BodyRecorder RequestBody => field ??= new BodyRecorder(outbox.BodyFile(_id, "request"));
 
@@ -27,6 +28,8 @@ internal sealed class ExchangeCapture(
     public int? StatusCode { get; set; }
 
     public string? Failure { get; set; }
+
+    public FailureKind? FailureKind { get; set; }
 
     public string? TunnelReason { get; set; }
 
@@ -62,6 +65,16 @@ internal sealed class ExchangeCapture(
 
     public TimeSpan Elapsed => Stopwatch.GetElapsedTime(_startedTimestamp);
 
+    /// <summary>When the client was first seen to have closed its side of the connection, if it has.</summary>
+    public TimeSpan? ClientLeft => Interlocked.Read(ref _clientLeftTicks) is > 0 and var ticks ? new TimeSpan(ticks) : null;
+
+    /// <summary>Notes that the client closed its side of the connection. Only the first call counts.</summary>
+    /// <param name="at">When the client closed it, as time since the exchange started; by default now.</param>
+    public void MarkClientLeft(TimeSpan? at = null)
+    {
+        Interlocked.CompareExchange(ref _clientLeftTicks, (at ?? Elapsed).Ticks, 0);
+    }
+
     public void MarkFirstByte()
     {
         TimeToFirstByte = Elapsed;
@@ -69,9 +82,10 @@ internal sealed class ExchangeCapture(
 
     public void MarkDownloaded()
     {
-        if (TimeToFirstByte is { } firstByte)
+        var firstByte = TimeToFirstByte;
+        if (firstByte is not null)
         {
-            Download = Elapsed - firstByte;
+            Download = Elapsed - firstByte.Value;
         }
     }
 
@@ -109,6 +123,7 @@ internal sealed class ExchangeCapture(
                 TotalMilliseconds = state == CaptureState.InProgress ? null : Elapsed.TotalMilliseconds
             },
             Failure = Failure,
+            FailureKind = FailureKind,
             TunnelReason = TunnelReason,
             IsInspected = IsInspected,
             ClientTls = ClientTls,

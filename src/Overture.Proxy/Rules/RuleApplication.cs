@@ -72,9 +72,9 @@ internal static class RuleApplication
                 });
             }
 
-            if (result.Body is { } replacement)
+            if (result.Body is not null)
             {
-                body!.Replace(replacement);
+                body!.Replace(result.Body);
             }
             else if (file is not null)
             {

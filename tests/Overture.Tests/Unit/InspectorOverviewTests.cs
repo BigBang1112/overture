@@ -33,6 +33,26 @@ public sealed class InspectorOverviewTests
     }
 
     [Test]
+    public async Task Fields_ClientLeftBeforeTheResponse_SaysSoAndStopsWaiting()
+    {
+        // Arrange
+        var capture = Capture(CaptureKind.Http) with
+        {
+            State = CaptureState.Failed,
+            FailureKind = FailureKind.ClientClosed,
+            StatusCode = null
+        };
+
+        // Act
+        var inspector = InspectorViewModel.Create(capture);
+
+        // Assert
+        await Assert.That(inspector.Fields[0].Value).IsEqualTo("Client disconnected");
+        await Assert.That(inspector.ResponseBody.Note).IsEqualTo("No response.");
+        await Assert.That(inspector.ResponseRaw).IsEqualTo("No response.");
+    }
+
+    [Test]
     public async Task Fields_DecryptedTunnel_CountsBytesOnTheClientSide()
     {
         // Arrange

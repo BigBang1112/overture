@@ -44,6 +44,18 @@ internal static class BodyFormatter
         return await Task.Run(() => Format(body, bytes, headers, force), cancellationToken);
     }
 
+    /// <summary>Says whether the rest of an incomplete body is still to come.</summary>
+    public static string DescribeIncomplete(CapturedBody body)
+    {
+        return body switch
+        {
+            { IsInterrupted: true, Length: 0 } => "The request ended before any of the body arrived.",
+            { IsInterrupted: true } => $"Incomplete, the request ended after {FormatSize(body.Length)} of the body.",
+            { Length: 0 } => "Waiting for the body.",
+            _ => $"Still transferring, {FormatSize(body.Length)} so far."
+        };
+    }
+
     /// <summary>Prepares body bytes, as sent on the wire, for the text views.</summary>
     public static BodyPreview Format(
         CapturedBody? body, byte[] bytes, IReadOnlyList<CapturedHeader> headers, bool force = false)
@@ -56,7 +68,7 @@ internal static class BodyFormatter
         if (body.Length == 0)
         {
             return new BodyPreview(
-                string.Empty, null, body.IsComplete ? null : "Waiting for the body.", LooksLikeJson: false);
+                string.Empty, null, body.IsComplete ? null : DescribeIncomplete(body), LooksLikeJson: false);
         }
 
         var notes = new List<string>();
@@ -66,7 +78,7 @@ internal static class BodyFormatter
         }
         else if (!body.IsComplete)
         {
-            notes.Add($"Still transferring; {FormatSize(bytes.Length)} so far.");
+            notes.Add(DescribeIncomplete(body));
         }
 
         var contentEncoding = FindHeader(headers, "Content-Encoding")?.Trim().ToLowerInvariant();
@@ -95,8 +107,10 @@ internal static class BodyFormatter
         var encoding = GetEncoding(contentType?.CharSet);
         var declaredXml = mediaType is "application/xml" or "text/xml" ||
             mediaType?.EndsWith("+xml", StringComparison.Ordinal) == true;
-        if (mediaType != "text/html" &&
-            XmlBodyFormatter.Inspect(bytes, encoding, declaredXml, hasCharset: contentType?.CharSet is not null) is { } xml)
+        var xml = mediaType != "text/html"
+            ? XmlBodyFormatter.Inspect(bytes, encoding, declaredXml, hasCharset: contentType?.CharSet is not null)
+            : null;
+        if (xml is not null)
         {
             return new BodyPreview(xml.RawText, null, Join(notes), LooksLikeJson: false, Xml: xml);
         }
@@ -157,7 +171,9 @@ internal static class BodyFormatter
         }
         else if (!body.IsComplete)
         {
-            note = $"The body was still transferring; this is the {FormatSize(bytes.Length)} received so far.";
+            note = body.IsInterrupted
+                ? DescribeIncomplete(body)
+                : $"The body was still transferring. This is the {FormatSize(bytes.Length)} received so far.";
         }
 
         if (bytes.Length == 0)

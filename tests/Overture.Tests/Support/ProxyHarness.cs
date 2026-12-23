@@ -151,7 +151,8 @@ internal sealed class ProxyHarness : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    /// <summary>Stops the proxy the way the desktop does, and adds the events it sent until then to <see cref="Seen"/>.</summary>
+    public async Task StopAsync()
     {
         await _stop.CancelAsync();
         try
@@ -165,6 +166,15 @@ internal sealed class ProxyHarness : IAsyncDisposable
         {
         }
 
+        while (_events.Reader.TryRead(out var message))
+        {
+            Seen.Add(message);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync();
         await _process.DisposeAsync();
         _stop.Dispose();
     }

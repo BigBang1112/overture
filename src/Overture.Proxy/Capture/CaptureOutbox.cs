@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Events;
@@ -84,10 +83,15 @@ internal sealed class CaptureOutbox(string captureFolder)
         _signal.Writer.TryWrite(true);
     }
 
-    public async IAsyncEnumerable<ProxyEvent> ReadAllAsync(
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+    /// <summary>Ends <see cref="ReadAllAsync"/> once it has returned every event so far.</summary>
+    public void Complete()
     {
-        while (await _signal.Reader.WaitToReadAsync(cancellationToken))
+        _signal.Writer.TryComplete();
+    }
+
+    public async IAsyncEnumerable<ProxyEvent> ReadAllAsync()
+    {
+        while (await _signal.Reader.WaitToReadAsync())
         {
             _signal.Reader.TryRead(out _);
             while (TryTake(out var message))

@@ -57,7 +57,7 @@ public abstract class Message
             if (value.Length > _bodyLimit)
             {
                 throw new ArgumentException(
-                    $"Rules can set bodies of up to {RuleLimits.Describe(_bodyLimit)}; raise the body limit in the " +
+                    $"Rules can set bodies of up to {RuleLimits.Describe(_bodyLimit)}. Raise the body limit in the " +
                     "Rules workspace for larger ones.", nameof(value));
             }
 
@@ -76,7 +76,8 @@ public abstract class Message
                 return null;
             }
 
-            if (Headers["Content-Encoding"] is { } coding && !string.Equals(coding, "identity", StringComparison.OrdinalIgnoreCase))
+            var coding = Headers["Content-Encoding"];
+            if (coding is not null && !string.Equals(coding, "identity", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
                     $"The body is encoded with {coding}. Read Body for the raw bytes, or remove Content-Encoding " +

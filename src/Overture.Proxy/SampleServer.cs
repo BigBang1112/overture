@@ -63,7 +63,8 @@ internal sealed class SampleServer(TcpListener listener)
             var input = HttpPipe.Open(stream);
             try
             {
-                if (await HttpWireHead.ReadAsync(input, timeout.Token) is not { } wire)
+                var wire = await HttpWireHead.ReadAsync(input, timeout.Token);
+                if (wire is null)
                 {
                     return;
                 }

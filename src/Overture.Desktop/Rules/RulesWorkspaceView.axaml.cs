@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -21,7 +22,9 @@ public sealed partial class RulesWorkspaceView : UserControl
     private TextMate.Installation? _highlighting;
     private RulesViewModel? _rules;
     private CompletionWindow? _completion;
+    private Window? _window;
     private CancellationTokenSource? _completing;
+    private bool _completingString;
     private bool _loadingText;
     private int _textVersion;
 
@@ -49,6 +52,7 @@ public sealed partial class RulesWorkspaceView : UserControl
         ScriptEditor.TextChanged += OnTextChanged;
         ScriptEditor.TextArea.TextEntering += OnTextEntering;
         ScriptEditor.TextArea.TextEntered += OnTextEntered;
+        SignaturePopup.Attach(ScriptEditor, _logger);
         ScriptEditor.TextArea.AddHandler(KeyDownEvent, OnEditorKeyDown, RoutingStrategies.Tunnel);
         ProblemList.SelectionChanged += (_, _) => GoToSelectedProblem();
         ReviewProposalButton.Click += (_, _) => ReviewProposalAsync().Forget(_logger);
@@ -64,6 +68,9 @@ public sealed partial class RulesWorkspaceView : UserControl
 
     /// <summary>The open completion list, if any; for tests.</summary>
     internal CompletionWindow? Completion => _completion;
+
+    /// <summary>The parameters of the call being written; for tests.</summary>
+    internal SignatureHelp Signatures => SignaturePopup;
 
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -109,23 +116,45 @@ public sealed partial class RulesWorkspaceView : UserControl
 
         ApplyEditorTheme();
         ActualThemeVariantChanged += OnThemeChanged;
+        _window = TopLevel.GetTopLevel(this) as Window;
+        if (_window is not null)
+        {
+            _window.Deactivated += OnWindowDeactivated;
+        }
+
         _rules?.StartAnalysis();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         ActualThemeVariantChanged -= OnThemeChanged;
+        if (_window is not null)
+        {
+            _window.Deactivated -= OnWindowDeactivated;
+            _window = null;
+        }
+
         _completion?.Close();
+        SignaturePopup.Close();
         base.OnDetachedFromVisualTree(e);
     }
 
     /// <summary>The underline color in this view's current theme.</summary>
     private IBrush SeverityBrushFor(bool isError)
     {
-        var key = isError ? "RulesError" : "RulesWarning";
-        return this.TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush
-            ? brush
-            : isError ? Brushes.Red : Brushes.DarkOrange;
+        return FindBrush(isError ? "RulesError" : "RulesWarning");
+    }
+
+    /// <summary>A brush resource in this view's current theme.</summary>
+    private IBrush FindBrush(string key)
+    {
+        return this.TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush ? brush : Brushes.Gray;
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        // Popups would stay above the app the user switched to.
+        SignaturePopup.Close();
     }
 
     private void OnThemeChanged(object? sender, EventArgs e)
@@ -176,11 +205,12 @@ public sealed partial class RulesWorkspaceView : UserControl
     /// <summary>Shows an agent's proposed script as a diff and applies or discards it as the user chooses.</summary>
     internal async Task ReviewProposalAsync()
     {
-        if (_rules?.Proposal is not { } proposal || TopLevel.GetTopLevel(this) is not Window owner)
+        if (_rules?.Proposal is null || TopLevel.GetTopLevel(this) is not Window owner)
         {
             return;
         }
 
+        var proposal = _rules.Proposal;
         var dialog = new RulesProposalDialog(proposal, _rules.SavedText, _rules.IsDirty, _rules.IsEnabled);
         var choice = await dialog.ShowDialog<bool?>(owner);
         if (!ReferenceEquals(_rules.Proposal, proposal))
@@ -210,14 +240,35 @@ public sealed partial class RulesWorkspaceView : UserControl
         if (e.Key == Key.Space && e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             e.Handled = true;
-            ShowCompletionAsync().Forget(_logger);
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+            {
+                SignaturePopup.Update();
+            }
+            else
+            {
+                ShowCompletionAsync().Forget(_logger);
+            }
+        }
+        else if (_completion is null && e.KeyModifiers == KeyModifiers.None && SignaturePopup.HandleKey(e.Key))
+        {
+            e.Handled = true;
         }
     }
 
     private void OnTextEntering(object? sender, TextInputEventArgs e)
     {
+        if (_completion is null || e.Text is not { Length: > 0 } text || IsNamePart(text[0]) ||
+            (_completingString && text[0] == '-'))
+        {
+            return;
+        }
+
         // Typing something other than part of a name, such as ( or a space, accepts the highlighted completion.
-        if (_completion is not null && e.Text is { Length: > 0 } text && !IsNamePart(text[0]))
+        if (_completion.CompletionList.SelectedItem is ScriptCompletionData { AcceptedByTyping: false })
+        {
+            _completion.Close();
+        }
+        else
         {
             _completion.CompletionList.RequestInsertion(e);
         }
@@ -225,6 +276,11 @@ public sealed partial class RulesWorkspaceView : UserControl
 
     private void OnTextEntered(object? sender, TextInputEventArgs e)
     {
+        if (e.Text is "(" or ",")
+        {
+            SignaturePopup.Update();
+        }
+
         if (e.Text is not { Length: 1 } text || _completion is not null)
         {
             return;
@@ -233,7 +289,8 @@ public sealed partial class RulesWorkspaceView : UserControl
         var caret = ScriptEditor.CaretOffset;
         var startsName = IsNamePart(text[0]) && !char.IsDigit(text[0]) &&
             (caret < 2 || !IsNamePart(ScriptEditor.Document.GetCharAt(caret - 2)));
-        if (text[0] == '.' || startsName)
+        // A quote can start a string whose contents are known, such as a header name.
+        if (text[0] is '.' or '"' || startsName)
         {
             ShowCompletionAsync().Forget(_logger);
         }
@@ -251,14 +308,10 @@ public sealed partial class RulesWorkspaceView : UserControl
         var text = ScriptEditor.Text;
         var caret = ScriptEditor.CaretOffset;
         var version = _textVersion;
-        ScriptCompletions result;
+        ScriptCompletions? result;
         try
         {
-            result = await Task.Run(() => ScriptAnalyzer.Complete(text, caret, completing.Token), completing.Token);
-        }
-        catch (OperationCanceledException) when (completing.IsCancellationRequested)
-        {
-            return;
+            result = await ScriptAnalyzer.RunAsync(token => ScriptAnalyzer.Complete(text, caret, token), completing.Token);
         }
         finally
         {
@@ -268,9 +321,21 @@ public sealed partial class RulesWorkspaceView : UserControl
             }
         }
 
+        if (result is null || completing.IsCancellationRequested)
+        {
+            return;
+        }
+
         // The user kept typing or moved on; the window filters as they type, so only a stale start matters.
         if (result.Items.Count == 0 || _completion is not null || ScriptEditor.CaretOffset < result.Start ||
             (version != _textVersion && ScriptEditor.CaretOffset < caret))
+        {
+            return;
+        }
+
+        // Nor does a list for a word the user has already typed past, such as with a comma.
+        var typed = ScriptEditor.Document.GetText(result.Start, ScriptEditor.CaretOffset - result.Start);
+        if (version != _textVersion && !typed.All(character => IsNamePart(character) || (result.InString && character == '-')))
         {
             return;
         }
@@ -281,12 +346,15 @@ public sealed partial class RulesWorkspaceView : UserControl
             EndOffset = ScriptEditor.CaretOffset,
             CloseWhenCaretAtBeginning = true
         };
+        window.CompletionList.MinWidth = 340;
         foreach (var item in result.Items)
         {
-            window.CompletionList.CompletionData.Add(new ScriptCompletionData(item));
+            window.CompletionList.CompletionData.Add(new ScriptCompletionData(item, FindBrush));
         }
 
-        var typed = ScriptEditor.Document.GetText(result.Start, ScriptEditor.CaretOffset - result.Start);
+        // Only now: reading ListBox builds the list, which counts its items once and would find none.
+        window.CompletionList.ListBox.ItemTemplate = (IDataTemplate)Resources["CompletionRow"]!;
+
         if (typed.Length > 0)
         {
             window.CompletionList.SelectItem(typed);
@@ -300,12 +368,14 @@ public sealed partial class RulesWorkspaceView : UserControl
             }
         };
         _completion = window;
+        _completingString = result.InString;
         window.Show();
     }
 
     private void GoToSelectedProblem()
     {
-        if (ProblemList.SelectedItem is not ScriptProblem problem || ScriptEditor.Document is not { } document)
+        var document = ScriptEditor.Document;
+        if (ProblemList.SelectedItem is not ScriptProblem problem || document is null)
         {
             return;
         }

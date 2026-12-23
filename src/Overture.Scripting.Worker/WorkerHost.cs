@@ -22,8 +22,14 @@ internal sealed class WorkerHost(Stream input, Stream output, string? replacemen
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         var loading = LoadScriptsAsync(cancellationToken);
-        while (await WorkerChannel.ReadCommandAsync(input, cancellationToken) is { } command)
+        while (true)
         {
+            var command = await WorkerChannel.ReadCommandAsync(input, cancellationToken);
+            if (command is null)
+            {
+                break;
+            }
+
             switch (command)
             {
                 case LoadScript load:

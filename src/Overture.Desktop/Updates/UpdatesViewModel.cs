@@ -117,7 +117,8 @@ internal sealed class UpdatesViewModel : INotifyPropertyChanged
         SetStatus("Checking for updates…");
         try
         {
-            if (await _updates.FindAsync(cancellationToken) is not { } found)
+            var found = await _updates.FindAsync(cancellationToken);
+            if (found is null)
             {
                 SetStatus($"Overture {_updates.InstalledVersion} is the latest version.");
                 return;
@@ -133,7 +134,7 @@ internal sealed class UpdatesViewModel : INotifyPropertyChanged
         {
             // Offline, GitHub unreachable or rate-limited, or no releases published yet: the next check tries again.
             DesktopLog.UpdateCheckFailed(_logger, exception.GetType().FullName);
-            SetStatus("Couldn't check for updates. Overture tries again later; the log has details.");
+            SetStatus("Couldn't check for updates. Overture tries again later. The log has details.");
         }
         finally
         {

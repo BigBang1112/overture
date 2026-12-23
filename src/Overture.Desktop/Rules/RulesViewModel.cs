@@ -165,7 +165,7 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
 
     public bool HasProposal => Proposal is not null;
 
-    public string ProposalText => Proposal is { } proposal ? $"An agent proposed a change: {proposal.Summary}" : string.Empty;
+    public string ProposalText => Proposal is not null ? $"An agent proposed a change: {Proposal.Summary}" : string.Empty;
 
     /// <summary>What the user did with the latest proposal, or null when there was none.</summary>
     public RulesProposalState? LastProposalState { get; private set; }
@@ -184,7 +184,8 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
     /// <returns>Whether the script was saved.</returns>
     public async Task<bool> ApplyProposalAsync()
     {
-        if (Proposal is not { } proposal)
+        var proposal = Proposal;
+        if (proposal is null)
         {
             return false;
         }
@@ -323,8 +324,8 @@ internal sealed class RulesViewModel : INotifyPropertyChanged
         try
         {
             await Task.Delay(AnalysisDelay, cancellationToken);
-            var problems = await Task.Run(() => ScriptAnalyzer.Diagnose(text, cancellationToken), cancellationToken);
-            if (!cancellationToken.IsCancellationRequested)
+            var problems = await ScriptAnalyzer.RunAsync(token => ScriptAnalyzer.Diagnose(text, token), cancellationToken);
+            if (problems is not null && !cancellationToken.IsCancellationRequested)
             {
                 _compilerProblems = problems;
                 RefreshProblems();

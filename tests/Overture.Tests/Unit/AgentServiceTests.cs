@@ -581,7 +581,10 @@ public sealed class AgentServiceTests
         var settings = new SettingsStore(logger, file);
         settings.Update(current => current with
         {
-            AgentAccess = access, AgentDetail = detail, AgentControl = control, AgentRules = rulesAccess
+            AgentAccess = access,
+            AgentDetail = detail,
+            AgentControl = control,
+            AgentRules = rulesAccess
         });
         _throttling = new ThrottlingViewModel(settings, _connection, () => { }, logger);
         var sharing = new SharingSettingsViewModel(settings);

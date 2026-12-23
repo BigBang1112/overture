@@ -47,7 +47,7 @@ internal sealed record BodyView(
 
         if (body.Length == 0)
         {
-            return Message("Waiting for the body.");
+            return Message(BodyFormatter.DescribeIncomplete(body));
         }
 
         if (loading)
@@ -55,9 +55,9 @@ internal sealed record BodyView(
             return Message("Loading…");
         }
 
-        if (preview.Json is { } json)
+        if (preview.Json is not null)
         {
-            return new BodyView(BodyViewKind.Json, preview.Note, Text: json, Syntax: ".json");
+            return new BodyView(BodyViewKind.Json, preview.Note, Text: preview.Json, Syntax: ".json");
         }
 
         if (preview.Xml is { Formatted: not null } xml)
@@ -70,10 +70,10 @@ internal sealed record BodyView(
             return new BodyView(BodyViewKind.Image, image.Description, Image: image);
         }
 
-        if (preview.Text is { } text)
+        if (preview.Text is not null)
         {
             return new BodyView(
-                BodyViewKind.Text, Join(preview.Note, WhyText(preview, body)), Text: text, Syntax: SyntaxFor(preview, mediaType));
+                BodyViewKind.Text, Join(preview.Note, WhyText(preview, body)), Text: preview.Text, Syntax: SyntaxFor(preview, mediaType));
         }
 
         // Binary, too large to show as text yet, or in an encoding Overture can't decode. Hex needs no note saying a

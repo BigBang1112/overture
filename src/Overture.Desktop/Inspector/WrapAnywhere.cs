@@ -70,7 +70,13 @@ internal static class WrapAnywhere
 
     private static void OnCopying(object? sender, RoutedEventArgs e)
     {
-        if (sender is not SelectableTextBlock block || TopLevel.GetTopLevel(block)?.Clipboard is not { } clipboard)
+        if (sender is not SelectableTextBlock block)
+        {
+            return;
+        }
+
+        var clipboard = TopLevel.GetTopLevel(block)?.Clipboard;
+        if (clipboard is null)
         {
             return;
         }

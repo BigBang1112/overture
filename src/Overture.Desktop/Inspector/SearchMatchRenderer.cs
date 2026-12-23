@@ -14,7 +14,8 @@ internal sealed class SearchMatchRenderer(Func<IBrush> brush) : IBackgroundRende
 
     public void Draw(TextView textView, DrawingContext drawingContext)
     {
-        if (Term is not { Length: > 0 } term || textView.Document is not { } document || !textView.VisualLinesValid ||
+        var document = textView.Document;
+        if (Term is not { Length: > 0 } term || document is null || !textView.VisualLinesValid ||
             textView.VisualLines.Count == 0)
         {
             return;

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Avalonia.Threading;
+using Overture.Contracts.Captures;
 using Overture.Contracts.Ipc.Events;
 
 namespace Overture.Desktop.Proxy;
@@ -9,7 +10,10 @@ namespace Overture.Desktop.Proxy;
 /// is waiting. During a burst of traffic the list then lays out and scrolls once per batch instead of once per event.
 /// </summary>
 /// <param name="receive">Applies one event, on the UI thread.</param>
-/// <param name="cancellationToken">Canceled when the proxy run ends; events still waiting are then dropped.</param>
+/// <param name="cancellationToken">
+/// Canceled to stop the proxy. From then on only captures are applied, since anything else is about a proxy that is
+/// going away.
+/// </param>
 internal sealed class ProxyEventInbox(Action<ProxyEvent> receive, CancellationToken cancellationToken)
 {
     private readonly ConcurrentQueue<ProxyEvent> _waiting = new();
@@ -31,9 +35,12 @@ internal sealed class ProxyEventInbox(Action<ProxyEvent> receive, CancellationTo
     {
         // Cleared first, so an event queued while this runs posts another delivery rather than being missed.
         Volatile.Write(ref _deliveryPosted, 0);
-        while (!cancellationToken.IsCancellationRequested && _waiting.TryDequeue(out var message))
+        while (_waiting.TryDequeue(out var message))
         {
-            receive(message);
+            if (!cancellationToken.IsCancellationRequested || message is CapturedExchange or CapturesDropped)
+            {
+                receive(message);
+            }
         }
     }
 }

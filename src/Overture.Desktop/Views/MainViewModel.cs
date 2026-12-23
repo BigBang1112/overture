@@ -19,6 +19,7 @@ internal sealed class MainViewModel(
     InspectionViewModel inspection,
     RulesViewModel rules,
     ThrottlingViewModel throttling,
+    CaptureHistoryViewModel history,
     SharingSettingsViewModel sharing,
     AgentSettingsViewModel agents,
     UpdatesViewModel updates) : INotifyPropertyChanged
@@ -36,6 +37,9 @@ internal sealed class MainViewModel(
 
     /// <summary>The simulated slow network, which the toolbar points out while it is on.</summary>
     public ThrottlingViewModel Throttling { get; } = throttling;
+
+    /// <summary>Whether captures are kept when the desktop closes.</summary>
+    public CaptureHistoryViewModel History { get; } = history;
 
     /// <summary>The extra names redaction replaces.</summary>
     public SharingSettingsViewModel Sharing { get; } = sharing;

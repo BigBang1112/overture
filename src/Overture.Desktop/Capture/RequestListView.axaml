@@ -123,7 +123,7 @@
                 </Grid>
                 <TextBlock Grid.Column="2" Classes="request-process muted" Text="{Binding ProcessText}"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProcessText}" />
-                <TextBlock Grid.Column="3" Text="{Binding StatusText}" TextAlignment="Right"
+                <TextBlock Grid.Column="3" Text="{Binding StatusText}" TextAlignment="Right" ToolTip.Tip="{Binding StatusTip}"
                            VerticalAlignment="Center" Classes="request-status" Classes.error="{Binding IsError}" />
                 <TextBlock Grid.Column="4" Classes="request-time" Width="62" Text="{Binding DurationText}" TextAlignment="Right"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

@@ -283,7 +283,8 @@ internal sealed class ThrottlingViewModel : INotifyPropertyChanged
             return Fail(HostLimitsText.SpeedError("Upload"));
         }
 
-        if (HostLimitsText.Parse(HostsText, out var error) is not { } hosts)
+        var hosts = HostLimitsText.Parse(HostsText, out var error);
+        if (hosts is null)
         {
             return Fail(error!);
         }

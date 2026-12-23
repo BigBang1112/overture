@@ -13,7 +13,14 @@ permissions:
   contents: read
 
 jobs:
+  # A push to main already runs CI on its own
+  verify:
+    if: github.event_name != 'push' || github.ref_type == 'tag'
+    uses: ./.github/workflows/ci.yml
+
   publish:
+    needs: verify
+    if: ${{ !cancelled() && !failure() }}
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +43,10 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+      # Other builds only warn about advisories, so that a new one doesn't break code nobody touched
+      - name: Check for high and critical advisories
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: dotnet restore Overture.slnx -p:WarningsNotAsErrors=NU1901%3BNU1902
       - run: dotnet tool restore
       # NativeAOT needs clang and zlib; the smoke test runs the desktop on a virtual display.
       - name: Install Linux prerequisites
@@ -83,19 +94,19 @@ jobs:
           --packVersion ${{ steps.version.outputs.version }} --packDir publish --mainExe ${{ matrix.exe }}
           --icon ${{ matrix.icon }} --channel ${{ matrix.rid }} --runtime ${{ matrix.rid }} --outputDir releases
           ${{ runner.os == 'Linux' && '--categories "Development;Network;"' || '' }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages-${{ matrix.rid }}
           path: releases
           retention-days: 7
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && !failure() && startsWith(github.ref, 'refs/tags/v') }}
     needs: publish
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      id-token: write
+      contents: write # create the draft release
+      id-token: write # sign the attestation
       attestations: write
     steps:
       - uses: actions/checkout@v6
@@ -103,13 +114,13 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet tool restore
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: packages-*
           path: packages
       - name: Attest the packages
         if: github.event.repository.visibility == 'public'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: packages/*/*
       - name: Upload the packages to a draft release

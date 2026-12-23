@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <AssemblyName>overture</AssemblyName>
     <!-- A build for one platform compiles the helper natively. Other builds keep only the analyzers, so the shared

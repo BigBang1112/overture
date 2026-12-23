@@ -78,7 +78,8 @@ internal sealed class CaptureActions
             return;
         }
 
-        var target = List.SelectedRequest is { } inspected && selected.Contains(inspected) ? inspected : selected[0];
+        var inspected = List.SelectedRequest;
+        var target = inspected is not null && selected.Contains(inspected) ? inspected : selected[0];
         var redactor = _model.Sharing.CreateRedactor();
         var current = _settings.Current;
         var name = $"{target.Method} {target.Url}";
@@ -90,7 +91,8 @@ internal sealed class CaptureActions
             target.SharedDetail,
             async detail => (await AgentService.DescribeAsync(target.Capture, detail, redactor, _cancellationToken)).Text,
             _logger);
-        if (await dialog.ShowDialog<ShareChoice?>(_window) is not { } choice)
+        var choice = await dialog.ShowDialog<ShareChoice?>(_window);
+        if (choice is null)
         {
             return;
         }
@@ -116,12 +118,14 @@ internal sealed class CaptureActions
         }
 
         var draft = await ResendDraft.LoadAsync(capture, _cancellationToken);
-        if (await new ResendDialog(draft).ShowDialog<ResendEdit?>(_window) is not { } edit)
+        var edit = await new ResendDialog(draft).ShowDialog<ResendEdit?>(_window);
+        if (edit is null)
         {
             return;
         }
 
-        if (_session.CaptureFolder is not { } folder)
+        var folder = _session.CaptureFolder;
+        if (folder is null)
         {
             _model.Notice = NotSent;
             return;
@@ -149,7 +153,9 @@ internal sealed class CaptureActions
     /// <summary>Redacts the selected request, shows the summary for review, and copies it unless the user cancels.</summary>
     public async Task CopyRedactedSummaryAsync()
     {
-        if (List.SelectedRequest?.Capture is not { } capture || _window.Clipboard is not { } clipboard)
+        var capture = List.SelectedRequest?.Capture;
+        var clipboard = _window.Clipboard;
+        if (capture is null || clipboard is null)
         {
             return;
         }
@@ -212,7 +218,7 @@ internal sealed class CaptureActions
     {
         return List.SelectedRequests.Count > 0
             ? List.SelectedRequests
-            : List.SelectedRequest is { } request ? [request] : [];
+            : List.SelectedRequest is not null ? [List.SelectedRequest] : [];
     }
 
     private void StopSharingSelected()
@@ -232,15 +238,17 @@ internal sealed class CaptureActions
     /// <summary>Copies text made from the selected request and says what was copied.</summary>
     private async Task CopyAsync(Func<CapturedExchange, CancellationToken, Task<CopyText>> build)
     {
-        if (List.SelectedRequest?.Capture is not { } capture || _window.Clipboard is not { } clipboard)
+        var capture = List.SelectedRequest?.Capture;
+        var clipboard = _window.Clipboard;
+        if (capture is null || clipboard is null)
         {
             return;
         }
 
         var copy = await build(capture, _cancellationToken);
-        if (copy.Text is { } text)
+        if (copy.Text is not null)
         {
-            await clipboard.SetTextAsync(text);
+            await clipboard.SetTextAsync(copy.Text);
         }
 
         _model.Notice = copy.Notice;

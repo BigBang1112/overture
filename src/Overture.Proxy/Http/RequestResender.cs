@@ -139,7 +139,8 @@ internal sealed class RequestResender(HttpForwarder forwarder, CaptureOutbox out
                 return;
             }
 
-            if (TryWriteHead(command, body?.Length ?? 0, out var address, out var head) is { } failure)
+            var failure = TryWriteHead(command, body?.Length ?? 0, out var address, out var head);
+            if (failure is not null)
             {
                 Fail(command, failure);
                 return;

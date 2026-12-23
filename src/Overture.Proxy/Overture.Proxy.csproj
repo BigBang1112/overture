@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <!-- One local user's traffic doesn't need a heap and GC thread per core; this roughly halves private memory. -->
     <ServerGarbageCollection>false</ServerGarbageCollection>

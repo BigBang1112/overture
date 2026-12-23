@@ -206,7 +206,7 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
 
         RequestRaw = BuildRaw(RequestLine(capture), capture.RequestHeaders, request);
         ResponseRaw = capture.StatusCode is null
-            ? "No response yet."
+            ? NoResponse(capture)
             : BuildRaw(StatusLine(capture), capture.ResponseHeaders, response);
         RequestNote = request.Note;
         ResponseNote = tunneled ? capture.TunnelReason : response.Note;
@@ -216,7 +216,7 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
                 capture.RequestBody, request, _requestImage, loading: request.Note == LoadingNote,
                 BodyFormatter.MediaTypeOf(capture.RequestHeaders));
         ResponseBody = capture.StatusCode is null
-            ? BodyView.Message("No response yet.")
+            ? BodyView.Message(NoResponse(capture))
             : responsePending
                 ? BodyView.Blank
                 : BodyView.Choose(
@@ -225,6 +225,11 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         HasDeferredBodies = request.IsDeferred || response.IsDeferred;
         Fields = BuildFields(capture, request, response);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
+    private static string NoResponse(CapturedExchange capture)
+    {
+        return capture.State == CaptureState.InProgress ? "No response yet." : "No response.";
     }
 
     /// <summary>Whether a body is still being read, but not yet for long enough to say so.</summary>
@@ -275,25 +280,25 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
                 "Process", capture.ClientProcess?.Name is { Length: > 0 } name ? name : "Unknown"));
         }
 
-        if (capture.Failure is { } failure)
+        if (capture.Failure is not null)
         {
-            fields.Add(new InspectorField("Failure", failure));
+            fields.Add(new InspectorField("Failure", capture.Failure));
         }
 
-        if (capture.TunnelReason is { } reason)
+        if (capture.TunnelReason is not null)
         {
-            fields.Add(new InspectorField("Why tunneled", reason));
+            fields.Add(new InspectorField("Why tunneled", capture.TunnelReason));
         }
 
-        if (capture.Note is { } note)
+        if (capture.Note is not null)
         {
-            fields.Add(new InspectorField("Note", note));
+            fields.Add(new InspectorField("Note", capture.Note));
         }
 
         var rules = new[]
         {
-            capture.RequestRule is { } requestRule ? RuleTrace.Brief(requestRule, "OnRequest") : null,
-            capture.ResponseRule is { } responseRule ? RuleTrace.Brief(responseRule, "OnResponse") : null
+            capture.RequestRule is not null ? RuleTrace.Brief(capture.RequestRule, "OnRequest") : null,
+            capture.ResponseRule is not null ? RuleTrace.Brief(capture.ResponseRule, "OnResponse") : null
         }.OfType<string>().ToArray();
         if (rules.Length > 0)
         {
@@ -313,55 +318,55 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
             new("Started", FormatStarted(capture.StartedAt, DateTimeOffset.Now))
         };
 
-        if (capture.Throttle is { } throttle)
+        if (capture.Throttle is not null)
         {
             // Explains timings slower than the real network's.
             timing.Add(new InspectorField(
-                "Slow network", $"{throttle.Limits.Describe()}, the limits for {throttle.Host ?? "all hosts"}"));
+                "Slow network", $"{capture.Throttle.Limits.Describe()}, the limits for {capture.Throttle.Host ?? "all hosts"}"));
         }
 
         var timings = capture.Timings;
-        if (timings.ConnectMilliseconds is { } connect)
+        if (timings.ConnectMilliseconds is not null)
         {
-            timing.Add(new InspectorField("Connection", $"New connection, opened in {FormatDuration(connect)}"));
+            timing.Add(new InspectorField("Connection", $"New connection, opened in {FormatDuration(timings.ConnectMilliseconds.Value)}"));
         }
         else if (timings.ConnectionReused)
         {
             timing.Add(new InspectorField("Connection", "Reused an existing connection"));
         }
 
-        if (timings.TlsHandshakeMilliseconds is { } handshake)
+        if (timings.TlsHandshakeMilliseconds is not null)
         {
             // Only the handshake with the server is timed; the client's happened when its tunnel opened.
-            timing.Add(new InspectorField("TLS handshake with server", FormatDuration(handshake)));
+            timing.Add(new InspectorField("TLS handshake with server", FormatDuration(timings.TlsHandshakeMilliseconds.Value)));
         }
 
-        if (timings.TimeToFirstByteMilliseconds is { } firstByte)
+        if (timings.TimeToFirstByteMilliseconds is not null)
         {
-            timing.Add(new InspectorField("Time to first byte", FormatDuration(firstByte)));
+            timing.Add(new InspectorField("Time to first byte", FormatDuration(timings.TimeToFirstByteMilliseconds.Value)));
         }
 
-        if (timings.DownloadMilliseconds is { } download)
+        if (timings.DownloadMilliseconds is not null)
         {
-            timing.Add(new InspectorField("Download", FormatDuration(download)));
+            timing.Add(new InspectorField("Download", FormatDuration(timings.DownloadMilliseconds.Value)));
         }
 
         timing.Add(new InspectorField(
             capture.Kind == CaptureKind.Tunnel ? "Open for" : "Total",
-            timings.TotalMilliseconds is { } total ? FormatDuration(total) : "In progress"));
+            timings.TotalMilliseconds is not null ? FormatDuration(timings.TotalMilliseconds.Value) : "In progress"));
 
         var sizes = new List<InspectorField>();
         if (capture.Kind == CaptureKind.Tunnel)
         {
             // Counted on the client's side: in a decrypted tunnel, the server's side is a separate TLS session.
-            if (capture.BytesSent is { } sent)
+            if (capture.BytesSent is not null)
             {
-                sizes.Add(new InspectorField("Sent by client", BodyFormatter.FormatSize(sent)));
+                sizes.Add(new InspectorField("Sent by client", BodyFormatter.FormatSize(capture.BytesSent.Value)));
             }
 
-            if (capture.BytesReceived is { } received)
+            if (capture.BytesReceived is not null)
             {
-                sizes.Add(new InspectorField("Received by client", BodyFormatter.FormatSize(received)));
+                sizes.Add(new InspectorField("Received by client", BodyFormatter.FormatSize(capture.BytesReceived.Value)));
             }
         }
         else
@@ -391,14 +396,14 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     private static List<RuleTrace> BuildRuleTraces(CapturedExchange capture)
     {
         var traces = new List<RuleTrace>();
-        if (capture.RequestRule is { } request)
+        if (capture.RequestRule is not null)
         {
-            traces.Add(RuleTrace.Create(request, "request", "OnRequest", capture.RequestBody));
+            traces.Add(RuleTrace.Create(capture.RequestRule, "request", "OnRequest", capture.RequestBody));
         }
 
-        if (capture.ResponseRule is { } response)
+        if (capture.ResponseRule is not null)
         {
-            traces.Add(RuleTrace.Create(response, "response", "OnResponse", capture.ResponseBody));
+            traces.Add(RuleTrace.Create(capture.ResponseRule, "response", "OnResponse", capture.ResponseBody));
         }
 
         return traces;
@@ -408,14 +413,14 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
     {
         // Overture having TLS with the client is what decrypting means, so that needs no field of its own.
         var fields = new List<InspectorField>();
-        if (capture.ClientTls is { } client)
+        if (capture.ClientTls is not null)
         {
-            fields.Add(new InspectorField("TLS with client", DescribeTls(client)));
+            fields.Add(new InspectorField("TLS with client", DescribeTls(capture.ClientTls)));
         }
 
-        if (capture.UpstreamTls is { } upstream)
+        if (capture.UpstreamTls is not null)
         {
-            fields.Add(new InspectorField("TLS with server", DescribeTls(upstream)));
+            fields.Add(new InspectorField("TLS with server", DescribeTls(capture.UpstreamTls)));
         }
 
         // No key exchange field: the platform doesn't report the negotiated group, and a field that always says so
@@ -454,8 +459,8 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
             return;
         }
 
-        var size = BodyFormatter.FormatSize(body.Length) + (body.IsComplete ? string.Empty : " so far");
-        fields.Add(new InspectorField(label, preview.Note is { } note ? $"{size}. {note}" : size));
+        var size = BodyFormatter.FormatSize(body.Length) + (body.IsComplete || body.IsInterrupted ? string.Empty : " so far");
+        fields.Add(new InspectorField(label, preview.Note is not null ? $"{size}. {preview.Note}" : size));
     }
 
     private static string DescribeStatus(CapturedExchange capture)
@@ -463,7 +468,13 @@ internal sealed class InspectorViewModel : INotifyPropertyChanged
         var state = capture.State switch
         {
             CaptureState.InProgress => capture.Kind == CaptureKind.Tunnel && capture.StatusCode == 200 ? "open" : "in progress",
-            CaptureState.Failed => "failed",
+            CaptureState.Failed => capture.FailureKind switch
+            {
+                FailureKind.ClientClosed => "client disconnected",
+                FailureKind.ServerClosed => "server disconnected",
+                FailureKind.TimedOut => "timed out",
+                _ => "failed"
+            },
             _ => capture.Kind == CaptureKind.Tunnel ? "closed" : null
         };
 

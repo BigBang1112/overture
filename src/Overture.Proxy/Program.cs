@@ -86,6 +86,7 @@ var resender = new RequestResender(forwarder, outbox, captureFolder, logger);
 var serving = server.RunAsync(shutdown.Token);
 var sampling = sample.RunAsync(shutdown.Token);
 var runningRules = rules.RunAsync(shutdown.Token);
+var reporting = Task.CompletedTask;
 try
 {
     ProxyLog.Listening(logger, endpoints.ProxyPort, endpoints.SamplePort);
@@ -96,20 +97,12 @@ try
 
     // Closing stdin stops the child even if the desktop process exits unexpectedly.
     var commands = ReadCommandsAsync(shutdown.Token);
-    var reporting = ReportEventsAsync(shutdown.Token);
-    var completed = await Task.WhenAny(commands, reporting, serving);
-    if (completed != reporting)
+    reporting = ReportEventsAsync();
+    if (await Task.WhenAny(commands, reporting, serving) == commands)
     {
-        if (completed == commands)
-        {
-            await commands;
-            ProxyLog.Stopping(logger, "the desktop closed its channel");
-        }
-
-        await shutdown.CancelAsync();
+        await commands;
+        ProxyLog.Stopping(logger, "the desktop closed its channel");
     }
-
-    await reporting;
 }
 catch (IOException exception)
 {
@@ -138,6 +131,7 @@ finally
     }
     finally
     {
+        await FinishReportingAsync();
         if (givenCaptureFolder is null)
         {
             CaptureFolder.TryDelete(captureFolder);
@@ -164,8 +158,14 @@ void Stop(PosixSignalContext context)
 
 async Task ReadCommandsAsync(CancellationToken cancellationToken)
 {
-    while (await ProxyChannel.ReadCommandAsync(parentInput, cancellationToken) is { } command)
+    while (true)
     {
+        var command = await ProxyChannel.ReadCommandAsync(parentInput, cancellationToken);
+        if (command is null)
+        {
+            break;
+        }
+
         switch (command)
         {
             case SetRecording setRecording:
@@ -198,11 +198,28 @@ async Task ReadCommandsAsync(CancellationToken cancellationToken)
     }
 }
 
-async Task ReportEventsAsync(CancellationToken cancellationToken)
+// Sends how the exchanges that stopping cut short ended. Called once nothing captures any more.
+async Task FinishReportingAsync()
 {
-    await foreach (var message in outbox.ReadAllAsync(cancellationToken))
+    outbox.Complete();
+    try
     {
-        if (EventFrames.Serialize(message) is not { } payload)
+        // A desktop that no longer reads must not keep the proxy running.
+        await reporting.WaitAsync(TimeSpan.FromSeconds(2));
+    }
+    catch (Exception exception) when (exception is IOException or InvalidDataException or TimeoutException)
+    {
+        ProxyLog.ChannelFailed(logger, exception.GetType().FullName);
+    }
+}
+
+// Not canceled by the shutdown, which would cut an event off halfway; it ends when the outbox does.
+async Task ReportEventsAsync()
+{
+    await foreach (var message in outbox.ReadAllAsync())
+    {
+        var payload = EventFrames.Serialize(message);
+        if (payload is null)
         {
             ProxyLog.EventTooLarge(logger, message.GetType().Name);
             continue;
@@ -213,6 +230,6 @@ async Task ReportEventsAsync(CancellationToken cancellationToken)
             ProxyLog.CapturesDropped(logger, dropped.Count);
         }
 
-        await IpcFraming.WritePayloadAsync(eventOutput, payload, cancellationToken);
+        await IpcFraming.WritePayloadAsync(eventOutput, payload, CancellationToken.None);
     }
 }

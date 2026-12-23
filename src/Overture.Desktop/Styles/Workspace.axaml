@@ -1,5 +1,8 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:edit="using:AvaloniaEdit">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:cc="using:AvaloniaEdit.CodeCompletion"
+        xmlns:edit="using:AvaloniaEdit"
+        xmlns:styles="using:Overture.Desktop.Styles">
   <Style Selector="Border.workspace-panel">
     <Setter Property="Background" Value="{DynamicResource CaptureSurface}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CaptureDivider}" />
@@ -7,7 +10,7 @@
     <Setter Property="CornerRadius" Value="{StaticResource CapturePanelRadius}" />
   </Style>
   <Style Selector="Border.workspace-toolbar">
-    <Setter Property="MinHeight" Value="52" />
+    <Setter Property="MinHeight" Value="53" />
     <Setter Property="Padding" Value="12,8" />
   </Style>
   <Style Selector="Border.workspace-toolbar Button">
@@ -128,15 +131,13 @@
   </Style>
   <Style Selector="ListBox.problem-list">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Margin" Value="6,4" />
   </Style>
   <Style Selector="ListBox.problem-list ListBoxItem">
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="MinHeight" Value="30" />
-    <Setter Property="Margin" Value="0,1" />
-    <Setter Property="Padding" Value="8,4" />
-    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="CornerRadius" Value="0" />
     <Setter Property="BorderThickness" Value="0" />
   </Style>
   <Style Selector="ListBox.problem-list ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -156,6 +157,36 @@
   </Style>
   <Style Selector="TextBlock.problem-severity.error">
     <Setter Property="Foreground" Value="{DynamicResource RulesError}" />
+  </Style>
+
+  <!-- What the rules editor shows over the script: the completion list and the parameters of a call. -->
+  <Style Selector="Border.editor-popup">
+    <Setter Property="Background" Value="{DynamicResource CaptureSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureControlBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="cc|CompletionListBox">
+    <Setter Property="Background" Value="{DynamicResource CaptureSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureControlBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector="cc|CompletionListBox ListBoxItem">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="cc|CompletionTipContentControl">
+    <Setter Property="Background" Value="{DynamicResource CaptureSurface}" />
+    <Setter Property="Foreground" Value="{DynamicResource CaptureText}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CaptureControlBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10,6" />
+  </Style>
+  <Style Selector="Border.signature-help">
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="MaxWidth" Value="640" />
   </Style>
 
   <Style Selector="TextBlock.shared-marker">
@@ -243,12 +274,70 @@
     <Setter Property="Foreground" Value="{DynamicResource CaptureAccent}" />
   </Style>
 
+  <!-- Fluent's expander, but one box that grows and shrinks around the header and content, where Fluent shows and
+       hides a second box at once. -->
+  <Style Selector="Expander">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border MinWidth="{TemplateBinding MinWidth}" MaxWidth="{TemplateBinding MaxWidth}"
+                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" ClipToBounds="True">
+          <DockPanel>
+            <ToggleButton x:Name="ExpanderHeader" DockPanel.Dock="Top" MinHeight="46" BorderThickness="0"
+                          IsEnabled="{TemplateBinding IsEnabled}"
+                          Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                          IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}" />
+            <styles:Reveal IsOpen="{TemplateBinding IsExpanded}">
+              <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,1,0,0"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter x:Name="PART_ContentPresenter"
+                                  Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Foreground="{TemplateBinding Foreground}"
+                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </Border>
+            </styles:Reveal>
+          </DockPanel>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <!-- Fluent turns the arrow by this tag, too fast to see. Without it, the arrow turns as long as the content slides. -->
+  <Style Selector="Expander:expanded /template/ ToggleButton#ExpanderHeader, Expander:not(:expanded) /template/ ToggleButton#ExpanderHeader">
+    <Setter Property="Tag" Value="{x:Null}" />
+  </Style>
+  <Style Selector="Expander /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Expander:not(:expanded) /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
+    <Setter Property="RenderTransform" Value="rotate(0deg)" />
+  </Style>
+  <Style Selector="Expander:expanded /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
+    <Setter Property="RenderTransform" Value="rotate(180deg)" />
+  </Style>
+
   <!-- Splits two boxes stacked in a pane; it keeps the usual gap between them and shows on hover. -->
   <Style Selector="GridSplitter.pane-splitter">
     <Setter Property="Height" Value="8" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="Cursor" Value="SizeNorthSouth" />
+  </Style>
+  <!-- Sections that a splitter resizes are spaced with margins, not RowSpacing, which makes star rows miss the
+       heights the splitter sets. The splitter is centered in the gap above the second title, in that title's row. -->
+  <Style Selector="TextBlock.section-title.below-splitter">
+    <Setter Property="Margin" Value="0,18,0,0" />
+  </Style>
+  <Style Selector=":is(Control).section-content">
+    <Setter Property="Margin" Value="0,8,0,0" />
+  </Style>
+  <Style Selector="GridSplitter.pane-splitter.between-sections">
+    <Setter Property="Margin" Value="0,5,0,0" />
+    <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
   <Style Selector="GridSplitter.pane-splitter:pointerover, GridSplitter.pane-splitter:pressed">
     <Setter Property="Background" Value="{DynamicResource CaptureHover}" />

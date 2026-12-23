@@ -38,6 +38,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
             OnAdded(capture);
         }
 
+        store.Restored += (_, _) => OnRestored();
         store.Added += (_, capture) => OnAdded(capture);
         store.Updated += (_, capture) => OnUpdated(capture);
         store.Cleared += (_, _) => OnCleared();
@@ -183,11 +184,24 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
         }
     }
 
-    public string SummaryTip => _store.Dropped == 0
-        ? "Overture keeps every request and its complete bodies until you clear the list or close the app. " +
-          "Bodies are kept on disk, not in memory."
-        : "Overture keeps every request and its complete bodies until you clear the list or close the app. " +
-          "Dropped requests arrived while the app had stopped reading from the proxy.";
+    public string SummaryTip =>
+        $"Overture keeps every request and its complete bodies until you clear the list{(OutlivesApp ? "" : " or close the app")}. " +
+        (_store.Dropped == 0
+            ? "Bodies are kept on disk, not in memory."
+            : "Dropped requests arrived while the app had stopped reading from the proxy.");
+
+    /// <summary>Whether the captures are kept when the app closes.</summary>
+    public bool OutlivesApp
+    {
+        get;
+        set
+        {
+            if (SetField(ref field, value))
+            {
+                Notify(nameof(SummaryTip));
+            }
+        }
+    }
 
     /// <summary>
     /// The selected requests, oldest first, for actions on several at once; <see cref="SelectedRequest"/> is the one
@@ -238,9 +252,10 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     private void OnAdded(CapturedExchange capture)
     {
         var request = new RequestViewModel(capture);
-        if (_store.SharedDetail(capture.Id) is { } shared)
+        var shared = _store.SharedDetail(capture.Id);
+        if (shared is not null)
         {
-            request.SetShared(shared);
+            request.SetShared(shared.Value);
         }
 
         _all.Insert(PositionOf(_all, request), request);
@@ -257,6 +272,23 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
         NotifyCounts();
         SelectIfResent(capture);
+    }
+
+    private void OnRestored()
+    {
+        foreach (var capture in _store.Captures)
+        {
+            var request = new RequestViewModel(capture);
+            _all.Add(request);
+            _byId.Add(capture.Id, request);
+        }
+
+        Refilter();
+        if (_visible.Count > 0)
+        {
+            // The list scrolls to the newest one.
+            RequestAdded?.Invoke(this, _visible[^1]);
+        }
     }
 
     private void OnUpdated(CapturedExchange capture)
@@ -324,7 +356,7 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
 
     private void SelectIfResent(CapturedExchange capture)
     {
-        if (capture.ResendId is { } resendId && resendId == _awaitedResend)
+        if (capture.ResendId is not null && capture.ResendId.Value == _awaitedResend)
         {
             _awaitedResend = null;
             Show(capture.Id);
@@ -411,7 +443,8 @@ internal sealed class CaptureViewModel : INotifyPropertyChanged
     /// <summary>Searches a request that just finished, while the filter searches bodies and doesn't match it otherwise.</summary>
     private void SearchFinished(RequestViewModel request)
     {
-        if (_bodySearch is { } search && request.Capture.State != CaptureState.InProgress && !IsVisible(request))
+        var search = _bodySearch;
+        if (search is not null && request.Capture.State != CaptureState.InProgress && !IsVisible(request))
         {
             SearchOneAsync(request, FilterText, search.Token).Forget(_logger);
         }

@@ -148,6 +148,23 @@ public sealed class BodyViewTests
     }
 
     [Test]
+    [Arguments(false, "Waiting for the body.")]
+    [Arguments(true, "The request ended before any of the body arrived.")]
+    public async Task Choose_NoBytesYet_WaitsOnlyWhileTheRequestRuns(bool interrupted, string expected)
+    {
+        // Arrange
+        var body = new CapturedBody(0, IsComplete: false) { IsInterrupted = interrupted };
+        var preview = BodyFormatter.Format(body, [], []);
+
+        // Act
+        var view = BodyView.Choose(body, preview, image: null, loading: false);
+
+        // Assert
+        await Assert.That(view.Note).IsEqualTo(expected);
+        await Assert.That(new HexBodyPreview(body).Note).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task Choose_StillLoading_SaysSo()
     {
         // Arrange

@@ -80,7 +80,8 @@ internal static class DesktopTests
                 await Task.Delay(20, cancellationToken);
             }
 
-            if (proxy.ProxyAddress is { } address)
+            var address = proxy.ProxyAddress;
+            if (address is not null)
             {
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background, cancellationToken);
                 return address;

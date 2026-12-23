@@ -96,8 +96,8 @@ internal sealed class RuleWorker : IAsyncDisposable
     /// <returns>The file, or <see langword="null"/> if it is missing or does not have the length the reply gives.</returns>
     public ReplacementFile? OpenReplacement(RuleCompleted completed)
     {
-        return completed.FileBodyLength is { } length
-            ? ReplacementFile.TryOpen(ReplacementFiles.PathFor(ReplacementFolder, completed.CallId), length)
+        return completed.FileBodyLength is not null
+            ? ReplacementFile.TryOpen(ReplacementFiles.PathFor(ReplacementFolder, completed.CallId), completed.FileBodyLength.Value)
             : null;
     }
 
@@ -205,8 +205,14 @@ internal sealed class RuleWorker : IAsyncDisposable
         try
         {
             var output = _process.StandardOutput.BaseStream;
-            while (await WorkerChannel.ReadReplyAsync(output, CancellationToken.None) is { } reply)
+            while (true)
             {
+                var reply = await WorkerChannel.ReadReplyAsync(output, CancellationToken.None);
+                if (reply is null)
+                {
+                    break;
+                }
+
                 switch (reply)
                 {
                     case ScriptLoaded loaded:

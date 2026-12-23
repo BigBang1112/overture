@@ -69,6 +69,25 @@ public sealed class RequestViewModelTests
         await Assert.That(secondary).IsFalse();
     }
 
+    [Test]
+    [Arguments(FailureKind.ClientClosed, "Aborted")]
+    [Arguments(FailureKind.ServerClosed, "Dropped")]
+    [Arguments(FailureKind.TimedOut, "Timeout")]
+    [Arguments(null, "Failed")]
+    public async Task StatusText_FailedRequest_SaysWhatEndedItAndStillMatchesFailed(FailureKind? kind, string expected)
+    {
+        // Arrange
+        var row = new RequestViewModel(Tunnel(CaptureState.Failed, isInspected: false) with { FailureKind = kind });
+
+        // Act
+        var status = row.StatusText;
+
+        // Assert
+        await Assert.That(status).IsEqualTo(expected);
+        await Assert.That(row.Matches("failed")).IsTrue();
+        await Assert.That(row.Matches(expected)).IsTrue();
+    }
+
     private static CapturedExchange Tunnel(CaptureState state, bool isInspected)
     {
         return new CapturedExchange

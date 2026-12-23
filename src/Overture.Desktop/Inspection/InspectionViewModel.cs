@@ -150,7 +150,7 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     public bool ShowTrustButton => CanChangeTrust && _isTrusted == false;
 
     public string? RemovalInstructions =>
-        _authority is { } authority ? Inspection.TrustInstructions.ForRemoval(authority) : null;
+        _authority is not null ? Inspection.TrustInstructions.ForRemoval(_authority) : null;
 
     public string? Subject => _authority?.Subject;
 
@@ -176,9 +176,9 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
             ResetTrust();
         }
 
-        if (changed.Error is { } error)
+        if (changed.Error is not null)
         {
-            Message = error;
+            Message = changed.Error;
             SetSetupOffer(true);
         }
 
@@ -198,9 +198,9 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
         if (_setUpRequested)
         {
             _setUpRequested = false;
-            if (changed.Error is null && _authority is { } created)
+            if (changed.Error is null && _authority is not null)
             {
-                await CompleteSetUpAsync(created);
+                await CompleteSetUpAsync(_authority);
                 return;
             }
         }
@@ -254,7 +254,8 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
     public async Task TrustAsync()
     {
-        if (!CanCheckTrust || _authority is not { } authority)
+        var authority = _authority;
+        if (!CanCheckTrust || authority is null)
         {
             return;
         }
@@ -293,7 +294,8 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
     /// <summary>Stops trusting the authority where Overture can, then deletes its files.</summary>
     public async Task RemoveAsync()
     {
-        if (_authority is not { } authority)
+        var authority = _authority;
+        if (authority is null)
         {
             return;
         }
@@ -437,7 +439,8 @@ internal sealed class InspectionViewModel : INotifyPropertyChanged
 
     private async Task<bool?> RefreshTrustAsync()
     {
-        if (!_isAvailable || _authority is not { } authority)
+        var authority = _authority;
+        if (!_isAvailable || authority is null)
         {
             return null;
         }

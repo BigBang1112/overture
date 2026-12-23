@@ -28,9 +28,9 @@ internal static class CaptureText
         var text = new StringBuilder();
         text.Append(capture.Method).Append(' ').Append(redacted.Url).Append('\n');
         text.Append("Status: ").Append(Status(capture, redacted)).Append('\n');
-        if (capture.TunnelReason is { } reason)
+        if (capture.TunnelReason is not null)
         {
-            text.Append("Tunneled: ").Append(reason).Append('\n');
+            text.Append("Tunneled: ").Append(capture.TunnelReason).Append('\n');
         }
 
         var requestLine = $"{capture.Method} {redacted.Url} HTTP/1.1";
@@ -46,10 +46,10 @@ internal static class CaptureText
 
     private static string Status(CapturedExchange capture, RedactedCapture redacted)
     {
-        var duration = capture.Timings.TotalMilliseconds is { } total ? " · " + InspectorViewModel.FormatDuration(total) : string.Empty;
+        var duration = capture.Timings.TotalMilliseconds is not null ? " · " + InspectorViewModel.FormatDuration(capture.Timings.TotalMilliseconds.Value) : string.Empty;
         if (capture.State == CaptureState.Failed)
         {
-            return "Failed" + (redacted.Failure is { } failure ? ": " + failure : string.Empty) + duration;
+            return "Failed" + (redacted.Failure is not null ? ": " + redacted.Failure : string.Empty) + duration;
         }
 
         if (capture.StatusCode is null)
@@ -100,9 +100,9 @@ internal static class CaptureText
         var fence = new string('`', Math.Max(3, LongestBacktickRun(message) + 1));
         text.Append('\n').Append(fence).Append("http\n").Append(message).Append(fence).Append('\n');
 
-        if (body.Text is null && body.Note is { } missing)
+        if (body.Text is null && body.Note is not null)
         {
-            text.Append(label).Append(" not included. ").Append(missing).Append('\n');
+            text.Append(label).Append(" not included. ").Append(body.Note).Append('\n');
             return;
         }
 
@@ -111,9 +111,9 @@ internal static class CaptureText
             text.Append(label).Append(" cut at ").Append(BodyFormatter.FormatSize(Redactor.SharedBodyLength)).Append(".\n");
         }
 
-        if (body.Note is { } note)
+        if (body.Note is not null)
         {
-            text.Append(label).Append(": ").Append(note).Append('\n');
+            text.Append(label).Append(": ").Append(body.Note).Append('\n');
         }
     }
 

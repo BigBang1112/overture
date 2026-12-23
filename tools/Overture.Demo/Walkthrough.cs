@@ -1,15 +1,19 @@
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Styling;
+using AvaloniaEdit;
+using AvaloniaEdit.Rendering;
 using Overture.Contracts;
+using Overture.Desktop.Rules;
 using Overture.Desktop.Views;
 
 namespace Overture.Demo;
 
-/// <summary>What the demo shows: traffic arriving, the inspector, a rule's answer, the filter, and the rules script.</summary>
+/// <summary>What the demo shows: traffic arriving, the inspector, a rule's answer, the filter, and writing a rule.</summary>
 internal static class Walkthrough
 {
     /// <summary>The inspector showing JSON bodies, without the pointer, saved beside the frames.</summary>
@@ -83,6 +87,7 @@ internal static class Walkthrough
         await recording.ClickAsync(Find<TabItem>(window, "InspectorHeadersTab"), hold: 1500);
         await recording.ClickAsync(Find<TabItem>(window, "InspectorBodyTab"), hold: 1600);
         recording.Still(Path.Combine(folder, StillName));
+        recording.Drag(Find<GridSplitter>(window, "BodySplitter"), new Vector(0, 90), hold: 900);
 
         // An image body, then the response the rule answered with.
         await recording.ClickAsync(Row(window, "/assets/avatar.png"), hold: 1200);
@@ -96,12 +101,51 @@ internal static class Walkthrough
         recording.Shot(900);
         await recording.ClickAsync(Row(window, "/api/matches/1009"), hold: 1300);
 
-        // The rules script behind the answer.
-        await recording.ClickAsync(Find<TabItem>(window, "RulesTab"), hold: 2200);
+        // The rules script behind the answer, and another line for it, written with completion.
+        await recording.ClickAsync(Find<TabItem>(window, "RulesTab"), hold: 1500);
+        await WriteRuleAsync(window, recording);
 
         window.Close();
         await closed.Task.WaitAsync(TimeSpan.FromSeconds(30));
         return recording.Frames;
+    }
+
+    private static async Task WriteRuleAsync(MainWindow window, Recording recording)
+    {
+        const string lastLine = "= \"overture\";";
+        var view = Find<RulesWorkspaceView>(window, "RulesWorkspace");
+        var editor = Find<TextEditor>(window, "ScriptEditor");
+        var textView = editor.TextArea.TextView;
+        var end = editor.Document.GetLocation(editor.Text.IndexOf(lastLine, StringComparison.Ordinal) + lastLine.Length);
+        var position = textView.GetVisualPosition(new TextViewPosition(end), VisualYPosition.LineMiddle) - textView.ScrollOffset;
+        var point = textView.TranslatePoint(position, window) ?? throw new InvalidOperationException("The script is not in the window.");
+        await recording.ClickAsync(point, hold: 300);
+        recording.PressEnter();
+        await recording.TypeAsync("response");
+        await TypeWithCompletionAsync(".", "Hea");
+        recording.PressEnter();
+        await recording.TypeAsync("[");
+        await TypeWithCompletionAsync("\"", "Cache");
+        recording.PressEnter();
+        await recording.TypeAsync("\"] = \"no-store\";");
+        recording.Shot(500);
+
+        await recording.ClickAsync(Find<Button>(window, "SaveRulesButton"), hold: 100);
+        await recording.UntilAsync(
+            () => window.Model.Rules.StatusText.StartsWith("Running version 2", StringComparison.Ordinal), "the saved rules");
+        recording.Shot(2200);
+
+        async Task TypeWithCompletionAsync(string opening, string rest)
+        {
+            await recording.TypeAsync(opening);
+            await recording.UntilAsync(() => view.Completion is not null, "the completion list");
+
+            // Off screen, the description beside the list ends up in the window's corner
+            view.Completion!.GetLogicalChildren().OfType<Popup>().Single().Child!.Opacity = 0;
+            recording.Shot(700);
+            await recording.TypeAsync(rest);
+            recording.Shot(700);
+        }
     }
 
     private static string Url(string pathAndQuery)
