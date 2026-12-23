@@ -10,5 +10,8 @@ internal enum NameContext
     Query,
 
     /// <summary>A JSON property name.</summary>
-    Json
+    Json,
+
+    /// <summary>An XML element or attribute name.</summary>
+    Xml
 }

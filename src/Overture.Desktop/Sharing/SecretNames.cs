@@ -4,7 +4,7 @@ using System.Text;
 namespace Overture.Desktop.Sharing;
 
 /// <summary>
-/// Decides which header, query, form, and JSON names hold secrets, from the words they are made of. Names are compared
+/// Decides which header, query, form, JSON, and XML names hold secrets, from the words they are made of. Names are compared
 /// without case or separators, so <c>access_token</c>, <c>accessToken</c>, and <c>Access-Token</c> are the same.
 /// </summary>
 internal sealed class SecretNames
@@ -20,11 +20,14 @@ internal sealed class SecretNames
     private static readonly FrozenSet<string> SecretWords = FrozenSet.Create(
         StringComparer.Ordinal, "auth", "session", "sid", "pwd", "pass", "pin", "otp", "sig", "jwt", "bearer", "csrf", "xsrf");
 
-    /// <summary>Whole words that mark a secret in headers, queries, and forms, but are too common in JSON.</summary>
+    /// <summary>Whole words that mark a secret in headers, queries, and forms, but are too common in JSON and XML.</summary>
     private static readonly FrozenSet<string> KeyWords = FrozenSet.Create(StringComparer.Ordinal, "key");
 
     /// <summary>Whole words that mark a secret in queries and forms, such as an OAuth <c>code</c>.</summary>
     private static readonly FrozenSet<string> QueryWords = FrozenSet.Create(StringComparer.Ordinal, "code");
+
+    /// <summary>Whole names that mark a secret in XML, where <c>&lt;p&gt;</c> is a short form of password.</summary>
+    private static readonly FrozenSet<string> XmlNames = FrozenSet.Create(StringComparer.Ordinal, "p");
 
     private readonly FrozenSet<string> _extra;
 
@@ -44,7 +47,7 @@ internal sealed class SecretNames
             return false;
         }
 
-        if (_extra.Contains(normalized))
+        if (_extra.Contains(normalized) || (context == NameContext.Xml && XmlNames.Contains(normalized)))
         {
             return true;
         }
@@ -66,7 +69,7 @@ internal sealed class SecretNames
         foreach (var word in Words(name))
         {
             if (SecretWords.Contains(word) ||
-                (context != NameContext.Json && KeyWords.Contains(word)) ||
+                (context is NameContext.Header or NameContext.Query && KeyWords.Contains(word)) ||
                 (context == NameContext.Query && QueryWords.Contains(word)))
             {
                 return true;

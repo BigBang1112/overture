@@ -186,6 +186,58 @@ public sealed class RedactorTests
     }
 
     [Test]
+    [Arguments("application/xml")]
+    [Arguments("application/x-www-form-urlencoded")]
+    [Arguments(null)]
+    public async Task RedactText_Xml_RedactsSecretElementsAndKeepsTheLayout(string? mediaType)
+    {
+        // Arrange
+        var report = new RedactionReport();
+        const string Xml = "<?xml version=\"1.0\"?>\n<request>\n  <l>ann</l>\n  <p>a&amp;b=c</p>\n  <page>2</page>\n</request>";
+
+        // Act
+        var redacted = Redactor.BuiltIn.RedactText(Xml, mediaType, Place, report);
+
+        // Assert
+        await Assert.That(redacted).IsEqualTo(Xml.Replace("a&amp;b=c", "[redacted]", StringComparison.Ordinal));
+        await Assert.That(report.NamesIn(Place)).IsEquivalentTo(["p"]);
+    }
+
+    [Test]
+    [Arguments("<r><password/><n>1</n></r>", "<r><password/><n>1</n></r>")]
+    [Arguments("<r><p></p><n>1</n></r>", "<r><p></p><n>1</n></r>")]
+    [Arguments("<r><p><![CDATA[a<b]]></p><n>1</n></r>", "<r><p><![CDATA[[redacted]]]></p><n>1</n></r>")]
+    [Arguments("<r><s:Password Type='x'>a</s:Password><n>1</n></r>", "<r><s:Password Type='[redacted]'>[redacted]</s:Password><n>1</n></r>")]
+    [Arguments("<r user=\"ann\" pass = \"a>b\"><n>1</n></r>", "<r user=\"ann\" pass = \"[redacted]\"><n>1</n></r>")]
+    [Arguments("<auth xmlns=\"urn:a\"><x>a</x><y/><z>b</z></auth><n>1</n>", "<auth xmlns=\"urn:a\"><x>[redacted]</x><y/><z>[redacted]</z></auth><n>1</n>")]
+    [Arguments("<r><!-- <p> --><n>1 < 2</n></r>", "<r><!-- <p> --><n>1 < 2</n></r>")]
+    [Arguments("<r><p>cut sho", "<r><p>[redacted]")]
+    [Arguments("<r password=\"cut sho", "<r password=\"[redacted]")]
+    [Arguments("<r><p><![CDATA[cut sho", "<r><p><![CDATA[[redacted]")]
+    [Arguments("<", "<")]
+    public async Task RedactText_XmlForms_RedactsSecretsOnly(string xml, string expected)
+    {
+        // Act
+        var redacted = Redactor.BuiltIn.RedactText(xml, "text/xml", Place, new RedactionReport());
+
+        // Assert
+        await Assert.That(redacted).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments("<p>Hello</p>", "text/html")]
+    [Arguments("<!DOCTYPE html><p>Hello</p>", null)]
+    [Arguments("<html xmlns=\"http://www.w3.org/1999/xhtml\"><p>Hello</p></html>", "application/xhtml+xml")]
+    public async Task RedactText_HtmlParagraph_StaysUnchanged(string html, string? mediaType)
+    {
+        // Act
+        var redacted = Redactor.BuiltIn.RedactText(html, mediaType, Place, new RedactionReport());
+
+        // Assert
+        await Assert.That(redacted).IsEqualTo(html);
+    }
+
+    [Test]
     [Arguments("token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl here", "token [redacted] here", "JSON Web Token")]
     [Arguments("ghp_0123456789abcdefghijABCDEFGHIJ012345", "[redacted]", "GitHub token")]
     [Arguments("key=AKIAIOSFODNN7EXAMPLE;", "key=[redacted];", "AWS access key")]

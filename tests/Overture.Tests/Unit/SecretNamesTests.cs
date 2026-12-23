@@ -29,6 +29,11 @@ public sealed class SecretNamesTests
     [Arguments("key", "Json", false)]
     [Arguments("authority", "Json", false)]
     [Arguments("name", "Json", false)]
+    [Arguments("p", "Xml", true)]
+    [Arguments("Password", "Xml", true)]
+    [Arguments("key", "Xml", false)]
+    [Arguments("p", "Query", false)]
+    [Arguments("p", "Json", false)]
     public async Task IsSecret_BuiltInNames_MatchesSecretLikeNamesOnly(string name, string context, bool expected)
     {
         // Arrange

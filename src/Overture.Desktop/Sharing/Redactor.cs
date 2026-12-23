@@ -10,7 +10,7 @@ namespace Overture.Desktop.Sharing;
 
 /// <summary>
 /// Replaces secrets in captures before they are shared: values of credential headers and cookies, URL user info,
-/// query, form, and JSON fields with secret-like names, and values shaped like known tokens and keys. Names stay, so
+/// query, form, JSON, and XML fields with secret-like names, and values shaped like known tokens and keys. Names stay, so
 /// the reader still sees what was sent. It covers known names and formats only, not every secret.
 /// </summary>
 internal sealed partial class Redactor(SecretNames names)
@@ -130,9 +130,15 @@ internal sealed partial class Redactor(SecretNames names)
             : new RedactedBody(Cut(redacted, length), IsTruncated: true, body.Note);
     }
 
-    /// <summary>Redacts text by its media type: JSON and form fields by name, and everything by value shape.</summary>
+    /// <summary>Redacts text by its media type: JSON, XML, and form fields by name, and everything by value shape.</summary>
     public string RedactText(string text, string? mediaType, string place, RedactionReport report)
     {
+        // Some clients send XML labeled as a form, so this comes first.
+        if (XmlRedactor.IsXml(text, mediaType))
+        {
+            return SecretValues.Redact(XmlRedactor.Redact(text, names, place, report), place, report);
+        }
+
         if (mediaType == "application/x-www-form-urlencoded")
         {
             return SecretValues.Redact(RedactPairs(text, place, report), place, report);
